@@ -2696,7 +2696,6 @@ select.filter-control { cursor: pointer; }
   cursor: pointer;
   transition: background var(--alx-dur-hover);
 }
-.resource-item:last-child { border-bottom: none; }
 .resource-item:hover { background: var(--hover-bg); border: 1px solid var(--text-main); }
 .resource-item:active { background: var(--icon-bg); border-radius: 8px;}
 .resource-item-icon {
@@ -2803,6 +2802,8 @@ select.filter-control { cursor: pointer; }
    行布局复用下载页 resource-item；行末操作按钮默认隐藏，hover / 聚焦时淡入。 */
 /* 列表卡片内容留白：与标题、行内 padding 叠加后正好对齐卡片边缘。 */
 .mod-list-group .setting-group-body { padding: 0 8px 8px; }
+/* 行与行之间留一条缝：行没有下边框，靠 8px 间距把每行分开 */
+.mod-list-group .setting-group-body > .resource-item + .resource-item { margin-top: 8px; }
 .mod-row { position: relative; }
 .mod-row.mod-selected {
   background: var(--icon-bg);
