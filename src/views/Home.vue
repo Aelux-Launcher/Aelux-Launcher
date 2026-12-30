@@ -418,13 +418,17 @@ onMounted(() => {
             <div class="sub-buttons">
               <button type="button" class="btn-sub" @click="openSelect">实例选择</button>
               <button type="button" class="btn-sub" @click="openInstanceSetup">版本设置</button>
+              <!-- 结束游戏（运行中）：与上面两个副按钮同尺寸同高度，红色文字，只占三分之一宽 -->
+              <button
+                v-if="stopTarget"
+                type="button"
+                class="btn-sub btn-stop"
+                @click="handleStopGame"
+              >
+                <AlxIcon name="power" :size="15" />
+                <span>结束游戏</span>
+              </button>
             </div>
-
-            <!-- 结束游戏（运行中）：放在动作区内的常规按钮，避免浮层压住副按钮 -->
-            <button v-if="stopTarget" type="button" class="btn-stop" @click="handleStopGame">
-              <AlxIcon name="power" :size="16" />
-              <span>结束游戏</span>
-            </button>
           </div>
         </div>
       </div>
