@@ -5,30 +5,47 @@
  *   + 侧栏（按模块分组切换 + 底部账户区）
  *   + 内容舞台（页面切换直接替换，内容块逐项淡入）
  */
-import { computed, nextTick, onBeforeUnmount, onErrorCaptured, onMounted, ref, watch, type Component } from 'vue'
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onBeforeUnmount,
+  onErrorCaptured,
+  onMounted,
+  ref,
+  watch,
+  type Component,
+} from 'vue'
 import { router } from './router'
 import { useAppStore } from './stores/app'
 import TopHeader from './components/TopHeader.vue'
 import SideNav from './components/SideNav.vue'
 import AlxModal from './components/AlxModal.vue'
 import { toasts, toast } from './lib/toast'
+import { copyText } from './lib/clipboard'
 import { call, isTauri } from './lib/bridge'
 import { readExtras } from './views/SettingsModel'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import Home from './views/Home.vue'
 import Download from './views/Download.vue'
-import Settings from './views/Settings.vue'
-import More from './views/More.vue'
-import Select from './views/Select.vue'
-import TaskManager from './views/TaskManager.vue'
-import Instance from './views/Instance.vue'
-import ResourceDetail from './views/ResourceDetail.vue'
-import HelpDetail from './views/HelpDetail.vue'
-import VersionDetail from './views/VersionDetail.vue'
-import Accounts from './views/Accounts.vue'
 import DeviceLoginModal from './components/DeviceLoginModal.vue'
 import DialogHost from './components/DialogHost.vue'
 import AlxIcon from './components/AlxIcon.vue'
+
+/**
+ * 路由级拆分：首屏只要首页 + 下载页，其余重页面按需加载。
+ * 这些页面（设置 / 更多 / 资源详情 / 版本详情 / 实例设置等）只在切过去时才需要，
+ * 打进首包会让启动时多解析几百 KB 的脚本。
+ */
+const Settings = defineAsyncComponent(() => import('./views/Settings.vue'))
+const More = defineAsyncComponent(() => import('./views/More.vue'))
+const Select = defineAsyncComponent(() => import('./views/Select.vue'))
+const TaskManager = defineAsyncComponent(() => import('./views/TaskManager.vue'))
+const Instance = defineAsyncComponent(() => import('./views/Instance.vue'))
+const ResourceDetail = defineAsyncComponent(() => import('./views/ResourceDetail.vue'))
+const HelpDetail = defineAsyncComponent(() => import('./views/HelpDetail.vue'))
+const VersionDetail = defineAsyncComponent(() => import('./views/VersionDetail.vue'))
+const Accounts = defineAsyncComponent(() => import('./views/Accounts.vue'))
 
 const COMPONENTS: Record<string, Component> = {
   home: Home,
@@ -233,7 +250,7 @@ async function copyCrashLog() {
   const c = store.crashInfo
   if (!c) return
   try {
-    await navigator.clipboard.writeText(c.content)
+    await copyText(c.content)
     toast.success('崩溃日志已复制到剪贴板')
   } catch {
     toast.error('复制失败，请在日志中手动选择文本复制')
@@ -312,7 +329,7 @@ async function openCrashFolder() {
               <span class="aelux-alert__title">浏览器预览模式</span>
             </div>
             <div class="aelux-alert__desc">
-              未检测到 Tauri 运行时，版本清单、下载与启动均为模拟实现；界面布局与桌面端一致。
+              未检测到 Tauri 运行时，连接不到启动器内核：版本清单、账户与启动都会读取失败，只能查看界面布局与动效。
             </div>
           </div>
         </div>

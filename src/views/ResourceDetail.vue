@@ -40,6 +40,7 @@ import AlxIcon from '../components/AlxIcon.vue'
 import AlxLoading from '../components/AlxLoading.vue'
 import AlxModal from '../components/AlxModal.vue'
 import AlxSelect from '../components/AlxSelect.vue'
+import { copyText } from '../lib/clipboard'
 /* 版本发布类型图标（Alpha / Beta / Release）。 */
 import ALPHA_ICON from '../assets/release-types/alpha.png'
 import BETA_ICON from '../assets/release-types/beta.png'
@@ -532,27 +533,13 @@ async function openMcmodPage() {
   }
 }
 
-/** 复制项目名（剪贴板不可用时回退到 execCommand）。 */
+/** 复制项目名（非安全上下文下统一走 lib/clipboard 的回退链）。 */
 async function copyName() {
-  const text = pageTitle.value
   try {
-    await navigator.clipboard.writeText(text)
+    await copyText(pageTitle.value)
     toast.success('已复制名称')
-  } catch {
-    try {
-      const el = document.createElement('textarea')
-      el.value = text
-      el.style.position = 'fixed'
-      el.style.opacity = '0'
-      document.body.appendChild(el)
-      el.select()
-      const ok = document.execCommand('copy')
-      el.remove()
-      if (!ok) throw new Error('浏览器拒绝了复制请求')
-      toast.success('已复制名称')
-    } catch (e) {
-      toast.error(`复制失败：${(e as Error).message}`)
-    }
+  } catch (e) {
+    toast.error(`复制失败：${(e as Error).message}`)
   }
 }
 

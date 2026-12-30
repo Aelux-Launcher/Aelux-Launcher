@@ -57,14 +57,16 @@ function loaderText(instance: GameInstance): string {
   const lv =
     instance.loaderVersion ||
     (instance.name.includes('_') ? instance.name.slice(instance.name.lastIndexOf('_') + 1) : '')
-  return lv ? `${label}_${lv}` : label
+  return lv ? `${label} ${lv}` : label
 }
 
-/** 实例行副文本：`正式版 1.21.4，Forge_54.1.17，离线验证`。 */
+/** 实例行副文本：`正式版 1.21.4, Fabric 0.20.1, 离线验证`（与版本概览同一版式）。 */
 function instanceDesc(instance: GameInstance): string {
   const entry = store.versions.find((v) => v.id === instance.version)
-  const kind = entry ? (KIND_LABEL[entry.kind] ?? entry.kind) : '正式版'
-  return [`${kind} ${instance.version}`, loaderText(instance), verifyLabel()].filter(Boolean).join('，')
+  const kind = entry ? (KIND_LABEL[entry.kind] ?? entry.kind) : ''
+  return [kind ? `${kind} ${instance.version}` : instance.version, loaderText(instance), verifyLabel()]
+    .filter(Boolean)
+    .join(', ')
 }
 
 /** 实例图标跟随加载器：原版用草方块，其余用品牌图标；缺素材回退矢量图标。 */
@@ -133,13 +135,13 @@ const scannedGroups = computed(() =>
   })).filter((g) => g.items.length > 0),
 )
 
-/** 扫描版本副文本：`正式版 1.21.4，Fabric_0.16.9`。 */
+/** 扫描版本副文本：`正式版 1.21.4, Fabric 0.16.9`。 */
 function scannedDesc(v: ScannedVersion): string {
-  const kind = KIND_LABEL[v.kind] ?? v.kind ?? '正式版'
+  const kind = KIND_LABEL[v.kind] ?? v.kind ?? ''
   const key = normalizeLoader(v.loader)
   const label = LOADER_SHORT[key] ?? key
-  const loaderText = key === 'vanilla' ? '' : v.loaderVersion ? `${label}_${v.loaderVersion}` : label
-  return [`${kind} ${v.version}`, loaderText].filter(Boolean).join('，')
+  const loaderText = key === 'vanilla' ? '' : v.loaderVersion ? `${label} ${v.loaderVersion}` : label
+  return [kind ? `${kind} ${v.version}` : v.version, loaderText].filter(Boolean).join(', ')
 }
 
 /** 打开外部版本的目录（外部版本只读展示，不支持直接启动）。 */
@@ -413,7 +415,7 @@ function openSettings(instance: GameInstance) {
   gap: 2px;
   flex-shrink: 0;
   opacity: 0.45;
-  transition: opacity 0.15s;
+  transition: opacity var(--alx-dur-hover);
 }
 .list-item:hover .item-actions,
 .item-actions:has(.active) {
@@ -430,7 +432,7 @@ function openSettings(instance: GameInstance) {
   background: transparent;
   color: var(--text-sub);
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition: background var(--alx-dur-hover), color var(--alx-dur-hover);
 }
 .item-action:hover {
   background: var(--icon-bg);

@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
  * 账户管理页（副页面）：
  *   侧栏 = 添加账户（见 SideNav 的子页面板）；本页内容 = 账户列表
@@ -14,6 +14,7 @@ import { openDialog } from '../lib/dialogs'
 import AlxIcon from '../components/AlxIcon.vue'
 import AccountAvatar from '../components/AccountAvatar.vue'
 import PageHeader from '../components/PageHeader.vue'
+import { copyText } from '../lib/clipboard'
 import type { StoredAccount } from '../lib/types'
 
 const store = useAppStore()
@@ -137,7 +138,7 @@ onMounted(() => {
 /** 复制账户 UUID 到系统剪贴板。 */
 async function copyUuid(a: StoredAccount) {
   try {
-    await navigator.clipboard.writeText(a.uuid)
+    await copyText(a.uuid)
     toast.success('UUID 已复制')
   } catch {
     toast.error('复制失败，请手动复制')

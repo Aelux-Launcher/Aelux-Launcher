@@ -10,15 +10,20 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import Home from '../views/Home.vue'
 import Download from '../views/Download.vue'
-import Settings from '../views/Settings.vue'
-import More from '../views/More.vue'
-import Select from '../views/Select.vue'
-import TaskManager from '../views/TaskManager.vue'
-import Instance from '../views/Instance.vue'
-import ResourceDetail from '../views/ResourceDetail.vue'
-import HelpDetail from '../views/HelpDetail.vue'
-import VersionDetail from '../views/VersionDetail.vue'
-import Accounts from '../views/Accounts.vue'
+
+/**
+ * 重页面用动态 import：路由里不静态引入，切页时才拉对应 chunk，
+ * 首包只留首页与下载页，启动解析的脚本量明显减少。
+ */
+const Settings = () => import('../views/Settings.vue')
+const More = () => import('../views/More.vue')
+const Select = () => import('../views/Select.vue')
+const TaskManager = () => import('../views/TaskManager.vue')
+const Instance = () => import('../views/Instance.vue')
+const ResourceDetail = () => import('../views/ResourceDetail.vue')
+const HelpDetail = () => import('../views/HelpDetail.vue')
+const VersionDetail = () => import('../views/VersionDetail.vue')
+const Accounts = () => import('../views/Accounts.vue')
 
 const LAST_ROUTE_KEY = 'aelux:last-route'
 

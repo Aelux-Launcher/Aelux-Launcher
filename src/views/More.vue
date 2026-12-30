@@ -94,7 +94,7 @@ const copyrightYears = computed(() => {
 
 /* --------------------------------- 反馈 --------------------------------- */
 
-/** GitHub Issues 反馈入口（TODO：仓库地址确定后替换）。 */
+/** GitHub Issues 反馈入口（与 build.rs 的 AELUX_UPDATE_REPO 保持一致）。 */
 const ISSUES_URL = 'https://github.com/Aelux-Launcher/Aelux-Launcher/issues'
 /** 官方交流群（腾讯 QQ 群邀请链接）。 */
 const GROUP_URL = 'https://qm.qq.com/q/MvHrRtdjCW'
@@ -129,8 +129,9 @@ interface LogEntry {
   name: string
   path: string
   source: string
-  sizeBytes: number
-  modifiedSecs: number
+  /* 内核读不到文件元信息时（权限 / 目录项异常）会返回 null，不能当 0 处理 */
+  sizeBytes: number | null
+  modifiedSecs: number | null
 }
 
 /** 全部日志（按实例 id 分组展示）。 */
@@ -222,14 +223,15 @@ function logDesc(l: LogEntry): string {
 }
 
 /** 文件体积显示。 */
-function formatSize(bytes: number): string {
+function formatSize(bytes: number | null): string {
+  if (bytes == null) return '大小未知'
   if (bytes < 1024) return `${Math.round(bytes)} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
 /** 时间显示（Unix 秒 → 本地时间）。 */
-function formatTime(sec: number): string {
+function formatTime(sec: number | null): string {
   if (!sec) return '时间未知'
   const d = new Date(sec * 1000)
   const pad = (n: number) => String(n).padStart(2, '0')
@@ -283,31 +285,25 @@ onBeforeUnmount(() => store.setInnerBack(null))
 
 /* --------------------------------- 联机 --------------------------------- */
 
-/** 可选联机节点（ping 为模拟检测值，默认选延迟最低的节点）。 */
+/** 计划中的联机节点：社区联机尚未开放，这里只作为将来接入的占位，不展示任何测速数字。 */
 interface NodeOption {
   id: string
   label: string
   host: string
-  ping: number
 }
 
 const NODES: NodeOption[] = [
-  { id: 'sh', label: '上海节点', host: 'sh.aelux.app', ping: 18 },
-  { id: 'bj', label: '北京节点', host: 'bj.aelux.app', ping: 32 },
-  { id: 'gz', label: '广州节点', host: 'gz.aelux.app', ping: 45 },
-  { id: 'hk', label: '香港节点', host: 'hk.aelux.app', ping: 62 },
+  { id: 'sh', label: '上海节点', host: 'sh.aelux.app' },
+  { id: 'bj', label: '北京节点', host: 'bj.aelux.app' },
+  { id: 'gz', label: '广州节点', host: 'gz.aelux.app' },
+  { id: 'hk', label: '香港节点', host: 'hk.aelux.app' },
 ]
 
-/** 延迟最低的节点（自动检测后默认选中）。 */
-const bestNode = computed(() => NODES.reduce((a, b) => (a.ping <= b.ping ? a : b)))
+/** 默认节点（正式开放后再按真实测速择优，当前取第一个）。 */
+const defaultNode = NODES[0]
 
-/** 节点下拉选项（标注推荐节点）。 */
-const nodeOptions = computed(() =>
-  NODES.map((n) => ({
-    value: n.id,
-    label: `${n.label} · ${n.ping} ms${n.id === bestNode.value.id ? '（推荐）' : ''}`,
-  })),
-)
+/** 节点下拉选项。 */
+const nodeOptions = NODES.map((n) => ({ value: n.id, label: n.label }))
 
 /** 自己创建的房间（最多一个）。 */
 const mineRoom = computed<MultiplayerRoom | null>(
@@ -334,7 +330,7 @@ function openRoomModal() {
   roomPort.value = 30000 + Math.floor(Math.random() * 10000)
   roomForm.value = {
     name: '',
-    nodeId: bestNode.value.id,
+    nodeId: defaultNode.id,
     passwordEnabled: false,
     password: '',
     persist: false,
@@ -353,7 +349,7 @@ async function submitRoom() {
     toast.warning('请输入房间密码')
     return
   }
-  const node = NODES.find((n) => n.id === roomForm.value.nodeId) ?? bestNode.value
+  const node = NODES.find((n) => n.id === roomForm.value.nodeId) ?? defaultNode
   try {
     await store.createRoom({
       name,
@@ -774,7 +770,7 @@ function joinRoom(r: MultiplayerRoom) {
               <div class="mp-port">{{ roomPort }}</div>
             </div>
           </div>
-          <div class="mp-hint">节点已自动检测延迟并默认选中网络最优；端口由系统随机分配。</div>
+          <div class="mp-hint">社区联机开放后节点会自动测速并推荐最优线路；当前版本创建的房间只记录在本地，暂不能真正联机。</div>
 
           <div class="mp-switch-row">
             <div class="mp-switch-info">
@@ -818,8 +814,12 @@ function joinRoom(r: MultiplayerRoom) {
 }
 .help-desc {
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  /* 长说明最多两行，避免「Minecraft: Java &…」这种把关键信息截断的半句
+     （.item-desc 全局是 nowrap，这里必须显式改回 normal 才能换行） */
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 .help-chevron {
   flex: none;
@@ -1033,7 +1033,7 @@ function joinRoom(r: MultiplayerRoom) {
   color: var(--text-main);
   cursor: pointer;
   box-shadow: 0 6px 18px rgb(0 0 0 / 18%);
-  transition: transform 0.15s ease, background 0.15s ease;
+  transition: transform var(--alx-dur-hover) ease, background var(--alx-dur-hover) ease;
 }
 .mp-fab:hover {
   background: var(--hover-bg);

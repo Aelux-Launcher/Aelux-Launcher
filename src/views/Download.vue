@@ -8,7 +8,7 @@
  *   名称 / 来源 / 游戏版本 / 加载器 / 类型 → 检索 → 结果列表 → 翻页。
  */
 import { computed, ref, watch } from 'vue'
-import type { ResourceKind, ResourceQuery, ResourceProject, ResourceSource } from '../lib/types'
+import type { ResourceKind, ResourceQuery, ResourceProject, ResourceSource, VersionEntry } from '../lib/types'
 import { useAppStore } from '../stores/app'
 import { categoryLabel, formatDownloads, formatRelativeTime, RESOURCE_CATEGORIES } from '../lib/modrinth'
 import { oldestMcVersion } from '../lib/mcVersion'
@@ -134,6 +134,29 @@ const versionGroups = computed(() =>
     items: store.versions.filter((v) => g.match(v)),
   })),
 )
+
+/* ------------------------------ 分组分批渲染 ------------------------------
+ * 快照版一组就有 700+ 行，一次全部建节点会让展开首帧明显卡顿。
+ * 每组先渲染 GROUP_PAGE 条，点「显示更多」再追加一批。 */
+const GROUP_PAGE = 40
+
+const groupLimit = ref<Record<string, number>>({})
+
+/** 分组当前应渲染的版本（未展开过多时就是全部）。 */
+function visibleVersions(key: string, items: VersionEntry[]): VersionEntry[] {
+  const limit = groupLimit.value[key] ?? GROUP_PAGE
+  return items.length > limit ? items.slice(0, limit) : items
+}
+
+/** 该组还剩多少条没渲染。 */
+function hiddenCount(key: string, total: number): number {
+  return Math.max(0, total - (groupLimit.value[key] ?? GROUP_PAGE))
+}
+
+function showMore(key: string) {
+  const next = (groupLimit.value[key] ?? GROUP_PAGE) + GROUP_PAGE * 3
+  groupLimit.value = { ...groupLimit.value, [key]: next }
+}
 
 /** 点击版本行 → 进入版本详情页（加载器选择 + 开始下载）。 */
 function openVersionPage(id: string) {
@@ -462,7 +485,7 @@ function retrySearch() {
           <div class="version-group-body">
             <div class="version-group-inner" :inert="isGroupOpen(g.key) ? undefined : true">
               <div
-                v-for="v in g.items"
+                v-for="v in visibleVersions(g.key, g.items)"
                 :key="v.id"
                 class="list-item list-clickable version-row"
                 @click="openVersionPage(v.id)"
@@ -479,6 +502,14 @@ function retrySearch() {
                 <VersionRowActions :version-id="v.id" />
               </div>
               <div v-if="g.items.length === 0" class="version-group-empty">暂无版本</div>
+              <button
+                v-else-if="hiddenCount(g.key, g.items.length) > 0"
+                type="button"
+                class="version-group-more"
+                @click.stop="showMore(g.key)"
+              >
+                显示更多（还剩 {{ hiddenCount(g.key, g.items.length) }} 个）
+              </button>
             </div>
           </div>
         </div>
