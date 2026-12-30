@@ -7,9 +7,10 @@
 use crate::core_api;
 use crate::dto::{
     Account, AccountSession, AuthServer, ClearFolderResult, CrashReport, DeviceCodeSession,
-    FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
-    LauncherConfig, LocalContentItem, LogFile, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
-    StoredAccount, UpdateCheckResult, UpdateChannelEntry, UpdateStatusInfo, VersionManifest,
+    EasyTierStatus, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
+    LaunchOutcome, LauncherConfig, LocalContentItem, LogFile, ModUpdate, ModpackImportResult,
+    OsInfo, RunningGame, StoredAccount, UpdateCheckResult, UpdateChannelEntry, UpdateStatusInfo,
+    VersionManifest,
 };
 
 /* ------------------------------ 内核命令 ------------------------------ */
@@ -302,6 +303,20 @@ pub async fn download_file(
 #[specta::specta]
 pub async fn fetch_minecraft_manifest(force: Option<bool>) -> Result<VersionManifest, String> {
     core_api::fetch_minecraft_manifest(force.unwrap_or(false)).await
+}
+
+/// 联机运行环境状态：EasyTier 是否已就绪、版本、安装目录。
+#[tauri::command]
+#[specta::specta]
+pub fn easytier_status() -> Result<EasyTierStatus, String> {
+    core_api::easytier_status()
+}
+
+/// 按需下载并安装 EasyTier（`task_id` 用于任务页进度）。
+#[tauri::command]
+#[specta::specta]
+pub async fn install_easytier(task_id: Option<String>) -> Result<EasyTierStatus, String> {
+    core_api::install_easytier(task_id).await
 }
 
 #[tauri::command]

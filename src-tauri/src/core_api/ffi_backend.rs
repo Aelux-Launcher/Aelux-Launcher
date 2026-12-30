@@ -14,10 +14,10 @@ use serde_json::Value;
 use tauri::Manager;
 
 use crate::dto::{
-    Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, FolderScan,
-    GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome, LauncherConfig,
-    LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame, StoredAccount,
-    VersionManifest,
+    Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
+    FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
+    LauncherConfig, LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
+    StoredAccount, VersionManifest,
 };
 
 use super::CoreError;
@@ -334,6 +334,18 @@ pub async fn download_file(
 
 pub async fn fetch_minecraft_manifest(force: bool) -> Result<VersionManifest, CoreError> {
     let value = invoke("minecraft.manifest", &serde_json::json!({ "force": force })).await?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+/* ------------------------------ 联机：EasyTier ------------------------------ */
+
+pub fn easytier_status() -> Result<EasyTierStatus, CoreError> {
+    let value = invoke_sync("easytier.status", &Value::Null)?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub async fn install_easytier(task_id: Option<String>) -> Result<EasyTierStatus, CoreError> {
+    let value = invoke("easytier.install", &serde_json::json!({ "taskId": task_id })).await?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 

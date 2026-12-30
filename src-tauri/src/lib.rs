@@ -26,6 +26,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::curseforge_fetch,
         commands::download_file,
         commands::fetch_minecraft_manifest,
+        commands::easytier_status,
+        commands::install_easytier,
         commands::loader_versions,
         commands::mod_api_versions,
         commands::auth_start_device_flow,

@@ -40,6 +40,10 @@ export const commands = {
 	curseforgeFetch: (path: string) => typedError<string, string>(__TAURI_INVOKE("curseforge_fetch", { path })),
 	downloadFile: (url: string, dest: string, sha1: string | null, taskId: string | null, name: string | null, versionId: string | null) => typedError<string, string>(__TAURI_INVOKE("download_file", { url, dest, sha1, taskId, name, versionId })),
 	fetchMinecraftManifest: (force: boolean | null) => typedError<VersionManifest_Serialize, string>(__TAURI_INVOKE("fetch_minecraft_manifest", { force })),
+	/**  联机运行环境状态：EasyTier 是否已就绪、版本、安装目录。 */
+	easytierStatus: () => typedError<EasyTierStatus, string>(__TAURI_INVOKE("easytier_status")),
+	/**  按需下载并安装 EasyTier（`task_id` 用于任务页进度）。 */
+	installEasytier: (taskId: string | null) => typedError<EasyTierStatus, string>(__TAURI_INVOKE("install_easytier", { taskId })),
 	loaderVersions: (loader: string, mcVersion: string) => typedError<string[], string>(__TAURI_INVOKE("loader_versions", { loader, mcVersion })),
 	modApiVersions: (api: string, mcVersion: string) => typedError<string[], string>(__TAURI_INVOKE("mod_api_versions", { api, mcVersion })),
 	authStartDeviceFlow: () => typedError<DeviceCodeSession, string>(__TAURI_INVOKE("auth_start_device_flow")),
@@ -183,6 +187,15 @@ export type DeviceCodeSession = {
 export type DialogFilter = {
 	name: string,
 	extensions: string[],
+};
+
+/**  联机运行环境（EasyTier）。 */
+export type EasyTierStatus = {
+	installed: boolean,
+	version: string,
+	dir: string,
+	corePath: string,
+	cliPath: string,
 };
 
 /**  文件夹扫描结果（root = 实际识别出的游戏根目录）。 */

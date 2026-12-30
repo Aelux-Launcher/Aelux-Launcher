@@ -9,6 +9,17 @@
 
 use serde::{Deserialize, Serialize};
 
+/// 联机运行环境（EasyTier）。
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct EasyTierStatus {
+    pub installed: bool,
+    pub version: String,
+    pub dir: String,
+    pub core_path: String,
+    pub cli_path: String,
+}
+
 /// 运行环境信息。
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
