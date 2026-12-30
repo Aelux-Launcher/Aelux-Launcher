@@ -713,8 +713,8 @@ function selectFolder(f: StoredFolder) {
         <button
           type="button"
           class="account-title-refresh"
-          aria-label="刷新页面"
-          title="刷新页面"
+          aria-label="刷新账户信息"
+          title="刷新账户信息"
           :disabled="refreshingAccount"
           @click="refreshAccountView"
         >

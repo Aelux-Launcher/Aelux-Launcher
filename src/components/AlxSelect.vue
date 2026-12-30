@@ -4,7 +4,7 @@
  * 原生下拉面板由系统绘制，选项多时会溢出到启动器窗口之外，
  * 这里改为自绘面板：固定高度 + 内部滚动，并自动向上/向下避让。
  */
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import AlxIcon from './AlxIcon.vue'
 
 export interface SelectOption {
@@ -26,6 +26,8 @@ const props = withDefaults(
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
 
 const open = ref(false)
+/** 键盘高亮项（↑↓ 移动、Enter 选中）。 */
+const activeIndex = ref(0)
 /** 触发器容器（用于定位与外部点击判定）。 */
 const root = ref<HTMLElement | null>(null)
 /** 浮层面板（Teleport 到 body，避免被卡片 overflow 裁切）。 */
@@ -69,8 +71,15 @@ function toggle() {
     close()
     return
   }
+  openPanel()
+}
+
+/** 展开面板：高亮当前值（没有当前值就高亮第一项），便于键盘直接从附近选。 */
+function openPanel() {
   placePanel()
   open.value = true
+  const idx = props.options.findIndex((o) => o.value === props.modelValue)
+  activeIndex.value = idx >= 0 ? idx : 0
   document.addEventListener('mousedown', onDocumentDown, true)
   window.addEventListener('scroll', onWindowScroll, true)
   window.addEventListener('resize', close)
@@ -101,7 +110,55 @@ function choose(value: string) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') close()
+  const key = e.key
+  if (!open.value) {
+    // 关闭态：方向键 / 回车 / 空格直接展开面板
+    if (key === 'ArrowDown' || key === 'ArrowUp' || key === 'Enter' || key === ' ') {
+      e.preventDefault()
+      openPanel()
+      if (key === 'ArrowUp') move(-1)
+    }
+    return
+  }
+  if (key === 'Escape') {
+    e.preventDefault()
+    close()
+    return
+  }
+  if (key === 'ArrowDown' || key === 'ArrowUp') {
+    e.preventDefault()
+    move(key === 'ArrowDown' ? 1 : -1)
+    return
+  }
+  if (key === 'Home' || key === 'End') {
+    e.preventDefault()
+    activeIndex.value = key === 'Home' ? 0 : props.options.length - 1
+    scrollActiveIntoView()
+    return
+  }
+  if (key === 'Enter' || key === ' ') {
+    e.preventDefault()
+    const option = props.options[activeIndex.value]
+    if (option) choose(option.value)
+    return
+  }
+  if (key === 'Tab') close()
+}
+
+/** 上下移动高亮项（循环）。 */
+function move(delta: number) {
+  const total = props.options.length
+  if (total === 0) return
+  activeIndex.value = (activeIndex.value + delta + total) % total
+  scrollActiveIntoView()
+}
+
+/** 高亮项滚进面板可视区（长列表键盘操作时必要）。 */
+function scrollActiveIntoView() {
+  void nextTick(() => {
+    const el = panel.value?.children[activeIndex.value]
+    if (el instanceof HTMLElement) el.scrollIntoView({ block: 'nearest' })
+  })
 }
 
 onBeforeUnmount(close)
@@ -125,13 +182,18 @@ onBeforeUnmount(close)
     <Teleport to="body">
       <div v-if="open" ref="panel" class="alx-select-panel" :style="panelStyle" role="listbox">
         <button
-          v-for="o in options"
+          v-for="(o, i) in options"
           :key="o.value"
           type="button"
-          :class="['alx-select-option', o.value === modelValue ? 'active' : '']"
+          :class="[
+            'alx-select-option',
+            o.value === modelValue ? 'active' : '',
+            i === activeIndex ? 'is-active' : '',
+          ]"
           :title="o.label"
           role="option"
           :aria-selected="o.value === modelValue"
+          @mouseenter="activeIndex = i"
           @click="choose(o.value)"
         >
           {{ o.label }}

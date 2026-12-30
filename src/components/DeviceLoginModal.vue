@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
  * 微软设备码登录弹窗（复用组件）：
  *   展示 userCode + 打开验证页 + 轮询等待 / 成功 / 失败态。
@@ -8,6 +8,7 @@ import { computed, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import { toast } from '../lib/toast'
 import { call } from '../lib/bridge'
+import { copyText } from '../lib/clipboard'
 import AlxModal from './AlxModal.vue'
 import AlxIcon from './AlxIcon.vue'
 
@@ -33,10 +34,10 @@ const STATUS_TITLE: Record<string, string> = {
   error: '登录失败',
 }
 
-/** 复制设备码到剪贴板（走内核写剪贴板等价通道：暂用系统命令不可行，直接用剪贴板 API）。 */
+/** 复制设备码到剪贴板（非安全上下文下自动回退到 execCommand）。 */
 async function copyCode() {
   try {
-    await navigator.clipboard.writeText(store.deviceFlow.userCode)
+    await copyText(store.deviceFlow.userCode)
     toast.success('设备码已复制')
   } catch {
     toast.error('复制失败，请手动选择设备码复制')

@@ -103,7 +103,7 @@ onUnmounted(() => {
       </button>
 
       <div class="window-controls">
-        <button type="button" aria-label="最小化" @click="call('minimize_window')">
+        <button type="button" aria-label="最小化" @click="call('minimize_window').catch(() => {})">
           <AlxIcon name="minus" :size="16" />
         </button>
         <button
@@ -113,7 +113,7 @@ onUnmounted(() => {
         >
           <AlxIcon :name="fullscreen ? 'restore' : 'maximize'" :size="16" />
         </button>
-        <button type="button" class="win-close" aria-label="关闭" @click="call('close_window')">
+        <button type="button" class="win-close" aria-label="关闭" @click="call('close_window').catch(() => {})">
           <AlxIcon name="x" :size="16" />
         </button>
       </div>
