@@ -329,6 +329,8 @@ export interface LocalContent {
   description?: string
   version?: string
   loader?: string
+  /** 内容自带图标（jar 内 icon / 资源包 pack.png），data URI */
+  icon?: string
   enabled: boolean
   sizeBytes: number
   modifiedSecs: number

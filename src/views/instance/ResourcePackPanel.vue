@@ -157,7 +157,10 @@ async function importPack() {
     <template v-else>
       <div v-for="p in rows" :key="p.id" class="list-item">
         <div class="item-left">
-          <div class="item-icon"><AlxIcon name="shirt" :size="20" /></div>
+          <div class="item-icon">
+            <img v-if="p.icon" :src="p.icon" alt="" aria-hidden="true" draggable="false" />
+            <AlxIcon v-else name="shirt" :size="20" />
+          </div>
           <div class="item-info">
             <div class="item-title">{{ p.name }}</div>
             <div class="item-desc">{{ p.description || p.fileName }}</div>

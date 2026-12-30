@@ -264,6 +264,9 @@ pub struct LocalContentItem {
     pub description: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loader: Option<String>,
+    /// 内容自带图标（jar 内 icon / 资源包 pack.png），data URI
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     /// 存档游戏模式（仅 saves 有值）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub world_game_mode: Option<String>,

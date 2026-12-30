@@ -44,6 +44,8 @@ interface ModRow {
   source: string
   fileName: string
   enabled: boolean
+  /** jar 内自带的图标（data URI）；没有时回落到加载器图标 */
+  icon?: string
 }
 
 const query = ref('')
@@ -123,6 +125,7 @@ const allRows = computed<ModRow[]>(() =>
     source: '本地',
     fileName: m.fileName,
     enabled: m.enabled,
+    icon: m.icon,
   })),
 )
 
@@ -433,7 +436,16 @@ async function installFromFile() {
         @click="toggleSelect(m.id)"
       >
         <div class="resource-item-icon">
-          <AlxIcon :name="loaderIcon" :size="22" />
+          <!-- 优先用 jar 自带的图标；没有才回落到加载器标记 -->
+          <img
+            v-if="m.icon"
+            class="resource-item-img"
+            :src="m.icon"
+            alt=""
+            aria-hidden="true"
+            draggable="false"
+          />
+          <AlxIcon v-else :name="loaderIcon" :size="26" />
         </div>
 
         <div class="resource-item-main">

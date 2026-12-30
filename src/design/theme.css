@@ -2820,6 +2820,18 @@ select.filter-control { cursor: pointer; }
   pointer-events: none;
 }
 .mod-row.mod-disabled .resource-item-icon { opacity: 0.45; }
+/* Mod 行图标：jar 自带图标铺满方块；没有图标时加载器标记按 contain 居中，不拉伸 */
+.mod-row .resource-item-icon .resource-item-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: auto;
+}
+.mod-row .resource-item-icon .alx-icon-img {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+}
 .mod-row.mod-disabled .resource-title-primary { color: var(--text-sub); }
 .mod-disabled-tag { color: var(--danger); }
 .mod-update-badge { color: var(--text-main); font-weight: 600; }

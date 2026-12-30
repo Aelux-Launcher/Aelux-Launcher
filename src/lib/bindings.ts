@@ -402,6 +402,8 @@ export type LocalContentItem_Deserialize = {
 	version?: string | null,
 	description?: string | null,
 	loader?: string | null,
+	/**  内容自带图标（jar 内 icon / 资源包 pack.png），data URI */
+	icon?: string | null,
 	/**  存档游戏模式（仅 saves 有值） */
 	worldGameMode?: string | null,
 	/**  存档难度（仅 saves 有值） */
@@ -422,6 +424,8 @@ export type LocalContentItem_Serialize = {
 	version?: string,
 	description?: string,
 	loader?: string,
+	/**  内容自带图标（jar 内 icon / 资源包 pack.png），data URI */
+	icon?: string,
 	/**  存档游戏模式（仅 saves 有值） */
 	worldGameMode?: string,
 	/**  存档难度（仅 saves 有值） */
