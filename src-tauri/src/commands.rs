@@ -897,6 +897,37 @@ pub fn read_bundled_announcements(app: tauri::AppHandle) -> String {
         .unwrap_or_else(|| "[]".into())
 }
 
+/// 拉取服务器公告（`<base>/announcements.json`，与更新源同一台服务器）。
+///
+/// 失败 / 超时 / 返回非 200 时给空串，由前端回退到随包公告：
+/// 公告源不可用只能导致「看不到新公告」，不能挡住启动。
+#[tauri::command]
+#[specta::specta]
+pub async fn fetch_announcements(base: String) -> String {
+    let base = base.trim().trim_end_matches('/');
+    if base.is_empty() {
+        return String::new();
+    }
+    let client = match reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(6))
+        .build()
+    {
+        Ok(c) => c,
+        Err(_) => return String::new(),
+    };
+    match client.get(format!("{base}/announcements.json")).send().await {
+        Ok(resp) if resp.status().is_success() => resp.text().await.unwrap_or_default(),
+        Ok(resp) => {
+            tracing::debug!(status = %resp.status(), "公告源返回非 200");
+            String::new()
+        }
+        Err(e) => {
+            tracing::debug!(error = %e, "公告源不可达");
+            String::new()
+        }
+    }
+}
+
 /* ------------------------------ 自动更新 ------------------------------ */
 
 /// 检查启动器更新（按渠道 + 更新源；auto 模式并发测速择优）。

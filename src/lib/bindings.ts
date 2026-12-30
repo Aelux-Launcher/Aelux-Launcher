@@ -109,6 +109,13 @@ export const commands = {
 	writeText: (path: string, content: string) => typedError<null, string>(__TAURI_INVOKE("write_text", { path, content })),
 	/**  读取随包公告（src-tauri/resources/announcements.json）。 */
 	readBundledAnnouncements: () => __TAURI_INVOKE<string>("read_bundled_announcements"),
+	/**
+	 *  拉取服务器公告（`<base>/announcements.json`，与更新源同一台服务器）。
+	 * 
+	 *  失败 / 超时 / 返回非 200 时给空串，由前端回退到随包公告：
+	 *  公告源不可用只能导致「看不到新公告」，不能挡住启动。
+	 */
+	fetchAnnouncements: (base: string) => __TAURI_INVOKE<string>("fetch_announcements", { base }),
 	/**  检查启动器更新（按渠道 + 更新源；auto 模式并发测速择优）。 */
 	updateCheck: (channel: string, source: string, selfBase: string | null, r2Base: string | null) => typedError<UpdateCheckResult_Serialize, string>(__TAURI_INVOKE("update_check", { channel, source, selfBase, r2Base })),
 	/**  下载更新包并校验、解压暂存（进度经内核下载任务推送，任务面板可见）。 */

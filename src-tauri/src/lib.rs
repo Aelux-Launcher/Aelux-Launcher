@@ -92,6 +92,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::open_folder_in_explorer,
         commands::write_text,
         commands::read_bundled_announcements,
+        commands::fetch_announcements,
         commands::update_check,
         commands::update_download,
         commands::update_apply_restart,
