@@ -677,13 +677,15 @@ function joinRoom(r: MultiplayerRoom) {
 
     <!-- ============================== 联机 ============================== -->
     <template v-else>
-      <!-- 社区联机提示：方案已定（EasyTier 组网 + Terracotta 房间服务），尚未接上服务 -->
+      <!-- 社区联机提示：落地形态已定稿（见 docs/联机方案-2026-12-31.md），尚未接上服务 -->
       <div class="online-notice">
         <div class="online-notice-icon"><AlxIcon name="globe" :size="22" /></div>
         <div class="online-notice-info">
           <div class="online-notice-title">社区联机开发中</div>
           <div class="online-notice-desc">
-            联机按 EasyTier 组网 + Terracotta 房间服务实现：创建房间后自动建立虚拟局域网，好友凭房间地址直接进服。当前版本只把房间记在本地，还不能真正联机。
+            组网用 EasyTier：不塞进安装包，首次联机时按需下载到
+            <code>.aelux/tools/easytier</code>，跟着启动器一起搬走就能继续用。房间用公共
+            Terracotta 服务，不自建后端。当前版本只把房间记在本地，还不能真正联机。
           </div>
         </div>
         <span class="tag">计划中</span>
