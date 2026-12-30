@@ -27,10 +27,15 @@ import { call, isTauri } from './lib/bridge'
 import { readExtras } from './views/SettingsModel'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import Home from './views/Home.vue'
-import Download from './views/Download.vue'
 import DeviceLoginModal from './components/DeviceLoginModal.vue'
 import DialogHost from './components/DialogHost.vue'
 import AlxIcon from './components/AlxIcon.vue'
+
+/**
+ * 首屏只静态引入首页；下载页体积最大（版本清单 / 版本卡片 / 悬浮操作），
+ * 改成切到下载页时再拉，首包只留首页 + 共享 store 与外壳。
+ */
+const Download = defineAsyncComponent(() => import('./views/Download.vue'))
 
 /**
  * 路由级拆分：首屏只要首页 + 下载页，其余重页面按需加载。

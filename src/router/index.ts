@@ -9,12 +9,12 @@
  */
 import { createRouter, createWebHashHistory } from 'vue-router'
 import Home from '../views/Home.vue'
-import Download from '../views/Download.vue'
 
 /**
- * 重页面用动态 import：路由里不静态引入，切页时才拉对应 chunk，
- * 首包只留首页与下载页，启动解析的脚本量明显减少。
+ * 首页静态引入（启动即渲染），其余页面一律动态 import：
+ * 切页时才拉对应 chunk，首包只剩「首页 + 共享 store / 组件」。
  */
+const Download = () => import('../views/Download.vue')
 const Settings = () => import('../views/Settings.vue')
 const More = () => import('../views/More.vue')
 const Select = () => import('../views/Select.vue')
