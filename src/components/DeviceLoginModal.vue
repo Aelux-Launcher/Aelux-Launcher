@@ -65,7 +65,6 @@ function close() {
       <p class="device-tip">在浏览器打开的页面中输入以下代码完成登录（代码 15 分钟内有效）：</p>
       <button type="button" class="device-code" title="点击复制" @click="copyCode">
         {{ store.deviceFlow.userCode }}
-        <AlxIcon name="code" :size="16" />
       </button>
       <p class="device-sub">没有弹出浏览器？
         <button type="button" class="device-link" @click="reopenVerification">重新打开验证页</button>
