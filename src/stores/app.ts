@@ -950,6 +950,16 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  /**
+   * 「下载并重启」：先下载（失败就停在原地，不重启），成功后直接换身重启。
+   * 更新弹窗里的主按钮走这条路，用户不用再等下一次启动。
+   */
+  async function downloadUpdateNow() {
+    await downloadUpdate()
+    if (updateState.value !== 'staged') return
+    await applyUpdateRestart()
+  }
+
   function dismissUpdatePrompt() {
     updatePrompt.value = false
   }
@@ -2737,11 +2747,55 @@ export const useAppStore = defineStore('app', () => {
 
   /* --------------------------------- 公告 --------------------------------- */
 
+  /**
+   * 公告取两层：服务器（与更新源同一台主机下的 `announcements.json`）优先，
+   * 随包公告兜底。两处按 id 去重（服务器版本先出），只留没读过的。
+   *
+   * 为什么不是纯本地：公告要能在不发版的情况下改口（停服、换镜像、发活动），
+   * 所以服务器是主源；又不能让公告源故障拖死启动，所以随包那份永远在。
+   */
   async function pullAnnouncements(): Promise<Announcement[]> {
-    const raw = await call<string>('read_bundled_announcements')
-    const all = JSON.parse(raw || '[]') as Announcement[]
+    const extras = readExtras(settings.value)
+    if (!extras.showAnnouncements) return []
+    const parse = (raw: string, scope: Announcement['scope']): Announcement[] => {
+      if (!raw.trim()) return []
+      try {
+        const list = JSON.parse(raw) as unknown
+        if (!Array.isArray(list)) return []
+        return list
+          .filter((item): item is Announcement => {
+            const a = item as Partial<Announcement>
+            return !!a && typeof a.id === 'string' && a.id.length > 0 && typeof a.title === 'string'
+          })
+          .map((a) => ({ ...a, scope }))
+      } catch {
+        return []
+      }
+    }
+    const bundled = parse(
+      await call<string>('read_bundled_announcements').catch(() => '[]'),
+      'bundled',
+    )
+    // 服务器公告：自建源与 R2/CDN 依次试，哪个先给内容就用哪个
+    let remote: Announcement[] = []
+    if (isTauri) {
+      const bases = [extras.updateSelfBase.trim(), extras.updateR2Base.trim()].filter(
+        (base, i, all) => base.length > 0 && all.indexOf(base) === i,
+      )
+      for (const base of bases) {
+        remote = parse(
+          await call<string>('fetch_announcements', { base }).catch(() => ''),
+          'push',
+        )
+        if (remote.length > 0) break
+      }
+    }
+    const merged = new Map<string, Announcement>()
+    for (const a of [...remote, ...bundled]) {
+      if (!merged.has(a.id)) merged.set(a.id, a)
+    }
     const shown = new Set(JSON.parse((await kvGet('shown-announcements')) ?? '[]') as string[])
-    return all.filter((a) => !shown.has(a.id))
+    return [...merged.values()].filter((a) => !shown.has(a.id))
   }
 
   async function markAnnouncementShown(id: string) {
@@ -2771,6 +2825,7 @@ export const useAppStore = defineStore('app', () => {
     checkForUpdates,
     downloadUpdate,
     applyUpdateRestart,
+    downloadUpdateNow,
     dismissUpdatePrompt,
     versions,
     versionsLoading,

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * 全局对话框宿主：渲染 prompt / confirm（状态见 lib/dialog.ts）。
- * 打开时自动聚焦第一个输入框；Enter 确认、Esc 取消。
+ * 打开时自动聚焦第一个输入框；Enter 确认；Esc 取消交给 AlxModal 统一处理
+ * （两处都监听 Esc 会重复触发一次取消，见 AlxModal 的 keydown）。
  */
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import AlxModal from './AlxModal.vue'
@@ -15,9 +16,6 @@ function onWindowKeydown(e: KeyboardEvent) {
   if (e.key === 'Enter') {
     e.preventDefault()
     submitDialog()
-  } else if (e.key === 'Escape') {
-    e.preventDefault()
-    cancelDialog()
   }
 }
 

@@ -250,6 +250,17 @@ onBeforeUnmount(() => {
 const announcement = computed(() => store.pendingAnnouncements[0] ?? null)
 const showPreviewTip = ref(true)
 
+/** 更新弹窗副标题：包大小 · 发布日期 · 来源，缺哪个就不显示哪个。 */
+const updateMeta = computed(() => {
+  const e = store.updateInfo?.entry
+  if (!e) return ''
+  const parts: string[] = []
+  if (e.size && e.size > 0) parts.push(`${(e.size / 1024 / 1024).toFixed(1)} MB`)
+  if (e.pubDate) parts.push(e.pubDate.slice(0, 10))
+  if (e.source) parts.push(`来源 ${e.source}`)
+  return parts.join(' · ')
+})
+
 /** 复制崩溃日志到剪贴板。 */
 async function copyCrashLog() {
   const c = store.crashInfo
@@ -288,7 +299,9 @@ async function openCrashFolder() {
 
       <div class="content-area">
         <div class="alx-stage">
-          <div :key="stage.key" class="alx-stage__layer">
+          <!-- 换页淡入 + 轻微上浮：以前是硬切，切页瞬间整块内容「跳」一下 -->
+          <Transition name="stage-swap" mode="out-in">
+            <div :key="stage.key" class="alx-stage__layer">
             <!-- 渲染出错时展示错误卡片，避免整窗白屏无从恢复 -->
             <div v-if="stageError" class="stage-error-card">
               <AlxIcon name="alert-circle" :size="28" />
@@ -304,7 +317,8 @@ async function openCrashFolder() {
               </div>
             </div>
             <component :is="stage.comp" v-else v-bind="stage.props" />
-          </div>
+            </div>
+          </Transition>
         </div>
 
         <!-- 回到顶部：所有页面通用，滚动较深后出现在右下角 -->
@@ -346,7 +360,11 @@ async function openCrashFolder() {
       :title="announcement?.title ?? ''"
       @close="announcement && store.markAnnouncementShown(announcement.id)"
     >
-      <p>{{ announcement?.body }}</p>
+      <div v-if="announcement" class="announce-meta">
+        <span v-if="announcement.date" class="tag">{{ announcement.date }}</span>
+        <span class="tag">{{ announcement.scope === 'push' ? '服务器公告' : '随包公告' }}</span>
+      </div>
+      <p class="announce-body">{{ announcement?.body }}</p>
       <template #actions>
         <button
           type="button"
@@ -414,18 +432,43 @@ async function openCrashFolder() {
       </template>
     </AlxModal>
 
-    <!-- 发现新版本弹窗（关闭自动后台下载时提示；下载在后台进行） -->
+    <!-- 发现新版本弹窗（自动后台下载关闭时提示；下载在后台进行） -->
     <AlxModal :open="store.updatePrompt" title="发现新版本" @close="store.dismissUpdatePrompt()">
-      <p class="modal-note">
-        当前版本 <strong>{{ store.updateInfo?.currentVersion }}</strong>，最新版本
-        <strong>{{ store.updateInfo?.entry.version }}</strong>。
-      </p>
-      <p v-if="store.updateInfo?.entry.notes" class="modal-note">
-        {{ store.updateInfo.entry.notes }}
-      </p>
+      <div class="update-modal">
+        <div class="update-ver-row">
+          <span class="update-ver-tag">{{ store.updateInfo?.currentVersion }}</span>
+          <span class="update-ver-arrow">→</span>
+          <span class="update-ver-tag update-ver-tag--new">
+            {{ store.updateInfo?.entry.version }}
+          </span>
+          <span v-if="updateMeta" class="update-ver-meta">{{ updateMeta }}</span>
+        </div>
+        <div v-if="store.updateInfo?.entry.notes" class="update-notes">
+          {{ store.updateInfo.entry.notes }}
+        </div>
+        <div v-else class="update-notes update-notes--empty">这个版本没有写更新说明。</div>
+        <div class="update-hint">
+          「下载并重启」会立刻换身到新版本；「后台下载」只把包准备好，下次启动自动生效。
+        </div>
+      </div>
       <template #actions>
         <button type="button" class="btn-sub" @click="store.dismissUpdatePrompt()">稍后</button>
-        <button type="button" class="btn-download" @click="store.downloadUpdate()">后台下载</button>
+        <button
+          type="button"
+          class="btn-sub"
+          :disabled="store.updateState === 'downloading'"
+          @click="store.downloadUpdate()"
+        >
+          {{ store.updateState === 'downloading' ? '下载中…' : '后台下载' }}
+        </button>
+        <button
+          type="button"
+          class="btn-download"
+          :disabled="store.updateState === 'downloading'"
+          @click="store.downloadUpdateNow()"
+        >
+          下载并重启
+        </button>
       </template>
     </AlxModal>
 
