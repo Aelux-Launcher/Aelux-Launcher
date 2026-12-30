@@ -11,6 +11,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useAppStore } from '../stores/app'
 import type { DownloadTaskState } from '../lib/types'
+import { toast } from '../lib/toast'
 import AlxIcon from '../components/AlxIcon.vue'
 
 const store = useAppStore()
@@ -20,6 +21,13 @@ const isCancelled = computed(() => store.cancelRequested && !store.installing)
 
 /** 下载任务清单。 */
 const tasks = computed(() => store.downloadState?.tasks ?? [])
+
+/** 一次安装可能有上千个文件：只渲染最近 60 条，其余折叠成一行提示。 */
+const STEP_LIMIT = 60
+const visibleTasks = computed(() =>
+  tasks.value.length > STEP_LIMIT ? tasks.value.slice(-STEP_LIMIT) : tasks.value,
+)
+const hiddenTaskCount = computed(() => Math.max(0, tasks.value.length - STEP_LIMIT))
 
 /** 剩余文件数（等待 + 下载中）。 */
 const remainingFiles = computed(
@@ -37,8 +45,25 @@ const overallPct = computed(() => {
   return Math.min(100, Math.round((receivedBytes.value / totalBytes.value) * 100))
 })
 
-/** 标题：正在安装的版本名。 */
-const jobTitle = computed(() => (store.installing ? `${store.installing} 安装` : '下载任务'))
+/** 标题：正在安装的版本名（队列里排着的单独列在下方）。 */
+const jobTitle = computed(() => {
+  const label = store.runningJob?.label ?? store.installing
+  return label ? `${label} 安装` : '下载任务'
+})
+
+/** 排队中的安装（先进先出，逐个执行）。 */
+const queue = computed(() => store.installQueue)
+
+/** 剩余时间估算：按当前瞬时速度折算剩余字节（速度为 0 时显示占位）。 */
+const etaLabel = computed(() => {
+  if (store.downloadState.finished && store.downloadState.failed === 0) return '已完成'
+  const left = totalBytes.value - receivedBytes.value
+  if (left <= 0 || speed.value <= 0) return '—'
+  const secs = left / speed.value
+  if (secs < 60) return `${Math.ceil(secs)} 秒`
+  if (secs < 3600) return `${Math.ceil(secs / 60)} 分`
+  return `${(secs / 3600).toFixed(1)} 小时`
+})
 
 /** 把字节数转成人话。 */
 function human(bytes: number): string {
@@ -60,20 +85,34 @@ function pct(t: DownloadTaskState): number {
 
 /* ------------------------------ 下载速度 ------------------------------ */
 
-/** 每秒采样一次已接收字节，计算瞬时速度（内核暂未直接上报速度）。 */
+/**
+ * 每秒采样一次已接收字节，用「近 4 秒窗口平均」算速度（内核暂未直接上报速度）。
+ *
+ * 不用 1 秒瞬时值：连接刚建立、内核 1MB 缓冲刷盘、换文件空档都会让单次采样
+ * 掉到几 KB/s，早期版本会因此显示「4.8 KB/s、预计 6.3 小时」这种离谱数字。
+ * 窗口平均在 2 个采样点后才给值，宁可先显示占位也不误导。
+ */
 const speed = ref(0)
+const WINDOW_SAMPLES = 4
 let speedTimer: ReturnType<typeof setInterval> | null = null
 
 onMounted(() => {
-  let lastReceived = receivedBytes.value
-  let lastAt = performance.now()
+  const samples: Array<{ at: number; bytes: number }> = []
   speedTimer = setInterval(() => {
     const now = performance.now()
-    const current = receivedBytes.value
-    const seconds = (now - lastAt) / 1000
-    speed.value = seconds > 0 ? Math.max(0, (current - lastReceived) / seconds) : 0
-    lastReceived = current
-    lastAt = now
+    const bytes = receivedBytes.value
+    samples.push({ at: now, bytes })
+    while (samples.length > WINDOW_SAMPLES + 1) samples.shift()
+    if (samples.length < 2) {
+      speed.value = 0
+      return
+    }
+    const first = samples[0]
+    const seconds = Math.max(1, (now - first.at) / 1000)
+    const avg = Math.max(0, (bytes - first.bytes) / seconds)
+    // 窗口平均本身已经够稳，只做一次轻衰减让「下载刚停」时数值自然滑落
+    speed.value = avg > 0 ? avg : speed.value * 0.5
+    if (speed.value > 0 && speed.value < 512) speed.value = 0
   }, 1000)
 })
 
@@ -83,6 +122,12 @@ onUnmounted(() => {
 
 /** 速度文案（没有流量时显示占位符）。 */
 const speedLabel = computed(() => (speed.value > 0 ? `${human(speed.value)}/s` : '—'))
+
+/** 清空安装队列（正在跑的那个不受影响）。 */
+function clearQueue() {
+  const n = store.cancelQueuedInstall()
+  if (n > 0) toast.info(`已移出 ${n} 个排队任务`)
+}
 </script>
 
 <template>
@@ -132,6 +177,10 @@ const speedLabel = computed(() => (speed.value > 0 ? `${human(speed.value)}/s` :
           <div class="task-stat-label">剩余文件</div>
           <div class="task-stat-value">{{ remainingFiles }}</div>
         </div>
+        <div class="task-stat">
+          <div class="task-stat-label">预计剩余</div>
+          <div class="task-stat-value">{{ etaLabel }}</div>
+        </div>
       </aside>
 
       <section class="task-panel">
@@ -161,7 +210,10 @@ const speedLabel = computed(() => (speed.value > 0 ? `${human(speed.value)}/s` :
         </div>
 
         <div class="task-step-list">
-          <div v-for="t in tasks" :key="t.id" class="task-step" :class="t.status">
+          <div v-if="hiddenTaskCount > 0" class="task-step-more">
+            已完成并收起 {{ hiddenTaskCount }} 个文件
+          </div>
+          <div v-for="t in visibleTasks" :key="t.id" class="task-step" :class="t.status">
             <span class="task-step-mark">
               <AlxIcon v-if="t.status === 'done'" name="check" :size="14" />
               <AlxIcon v-else-if="t.status === 'failed'" name="x" :size="14" />
@@ -169,6 +221,19 @@ const speedLabel = computed(() => (speed.value > 0 ? `${human(speed.value)}/s` :
               <AlxIcon v-else name="more-horizontal" :size="14" />
             </span>
             <span class="task-step-name" :title="t.name">{{ t.name }}</span>
+          </div>
+        </div>
+
+        <!-- 安装队列：内核安装器写共享的 libraries/assets，多个版本串行执行，这里列出排队项 -->
+        <div v-if="queue.length > 0" class="task-queue">
+          <div class="task-queue-head">
+            <span>排队中 {{ queue.length }} 个版本（依次安装）</span>
+            <button type="button" class="task-queue-clear" @click="clearQueue">清空队列</button>
+          </div>
+          <div v-for="(j, i) in queue" :key="j.key" class="task-queue-item">
+            <span class="task-queue-index">{{ i + 1 }}</span>
+            <span class="task-queue-name" :title="j.label">{{ j.label }}</span>
+            <span class="task-queue-version">{{ j.versionId }}</span>
           </div>
         </div>
       </section>

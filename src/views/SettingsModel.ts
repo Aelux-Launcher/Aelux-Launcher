@@ -468,11 +468,11 @@ export const LANGUAGE_OPTIONS: Array<{ value: GameLanguage; label: string }> = [
   { value: 'en-US', label: 'English' },
 ]
 
-/** 下载源偏好选项 */
+/** 下载源偏好选项（标签压在 200px 控件列内，一行读完不截断） */
 export const DOWNLOAD_SOURCE_OPTIONS: Array<{ value: DownloadSourcePref; label: string }> = [
-  { value: 'auto', label: '优先使用官方源，加载缓慢时换用镜像源' },
-  { value: 'mirror', label: '尽量使用镜像源' },
-  { value: 'official', label: '尽量使用官方源' },
+  { value: 'auto', label: '自动（官方优先）' },
+  { value: 'mirror', label: '镜像优先' },
+  { value: 'official', label: '官方优先' },
 ]
 
 /** Java 在线下载：可选发行版 */
@@ -508,7 +508,7 @@ export const UPDATE_CHANNEL_OPTIONS: Array<{ value: UpdateChannel; label: string
 
 /** 启动器更新源选项 */
 export const UPDATE_SOURCE_OPTIONS: Array<{ value: UpdateSourcePref; label: string }> = [
-  { value: 'auto', label: '自动（测速择优，优先自建源）' },
+  { value: 'auto', label: '自动（测速择优）' },
   { value: 'self', label: '自建服务器' },
   { value: 'r2', label: 'Cloudflare 镜像' },
   { value: 'github', label: 'GitHub Releases' },

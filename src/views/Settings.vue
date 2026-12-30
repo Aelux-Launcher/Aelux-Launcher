@@ -1254,7 +1254,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             文件下载源
-            <div class="setting-desc">游戏文件、资源包等文件的下载来源；默认官方优先，缓慢时自动换用 BMCLAPI / MCIM 等镜像</div>
+            <div class="setting-desc">游戏文件、依赖库与资源的下载来源；自动模式走 BMCLAPI + Buggcraft 双镜像，失败再回退官方</div>
           </div>
           <AlxSelect
             :model-value="extras.fileSource"
@@ -1265,7 +1265,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             版本下载源
-            <div class="setting-desc">版本清单与版本 JSON 的下载来源；默认官方优先，缓慢时自动换用 BMCLAPI 镜像</div>
+            <div class="setting-desc">版本清单与版本 JSON 的下载来源；自动模式镜像优先，官方留作回退</div>
           </div>
           <AlxSelect
             :model-value="extras.versionSource"
@@ -1294,9 +1294,9 @@ async function clearDownloadCache() {
         <div class="setting-row stacked">
           <div class="setting-label">
             最大线程数
-            <div class="setting-desc">当前 {{ extras.maxParallel }} 线程</div>
+            <div class="setting-desc">当前 {{ extras.maxParallel }} 线程（内核按失败率自动收放）</div>
             <div v-if="parallelWarning" class="setting-warning">
-              超过 {{ PARALLEL_WARN_THRESHOLD }} 线程可能明显加剧下载时的卡顿，建议保持 64
+              超过 {{ PARALLEL_WARN_THRESHOLD }} 线程收益递减，下载时可能更吃 CPU 与连接数
             </div>
           </div>
           <input
@@ -1306,7 +1306,7 @@ async function clearDownloadCache() {
             :max="PARALLEL_RANGE[1]"
             step="1"
             :value="extras.maxParallel"
-            title="64 线程已足够；线程数越多，限速文件下载越快，但过高会造成下载时明显卡顿"
+            title="镜像对单连接限速时，线程越多小文件下得越快；失败率升高时内核会自动降并发再逐步恢复"
             @change="onParallelChange"
           />
         </div>

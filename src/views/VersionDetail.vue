@@ -230,18 +230,21 @@ function openLoaderChangelog(loader: LoaderKey) {
   void call('open_external', { url: urls[loader] }).catch(() => toast.error('无法打开更新日志'))
 }
 
-const installing = computed(() => store.installing !== null)
+/** 本页版本自己的下载状态：只有「这一个版本」在下载时才显示下载中，别的版本在下载不影响本页。 */
+const installingThis = computed(() => store.installing === props.versionId)
+const queuedThis = computed(() => store.queuedVersionIds.includes(props.versionId))
+const queuePosition = computed(() => {
+  const idx = store.queuedVersionIds.indexOf(props.versionId)
+  return idx < 0 ? 0 : idx + 1
+})
 
 function goBack() {
   store.pageBack()
 }
 
-/** 开始下载：交给内核安装器（实例 + 版本文件 + 可选前置 API），并立即回到首页。 */
+/** 开始下载：加入安装队列（同版本不会重复入队），并立即回到首页。 */
 function startDownload() {
-  if (store.installing) {
-    toast.info('已有安装任务正在进行')
-    return
-  }
+  if (installingThis.value || queuedThis.value) return
   const primary = primarySelection.value
   const loader = primary ?? (selectedVersions.value.optifine ? 'optifine' : 'vanilla')
   const loaderVersion = primary
@@ -255,12 +258,15 @@ function startDownload() {
         }
       : undefined
   const name = packageName.value
-  // 下载进度由标题栏指示器 / 下载进度页展示：启动任务后立即返回首页。
-  void store
-    .installVersion(props.versionId, { name, loader, loaderVersion, modApi })
-    .then((ok) => {
-      if (ok) toast.success(`已完成 ${name} 的安装`)
-    })
+  const res = store.enqueueInstall(props.versionId, { name, loader, loaderVersion, modApi })
+  if (res.status === 'duplicate') {
+    toast.info(`${name} 已在下载队列中（第 ${res.position} 位）`)
+  } else if (res.status === 'running') {
+    if (store.installQueueLength > 0) toast.info(`已开始下载 ${name}，队列中还排着 ${store.installQueueLength} 个`)
+    else toast.success(`开始下载 ${name}`)
+  } else {
+    toast.success(`已将 ${name} 加入下载队列（第 ${res.position} 位）`)
+  }
   store.setView('home')
 }
 </script>
@@ -331,9 +337,6 @@ function startDownload() {
                     <div class="item-title">{{ lv }}</div>
                   </div>
                   <div class="loader-row-actions">
-                    <button type="button" class="icon-btn" title="另存为（下载功能接入后可用）" disabled>
-                      <AlxIcon name="folder" :size="16" />
-                    </button>
                     <button type="button" class="icon-btn" title="更新日志" @click.stop="openLoaderChangelog(l.key)">
                       <AlxIcon name="info" :size="16" />
                     </button>
@@ -389,11 +392,6 @@ function startDownload() {
                     <AlxIcon v-else :name="l.icon" :size="19" class="loader-version-icon" />
                     <div class="item-title">{{ av }}</div>
                   </div>
-                  <div class="loader-row-actions">
-                    <button type="button" class="icon-btn" title="另存为（下载功能接入后可用）" disabled>
-                      <AlxIcon name="folder" :size="16" />
-                    </button>
-                  </div>
                 </div>
               </template>
             </div>
@@ -404,9 +402,22 @@ function startDownload() {
 
     <!-- 底部动作 -->
     <div class="version-actions">
-      <button type="button" class="version-start-btn" :disabled="installing" @click="startDownload">
+      <button
+        type="button"
+        class="version-start-btn"
+        :disabled="installingThis || queuedThis"
+        @click="startDownload"
+      >
         <AlxIcon name="download" :size="18" />
-        {{ installing ? '下载中…' : '开始下载' }}
+        {{
+          installingThis
+            ? '下载中…'
+            : queuedThis
+              ? `排队中（第 ${queuePosition} 位）`
+              : store.installing
+                ? '加入下载队列'
+                : '开始下载'
+        }}
       </button>
     </div>
   </div>

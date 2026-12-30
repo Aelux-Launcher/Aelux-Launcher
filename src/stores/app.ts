@@ -373,6 +373,26 @@ export const useAppStore = defineStore('app', () => {
   const versionsLoading = ref(false)
   const versionsError = ref<string | null>(null)
   const installing = ref<string | null>(null)
+
+  /** 一条安装队列条目（版本安装需要写共享的 libraries/assets，并行会互相踩盘，故串行排队）。 */
+  interface InstallJob {
+    key: string
+    versionId: string
+    label: string
+    loader?: string
+    loaderVersion?: string
+    modApi?: { api: 'fabric-api' | 'qsl'; version?: string }
+  }
+
+  /** 排队中的安装任务（先进先出）。 */
+  const installQueue = ref<InstallJob[]>([])
+  /** 正在执行的安装任务（null = 空闲）。 */
+  const runningJob = ref<InstallJob | null>(null)
+  /** 排队中的版本 id：下载详情页据此显示「排队中」。 */
+  const queuedVersionIds = computed(() => installQueue.value.map((j) => j.versionId))
+  /** 队列长度（任务页与标题栏提示用）。 */
+  const installQueueLength = computed(() => installQueue.value.length)
+
   const installError = ref<string | null>(null)
   /** 安装失败弹窗（App.vue 全局展示；用户取消下载时不弹）。 */
   const installFailure = ref<{ title: string; message: string } | null>(null)
@@ -411,6 +431,8 @@ export const useAppStore = defineStore('app', () => {
   /** 是否有正在进行的下载：标题栏下载指示器的显示条件（启动进度不在下载页展示）。 */
   const downloadActive = computed(
     () =>
+      runningJob.value !== null ||
+      installQueue.value.length > 0 ||
       installing.value !== null ||
       (downloadState.value.tasks.length > 0 && !downloadState.value.finished),
   )
@@ -535,19 +557,29 @@ export const useAppStore = defineStore('app', () => {
 
   /* --------------------------- 内核事件订阅 --------------------------- */
 
-  /** 重新计算下载状态计数（任务页 / 首页进度共用）。 */
+  /** 重新计算下载状态计数（任务页 / 首页进度共用）：单次遍历，避免四次 filter。 */
   function recomputeDownloadState() {
     const ds = downloadState.value
     const tasks = ds.tasks
-    ds.active = tasks.filter((t) => t.status === 'downloading').length
-    ds.done = tasks.filter((t) => t.status === 'done').length
-    ds.failed = tasks.filter((t) => t.status === 'failed').length
-    ds.pending = tasks.filter((t) => t.status === 'pending').length
+    let active = 0
+    let done = 0
+    let failed = 0
+    let pending = 0
+    for (const t of tasks) {
+      if (t.status === 'downloading') active++
+      else if (t.status === 'done') done++
+      else if (t.status === 'failed') failed++
+      else pending++
+    }
+    ds.active = active
+    ds.done = done
+    ds.failed = failed
+    ds.pending = pending
     const wasFinished = ds.finished
-    ds.finished = tasks.length > 0 && ds.pending === 0 && ds.active === 0
+    ds.finished = tasks.length > 0 && pending === 0 && active === 0
     // 全部完成（无失败）且用户仍停在任务页 → 自动回首页。
     // 有失败项时留在任务页，让用户看到失败原因。
-    if (ds.finished && !wasFinished && ds.failed === 0 && route.value.name === 'tasks') {
+    if (ds.finished && !wasFinished && failed === 0 && route.value.name === 'tasks') {
       setView('home')
     }
   }
@@ -598,8 +630,11 @@ export const useAppStore = defineStore('app', () => {
     pendingProgress.clear()
     const ds = downloadState.value
     const tasks = ds.tasks.slice()
+    // 一次建索引表：批量写回时按 id 定位，避免每条都 findIndex（上千任务时是 O(n²) 扫描）
+    const indexById = new Map<string, number>()
+    for (let i = 0; i < tasks.length; i++) indexById.set(tasks[i].id, i)
     for (const ev of batch) {
-      const idx = tasks.findIndex((t) => t.id === ev.taskId)
+      const idx = indexById.get(ev.taskId) ?? -1
       const complete = ev.total > 0 && ev.received >= ev.total
       const next: DownloadTaskState = {
         id: ev.taskId,
@@ -610,7 +645,10 @@ export const useAppStore = defineStore('app', () => {
         status: complete ? 'done' : 'downloading',
       }
       if (idx >= 0) tasks[idx] = { ...tasks[idx], ...next, url: tasks[idx].url }
-      else tasks.push(next)
+      else {
+        indexById.set(ev.taskId, tasks.length)
+        tasks.push(next)
+      }
     }
     downloadState.value = { ...ds, tasks }
     recomputeDownloadState()
@@ -673,9 +711,13 @@ export const useAppStore = defineStore('app', () => {
     }, 5_000)
   }
 
+  /** 事件监听只绑一次：init() 可能被「重试」按钮再次调用，重复绑定会让每条事件被处理多次。 */
+  let eventsBound = false
+
   /** 订阅内核事件（下载进度 / 游戏日志 / 提示）。 */
   async function subscribeCoreEvents() {
-    if (!isTauri) return
+    if (!isTauri || eventsBound) return
+    eventsBound = true
     try {
       const { listen } = await import('@tauri-apps/api/event')
       await listen<CoreEvent>('core-event', (event) => {
@@ -731,8 +773,16 @@ export const useAppStore = defineStore('app', () => {
           void applyLauncherVisibility('on-game-exit')
         }
       })
+
+      // 窗口在后台时系统会把定时器节流到很低的频率，进度条会看起来「卡住」；
+      // 回到前台 / 重新可见时立刻把积压的进度补写一次（下载本身在内核里未停）。
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) flushDownloadProgress()
+      })
+      window.addEventListener('focus', () => flushDownloadProgress())
     } catch {
-      /* 浏览器预览环境没有 Tauri 事件总线 */
+      /* 浏览器预览环境没有 Tauri 事件总线；失败时允许下次 init 重试 */
+      eventsBound = false
     }
   }
 
@@ -921,10 +971,18 @@ export const useAppStore = defineStore('app', () => {
 
   async function refreshInstances() {
     const list = await call<GameInstance[]>('get_instances')
-    // 数据未变化就不替换引用，避免账户区刷新时整页列表无意义重渲染
-    if (Array.isArray(list) && JSON.stringify(list) !== JSON.stringify(instances.value)) {
-      instances.value = list
-    }
+    // 数据未变化就不替换引用，避免账户区刷新时整页列表无意义重渲染。
+    // 用轻量签名比对（id/name/version/loader/最后游玩）代替两次 JSON.stringify：
+    // 实例多时 stringify 整个对象是纯开销，而且会随字段增多线性变慢。
+    if (!Array.isArray(list)) return
+    const sig = (arr: GameInstance[]) =>
+      arr
+        .map(
+          (i) =>
+            `${i.id}|${i.name}|${i.version}|${i.loader ?? ''}|${i.versionId ?? ''}|${i.lastPlayedAt ?? ''}|${i.playtimeSecs}`,
+        )
+        .join('\n')
+    if (sig(list) !== sig(instances.value)) instances.value = list
   }
 
   async function createInstance(
@@ -1087,13 +1145,14 @@ export const useAppStore = defineStore('app', () => {
   /* ------------------------------- 安装版本 ------------------------------- */
 
   /**
-   * 安装版本（全部交给内核安装器）：
-   *   1. 建立实例（记录加载器与加载器版本）
-   *   2. `install_instance` 下载版本 JSON / 客户端 / 依赖库 / 资源并解压 natives
-   *   3. 可选安装前置 API（Fabric API / QSL）
-   * 进度经 `core-event` 实时写入 downloadState，任务管理页可见。
+   * 把版本加入安装队列（同版本重复点击不会重复入队）。
+   *
+   * 为什么要排队而不是并行：内核安装器写入的是**共享**的 `libraries/`、`assets/`
+   * 与版本目录，两个版本同时安装会互相覆盖同一批文件（.part 临时文件与原子改名竞争），
+   * 进度任务 id 也只有 `install:libraries` / `install:assets` 一套，并行会把两组数字混在一起。
+   * 所以这里串行执行，但允许用户连续排队多个版本，队列可见、可取消。
    */
-  async function installVersion(
+  function enqueueInstall(
     id: string,
     meta?: {
       name?: string
@@ -1101,11 +1160,53 @@ export const useAppStore = defineStore('app', () => {
       loaderVersion?: string
       modApi?: { api: 'fabric-api' | 'qsl'; version?: string }
     },
-  ): Promise<boolean> {
-    if (installing.value) return false
-    const job = ++installJobSeq
-    const label = meta?.name?.trim() || id
-    installing.value = id
+  ): { status: 'running' | 'queued' | 'duplicate'; position: number } {
+    if (runningJob.value?.versionId === id) return { status: 'running', position: 0 }
+    const existing = installQueue.value.findIndex((j) => j.versionId === id)
+    if (existing >= 0) return { status: 'duplicate', position: existing + 1 }
+
+    const job: InstallJob = {
+      key: `install-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      versionId: id,
+      label: meta?.name?.trim() || id,
+      loader: meta?.loader,
+      loaderVersion: meta?.loaderVersion,
+      modApi: meta?.modApi,
+    }
+    installQueue.value = [...installQueue.value, job]
+    const status = runningJob.value ? 'queued' : 'running'
+    void pumpInstallQueue()
+    return { status, position: installQueue.value.length }
+  }
+
+  /** 依次执行安装队列：一次只跑一个版本安装，跑完自动接下一个。 */
+  async function pumpInstallQueue() {
+    if (runningJob.value) return
+    while (installQueue.value.length > 0) {
+      const job = installQueue.value[0]
+      installQueue.value = installQueue.value.slice(1)
+      runningJob.value = job
+      try {
+        const ok = await runInstallJob(job)
+        await refreshInstances()
+        if (ok) toast.success(`已完成 ${job.label} 的安装`)
+      } finally {
+        runningJob.value = null
+      }
+    }
+  }
+
+  /**
+   * 执行单个版本的安装（全部交给内核安装器）：
+   *   1. 建立实例（记录加载器与加载器版本，内核会自动给同名实例编号 (1)(2)(3)）
+   *   2. `install_instance` 下载版本 JSON / 客户端 / 依赖库 / 资源并解压 natives
+   *   3. 可选安装前置 API（Fabric API / QSL）
+   * 进度经 `core-event` 实时写入 downloadState，任务管理页可见。
+   */
+  async function runInstallJob(job: InstallJob): Promise<boolean> {
+    const seq = ++installJobSeq
+    const label = job.label
+    installing.value = job.versionId
     installError.value = null
     installFailure.value = null
     cancelRequested.value = false
@@ -1117,38 +1218,63 @@ export const useAppStore = defineStore('app', () => {
       pending: 0,
       finished: false,
     }
-    startStallWatch(job, label)
+    startStallWatch(seq, label)
+
+    /** 本次任务新建的实例：安装失败/取消时它没有 jar，留着只会是个点不动的空壳。 */
+    let createdId: string | null = null
 
     try {
-      const loader = meta?.loader ?? 'vanilla'
-      const inst = await createInstance(label, id, loader, meta?.loaderVersion)
+      const loader = job.loader ?? 'vanilla'
+      const inst = await createInstance(label, job.versionId, loader, job.loaderVersion)
+      createdId = inst.id
       await call<InstallResult>('install_instance', { id: inst.id })
-      if (meta?.modApi) {
+      if (job.modApi) {
         await call('install_mod_api', {
           instanceId: inst.id,
-          api: meta.modApi.api,
-          mcVersion: id,
-          version: meta.modApi.version ?? null,
+          api: job.modApi.api,
+          mcVersion: job.versionId,
+          version: job.modApi.version ?? null,
         })
       }
-      if (job !== installJobSeq) return false
+      if (seq !== installJobSeq) return false
       finishDownloadTasks('done')
-      await refreshInstances()
       return true
     } catch (e) {
-      if (job !== installJobSeq) return false
+      if (seq !== installJobSeq) return false
       stopStallWatch()
       finishDownloadTasks('failed')
       const message = cancelRequested.value ? '下载已取消' : (e as Error).message
       installError.value = message
       if (!cancelRequested.value) reportInstallFailure(label, message)
+      if (createdId) {
+        // 回滚：删掉半成品实例（共享的 libraries/assets 保留，不重复下载）
+        try {
+          await call('delete_instance', { id: createdId })
+          await refreshInstances()
+          if (selectedInstanceId.value === createdId) selectedInstanceId.value = ''
+        } catch {
+          // 删除失败不掩盖原始错误
+        }
+      }
       return false
     } finally {
-      if (job === installJobSeq) {
+      if (seq === installJobSeq) {
         stopStallWatch()
         installing.value = null
       }
     }
+  }
+
+  /** 取消排队中的某个版本安装；不传则清空整个队列。返回清掉的条数。 */
+  function cancelQueuedInstall(versionId?: string): number {
+    if (!versionId) {
+      const cleared = installQueue.value.length
+      installQueue.value = []
+      return cleared
+    }
+    const before = installQueue.value.length
+    installQueue.value = installQueue.value.filter((j) => j.versionId !== versionId)
+    return before - installQueue.value.length
   }
 
   /** 取消当前下载任务：内核检测到取消标记后中止并清理临时文件。 */
@@ -1808,7 +1934,7 @@ export const useAppStore = defineStore('app', () => {
   async function switchAccount(id: string) {
     const acc = accounts.value.find((a) => a.id === id)
     if (!acc) return
-    setLoginMode(acc.type === 'microsoft' ? 'official' : 'offline')
+    setLoginMode(acc.type === 'microsoft' ? 'official' : acc.type === 'third' ? 'third' : 'offline')
     await applyAccount(acc)
   }
 
@@ -1951,6 +2077,8 @@ export const useAppStore = defineStore('app', () => {
   }
 
   async function logout() {
+    // 当前会话的真源在内核（accounts.session），只删 KV 不会真正退出
+    await call('account_session_set', { session: null })
     session.value = null
     await call('kv_remove', { key: 'session' })
   }
@@ -2680,7 +2808,12 @@ export const useAppStore = defineStore('app', () => {
     runningInstances,
     refreshRunningInstances,
     loadVersions,
-    installVersion,
+    enqueueInstall,
+    installQueue,
+    installQueueLength,
+    queuedVersionIds,
+    runningJob,
+    cancelQueuedInstall,
     cancelDownload,
     saveVersionClient,
     downloadVersionServer,

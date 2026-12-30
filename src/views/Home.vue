@@ -200,11 +200,14 @@ const LAUNCH_STAGES = [
 
 const launch = computed(() => store.launchProgress)
 
-/** 启动中显示；成功后短暂展示「启动完成」（内核确认拉起进程）再自动收起；失败交由弹窗处理。 */
+/**
+ * 启动中与启动成功后的收尾（store 保留约 2s 展示「启动完成」）都显示面板；
+ * 失败立刻收起面板，改由全局弹窗展示原因。
+ */
 const showLaunchPanel = computed(() => {
   const state = launch.value
   if (!state) return false
-  return !state.done || !state.error
+  return !state.error
 })
 
 const launchPct = computed(() => {
@@ -225,7 +228,7 @@ const launchStageLabel = computed(() => {
   const state = launch.value
   if (!state) return '准备中'
   if (state.done && !state.error) return '完成'
-  return LAUNCH_STAGES[state.current - 1]?.label ?? state.message ?? '准备中'
+  return LAUNCH_STAGES.find((s) => s.stage === state.stage)?.label ?? state.message ?? '准备中'
 })
 
 /** 面板标题：进程被内核确认拉起后才切到「启动完成」，随后面板自动收起。 */
@@ -250,16 +253,21 @@ watch(
 )
 
 /* ------------------------------ 结束游戏按钮 ------------------------------
- * 右下角电源键（结束游戏）：启动中点击可中断启动并结束已拉起的进程，
- * 游戏运行中点击直接结束进程。启动器重启后进入首页时同步一次运行列表。 */
+ * 运行中显示在动作区里（不再浮在右下角），启动中显示在进度面板信息行下方。
+ * 启动器重启后进入首页时同步一次运行列表。 */
 
-const showStopBtn = computed(() => store.launchActive || store.runningInstances.length > 0)
+/** 当前实例是否正在运行（决定启动按钮文案与结束入口是否出现）。 */
+const gameRunning = computed(() =>
+  !!selected.value && store.runningInstances.some((r) => r.instanceId === selected.value?.id),
+)
 
-/** 结束目标：优先正在启动的实例，其次是第一个运行中的实例。 */
 const stopTarget = computed(() => {
   const progress = store.launchProgress
   if (store.launchActive && progress) return progress.instanceId
-  return store.runningInstances[0]?.instanceId ?? null
+  const running = store.runningInstances
+  // 优先结束当前实例，其次第一个运行中的实例
+  const hit = running.find((r) => r.instanceId === selected.value?.id)
+  return hit?.instanceId ?? running[0]?.instanceId ?? null
 })
 
 async function handleStopGame() {
@@ -322,6 +330,11 @@ onMounted(() => {
               <span class="v">{{ launchPct }} %</span>
             </div>
           </div>
+          <!-- 结束游戏：跟在信息行下方居中，不再用右下角浮标遮挡其他控件 -->
+          <button type="button" class="launch-stop" @click="handleStopGame">
+            <AlxIcon name="power" :size="14" />
+            <span>{{ store.launchActive ? '结束启动' : '结束游戏' }}</span>
+          </button>
         </div>
       </section>
 
@@ -380,15 +393,17 @@ onMounted(() => {
               </button>
             </template>
 
-            <!-- 启动按钮（已登录时） -->
+            <!-- 启动按钮（已登录时）：运行中显示「游戏运行中」并禁用，结束入口在下方 -->
             <button
               v-else
               type="button"
               class="btn-launch"
-              :disabled="launching"
+              :disabled="launching || gameRunning"
               @click="handleLaunch"
             >
-              <span class="main-text">{{ selected ? '启动游戏' : '下载游戏' }}</span>
+              <span class="main-text">
+                {{ launching ? '启动中…' : gameRunning ? '游戏运行中' : selected ? '启动游戏' : '下载游戏' }}
+              </span>
               <span class="sub-text">
                 {{
                   selected
@@ -404,6 +419,12 @@ onMounted(() => {
               <button type="button" class="btn-sub" @click="openSelect">实例选择</button>
               <button type="button" class="btn-sub" @click="openInstanceSetup">版本设置</button>
             </div>
+
+            <!-- 结束游戏（运行中）：放在动作区内的常规按钮，避免浮层压住副按钮 -->
+            <button v-if="stopTarget" type="button" class="btn-stop" @click="handleStopGame">
+              <AlxIcon name="power" :size="16" />
+              <span>结束游戏</span>
+            </button>
           </div>
         </div>
       </div>
@@ -415,17 +436,5 @@ onMounted(() => {
       @close="microsoftModalOpen = false"
       @submit="startMicrosoftLogin"
     />
-
-    <!-- 结束游戏（右下角电源键）：启动中点击可中断启动并结束进程 -->
-    <button
-      v-if="showStopBtn"
-      type="button"
-      class="game-stop-btn"
-      :title="store.launchActive ? '结束启动并关闭游戏' : '结束游戏进程'"
-      aria-label="结束游戏"
-      @click="handleStopGame"
-    >
-      <AlxIcon name="power" :size="22" />
-    </button>
   </div>
 </template>
