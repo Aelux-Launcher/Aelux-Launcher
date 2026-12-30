@@ -62,24 +62,26 @@ function readFull(e: HelpEntry) {
 
 /* --------------------------------- 关于 --------------------------------- */
 
-/** 特别鸣谢：启动器实际使用的项目与数据来源。 */
-const THANKS: Array<{ title: string; desc: string; url: string; icon: IconName }> = [
-  { title: 'Mojang', desc: '提供 Minecraft 版本清单、游戏资源与依赖库', url: 'https://www.minecraft.net', icon: 'grass-block' },
-  { title: 'BMCLAPI', desc: '国内镜像：版本清单、依赖库、资源、Forge / NeoForge / Fabric / OptiFine 元数据', url: 'https://bmclapi2.bangbang93.com', icon: 'zap' },
-  { title: 'MCIM', desc: '提供 Modrinth / CurseForge 的 API 与文件镜像加速', url: 'https://github.com/mcmod-info-mirror', icon: 'server' },
-  { title: 'Modrinth', desc: '提供 Mod / 整合包 / 资源包的项目与版本数据', url: 'https://modrinth.com', icon: 'modrinth' },
-  { title: 'CurseForge', desc: '提供 Mod / 整合包 / 世界的项目与文件数据', url: 'https://www.curseforge.com', icon: 'curseforge' },
-  { title: 'FabricMC', desc: '提供 Fabric 加载器与安装器元数据', url: 'https://fabricmc.net', icon: 'fabric' },
-  { title: 'QuiltMC', desc: '提供 Quilt 加载器与安装器元数据', url: 'https://quiltmc.org', icon: 'quilt' },
-  { title: 'Forge', desc: '提供 Forge 加载器与安装器', url: 'https://files.minecraftforge.net', icon: 'forge' },
-  { title: 'NeoForge', desc: '提供 NeoForge 加载器与安装器', url: 'https://neoforged.net', icon: 'neoforge' },
-  { title: 'OptiFine', desc: '提供 OptiFine 版本清单与安装包', url: 'https://optifine.net', icon: 'optifine' },
-  { title: 'Eclipse Adoptium', desc: '提供 Temurin Java 运行时下载源', url: 'https://adoptium.net', icon: 'adoptium' },
-  { title: '阿里巴巴开源镜像', desc: '提供 Maven 依赖库镜像（BMCLAPI 未同步时兜底）', url: 'https://maven.aliyun.com', icon: 'alibabacloud' },
-  { title: '清华 TUNA 镜像', desc: '提供 Adoptium Java 安装包的国内镜像', url: 'https://mirrors.tuna.tsinghua.edu.cn', icon: 'globe' },
-  { title: 'Microsoft / Xbox', desc: '提供微软正版账号与 Xbox Live 认证', url: 'https://www.microsoft.com', icon: 'microsoft' },
-  { title: 'LittleSkin', desc: '提供默认的外置登录（Yggdrasil）服务器', url: 'https://littleskin.cn', icon: 'shirt' },
-  { title: 'authlib-injector', desc: '提供外置登录与皮肤支持', url: 'https://github.com/yushijinhun/authlib-injector', icon: 'key' },
+/** 特别鸣谢：启动器实际使用的项目与数据来源（brand 为品牌色，图标按品牌着色）。 */
+const THANKS: Array<{ title: string; desc: string; url: string; icon: IconName; brand: string }> = [
+  { title: 'Mojang', desc: '提供 Minecraft 版本清单、游戏资源与依赖库', url: 'https://www.minecraft.net', icon: 'grass-block', brand: '#3C8527' },
+  { title: 'BMCLAPI', desc: '国内镜像：版本清单、依赖库、资源、Forge / NeoForge / Fabric / OptiFine 元数据', url: 'https://bmclapi2.bangbang93.com', icon: 'zap', brand: '#E8890C' },
+  { title: 'Bugg 源站', desc: '提供依赖库与原版资源的缓存直出镜像（translate.bugg.icu / mirror.bugg.icu）', url: 'https://mirror.bugg.icu', icon: 'server', brand: '#7C5CFF' },
+  { title: '光速镜像', desc: 'BMCLAPI 兼容线路，作为依赖库与资源下载的兜底镜像', url: 'https://mirror.hkmc.online', icon: 'zap', brand: '#12B7F5' },
+  { title: 'MCIM', desc: '提供 Modrinth / CurseForge 的 API 与文件镜像加速', url: 'https://github.com/mcmod-info-mirror', icon: 'server', brand: '#4F46E5' },
+  { title: 'Modrinth', desc: '提供 Mod / 整合包 / 资源包的项目与版本数据', url: 'https://modrinth.com', icon: 'modrinth', brand: '#1BD96A' },
+  { title: 'CurseForge', desc: '提供 Mod / 整合包 / 世界的项目与文件数据', url: 'https://www.curseforge.com', icon: 'curseforge', brand: '#F16436' },
+  { title: 'FabricMC', desc: '提供 Fabric 加载器与安装器元数据', url: 'https://fabricmc.net', icon: 'fabric', brand: '#B58B6A' },
+  { title: 'QuiltMC', desc: '提供 Quilt 加载器与安装器元数据', url: 'https://quiltmc.org', icon: 'quilt', brand: '#961AD4' },
+  { title: 'Forge', desc: '提供 Forge 加载器与安装器', url: 'https://files.minecraftforge.net', icon: 'forge', brand: '#1E4A75' },
+  { title: 'NeoForge', desc: '提供 NeoForge 加载器与安装器', url: 'https://neoforged.net', icon: 'neoforge', brand: '#F0A32B' },
+  { title: 'OptiFine', desc: '提供 OptiFine 版本清单与安装包', url: 'https://optifine.net', icon: 'optifine', brand: '#B3162B' },
+  { title: 'Eclipse Adoptium', desc: '提供 Temurin Java 运行时下载源', url: 'https://adoptium.net', icon: 'adoptium', brand: '#FF8500' },
+  { title: '阿里巴巴开源镜像', desc: '提供 Maven 依赖库镜像（镜像未同步时兜底）', url: 'https://maven.aliyun.com', icon: 'alibabacloud', brand: '#FF6A00' },
+  { title: '清华 TUNA 镜像', desc: '提供 Adoptium Java 安装包的国内镜像', url: 'https://mirrors.tuna.tsinghua.edu.cn', icon: 'globe', brand: '#6A3EA1' },
+  { title: 'Microsoft / Xbox', desc: '提供微软正版账号与 Xbox Live 认证', url: 'https://www.microsoft.com', icon: 'microsoft', brand: '#0078D4' },
+  { title: 'LittleSkin', desc: '提供默认的外置登录（Yggdrasil）服务器', url: 'https://littleskin.cn', icon: 'shirt', brand: '#3AA6D8' },
+  { title: 'authlib-injector', desc: '提供外置登录与皮肤支持', url: 'https://github.com/yushijinhun/authlib-injector', icon: 'key', brand: '#E45735' },
 ]
 
 /** 法律信息折叠面板展开态。 */
@@ -479,7 +481,7 @@ function joinRoom(r: MultiplayerRoom) {
       <SettingGroup title="特别鸣谢" :collapsible="false">
         <div v-for="t in THANKS" :key="t.title" class="list-item">
           <div class="item-left">
-            <div class="item-icon"><AlxIcon :name="t.icon" :size="20" /></div>
+            <div class="item-icon brand" :style="{ '--brand': t.brand }"><AlxIcon :name="t.icon" :size="20" /></div>
             <div class="item-info">
               <div class="item-title">{{ t.title }}</div>
               <div class="item-desc">{{ t.desc }}</div>
@@ -536,7 +538,7 @@ function joinRoom(r: MultiplayerRoom) {
       <SettingGroup title="反馈渠道" :collapsible="false">
         <div class="list-item feedback-row">
           <div class="item-left">
-            <div class="item-icon"><AlxIcon name="github" :size="20" /></div>
+            <div class="item-icon brand" style="--brand: #181717"><AlxIcon name="github" :size="20" /></div>
             <div class="item-info">
               <div class="item-title">GitHub Issues</div>
               <div class="item-desc">遇到问题或有功能建议？欢迎提交 Issue。</div>
@@ -548,7 +550,7 @@ function joinRoom(r: MultiplayerRoom) {
         </div>
         <div class="list-item feedback-row">
           <div class="item-left">
-            <div class="item-icon"><AlxIcon name="qq" :size="20" /></div>
+            <div class="item-icon brand" style="--brand: #12B7F5"><AlxIcon name="qq" :size="20" /></div>
             <div class="item-info">
               <div class="item-title">官方交流群</div>
               <div class="item-desc">加入官方交流群，与其他玩家交流使用技巧。</div>
@@ -675,16 +677,16 @@ function joinRoom(r: MultiplayerRoom) {
 
     <!-- ============================== 联机 ============================== -->
     <template v-else>
-      <!-- 社区联机暂未开放提示 -->
+      <!-- 社区联机提示：方案已定（EasyTier 组网 + Terracotta 房间服务），尚未接上服务 -->
       <div class="online-notice">
         <div class="online-notice-icon"><AlxIcon name="globe" :size="22" /></div>
         <div class="online-notice-info">
-          <div class="online-notice-title">社区联机暂未开放</div>
+          <div class="online-notice-title">社区联机开发中</div>
           <div class="online-notice-desc">
-            服务器广场用于展示公开房间；当前版本暂不支持加入他人房间，创建后可自行进入游戏连接。
+            联机按 EasyTier 组网 + Terracotta 房间服务实现：创建房间后自动建立虚拟局域网，好友凭房间地址直接进服。当前版本只把房间记在本地，还不能真正联机。
           </div>
         </div>
-        <span class="tag">开发中</span>
+        <span class="tag">计划中</span>
       </div>
 
       <SettingGroup
