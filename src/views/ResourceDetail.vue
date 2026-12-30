@@ -21,7 +21,11 @@ import { confirmDialog } from '../lib/dialog'
 import { ensureMcmod, mcmodInfo } from '../lib/mcmod'
 import { resolveInstanceDir } from './instanceMeta'
 import type { ResourceKind, ResourceProject, ResourceVersion } from '../lib/types'
-import { curseForgeProjectUrl } from '../lib/curseforge'
+import {
+  curseForgeProjectUrl,
+  curseForgeRawId,
+  isCurseForgeProjectId,
+} from '../lib/curseforge'
 import {
   categoryLabel,
   formatDownloads,
@@ -124,6 +128,17 @@ const dependencies = computed(() => store.resourceDetailData?.dependencies ?? []
 
 /** 项目名：优先取详情里的标题，路由参数兜底（复制名称用）。 */
 const pageTitle = computed(() => project.value?.title || props.title || '资源详情')
+
+/**
+ * 是否 CurseForge 项目：详情还没回来时按路由里的 `cf:` 前缀判断，
+ * 避免「转到来源站」按钮和来源标签在加载期间误显示 Modrinth。
+ */
+const isCurseForgeProject = computed(
+  () => project.value?.source === 'curseforge' || isCurseForgeProjectId(props.projectId),
+)
+
+/** 来源站名称（列表标签与跳转按钮共用）。 */
+const sourceSiteName = computed(() => (isCurseForgeProject.value ? 'CurseForge' : 'Modrinth'))
 
 /** MC百科信息（中文名 + 条目地址）；未收录为 undefined。 */
 const mcInfo = computed(() => (project.value ? mcmodInfo(project.value.title) : undefined))
@@ -525,11 +540,10 @@ function dependencyTag(dep: ResourceProject): string {
 
 /** 打开资源项目页（Modrinth 或 CurseForge）。 */
 async function openWebsite() {
-  const slug = project.value?.slug ?? props.projectId
-  const url =
-    project.value?.source === 'curseforge'
-      ? curseForgeProjectUrl(props.resourceKind as ResourceKind, slug)
-      : `https://modrinth.com/${props.resourceKind}/${encodeURIComponent(slug)}`
+  const slug = project.value?.slug ?? curseForgeRawId(props.projectId)
+  const url = isCurseForgeProject.value
+    ? curseForgeProjectUrl(props.resourceKind as ResourceKind, slug)
+    : `https://modrinth.com/${props.resourceKind}/${encodeURIComponent(slug)}`
   try {
     await call('open_external', { url })
   } catch (e) {
@@ -756,7 +770,7 @@ watch(
               </span>
               <span class="resource-meta-item">
                 <AlxIcon name="globe" :size="12" />
-                Modrinth
+                {{ sourceSiteName }}
               </span>
             </div>
           </div>
@@ -773,7 +787,7 @@ watch(
             <span>转到 MC百科</span>
           </button>
           <button type="button" class="btn-download search-submit" @click="openWebsite">
-            转到 Modrinth
+            转到 {{ sourceSiteName }}
           </button>
           <button type="button" class="btn-download btn-ghost with-icon" @click="copyName">
             <AlxIcon name="copy" :size="14" />

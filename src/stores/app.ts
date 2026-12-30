@@ -2501,16 +2501,9 @@ export const useAppStore = defineStore('app', () => {
           searchCurseForge(cfParams),
         ])
         if (token !== resourceSearchToken) return
-        const projects: ResourceProject[] = []
         let total = 0
-        if (mr.status === 'fulfilled') {
-          projects.push(...mr.value.projects)
-          total += mr.value.total
-        }
-        if (cf.status === 'fulfilled') {
-          projects.push(...cf.value.projects)
-          total += cf.value.total
-        }
+        if (mr.status === 'fulfilled') total += mr.value.total
+        if (cf.status === 'fulfilled') total += cf.value.total
         if (mr.status === 'rejected' && cf.status === 'rejected') {
           throw mr.reason instanceof Error ? mr.reason : new Error(String(mr.reason))
         }
@@ -2519,7 +2512,17 @@ export const useAppStore = defineStore('app', () => {
         if (resourceKind.value === 'world' && cf.status === 'rejected') {
           throw cf.reason instanceof Error ? cf.reason : new Error(String(cf.reason))
         }
-        resourceProjects.value = projects.sort((a, b) => b.downloads - a.downloads)
+        // 两个源交错排列：按下载量整体排序会让下载量大的那个源整段占满，
+        // 看起来像「只有 CurseForge」，与「全部」的含义不符。
+        const mrList = mr.status === 'fulfilled' ? mr.value.projects : []
+        const cfList = cf.status === 'fulfilled' ? cf.value.projects : []
+        const merged: ResourceProject[] = []
+        const longest = Math.max(mrList.length, cfList.length)
+        for (let i = 0; i < longest; i += 1) {
+          if (i < mrList.length) merged.push(mrList[i])
+          if (i < cfList.length) merged.push(cfList[i])
+        }
+        resourceProjects.value = merged
         resourceTotal.value = total
       } else {
         const result = await fetchModrinthPage()
