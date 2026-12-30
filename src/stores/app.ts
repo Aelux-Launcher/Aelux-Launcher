@@ -35,6 +35,7 @@ import type {
   ModUpdate,
   ModpackImportResult,
   ResourceDetailData,
+  EasyTierStatus,
   ResourceKind,
   ResourceProject,
   ResourceQuery,
@@ -443,6 +444,53 @@ export const useAppStore = defineStore('app', () => {
   /* --------------------------------- 联机 --------------------------------- */
   /** 联机广场房间（自己的房间排在最前）。 */
   const rooms = ref<MultiplayerRoom[]>([])
+
+  /** EasyTier 运行环境状态（未安装时为 { installed:false }）。 */
+  const easyTier = ref<EasyTierStatus | null>(null)
+
+  /** 自建房间服务地址；空串表示走官方公共 Terracotta 服务（KV：terracotta-server）。 */
+  const roomServer = ref('')
+
+  /** 读取 EasyTier 状态（纯本地查询，不联网，可反复调用）。 */
+  async function refreshEasyTier() {
+    try {
+      easyTier.value = await call<EasyTierStatus>('easytier_status')
+    } catch {
+      easyTier.value = null
+    }
+    return easyTier.value
+  }
+
+  /** 按需下载 EasyTier（进任务页，带真实进度），完成后刷新状态。 */
+  async function installEasyTier() {
+    const id = beginDownloadTask('EasyTier', '')
+    try {
+      const st = await call<EasyTierStatus>('install_easytier', { taskId: id })
+      settleDownloadTask(id, 'done')
+      easyTier.value = st
+      return st
+    } catch (e) {
+      settleDownloadTask(id, 'failed', String(e))
+      throw e
+    }
+  }
+
+  /** 读取房间服务地址设置。 */
+  async function loadRoomServer() {
+    try {
+      roomServer.value = (await kvGet('terracotta-server')) ?? ''
+    } catch {
+      roomServer.value = ''
+    }
+    return roomServer.value
+  }
+
+  /** 保存房间服务地址（空串 = 公共默认）。 */
+  async function saveRoomServer(value: string) {
+    const v = value.trim()
+    await call('kv_set', { key: 'terracotta-server', value: v })
+    roomServer.value = v
+  }
 
   /* ------------------------------ 启动日志 ------------------------------ */
   /** 启动过程日志（任务管理页展示；最多保留 200 条）。 */
@@ -2957,6 +3005,12 @@ export const useAppStore = defineStore('app', () => {
     saveQuickPlayTarget,
     loadRooms,
     createRoom,
+    refreshEasyTier,
+    installEasyTier,
+    loadRoomServer,
+    saveRoomServer,
+    easyTier,
+    roomServer,
     removeRoom,
     setRoomPersist,
     setResourceKind,

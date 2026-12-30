@@ -174,12 +174,24 @@ async function loadLogs() {
   }
 }
 
+// 联机：EasyTier 安装态与服务地址输入（声明在 watch 之前，immediate 分支不会命中 TDZ）。
+const easyTierBusy = ref(false)
+const roomServerSaving = ref(false)
+const roomServerInput = ref('')
+
 // 切换到日志页时刷新；离开时回到版本列表。
 watch(
   section,
   (s) => {
     logInstanceId.value = ''
     if (s === 'logs') void loadLogs()
+    if (s === 'online') {
+      // 只做本地状态查询，不联网；未安装时界面显示「下载 EasyTier」入口。
+      void store.refreshEasyTier()
+      void store.loadRoomServer().then((v) => {
+        roomServerInput.value = v
+      })
+    }
   },
   { immediate: true },
 )
@@ -311,6 +323,35 @@ const nodeOptions = NODES.map((n) => ({ value: n.id, label: n.label }))
 const mineRoom = computed<MultiplayerRoom | null>(
   () => store.rooms.find((r) => r.mine) ?? null,
 )
+
+/** 下载 / 重新下载 EasyTier：进度进任务页，失败只提示不弹假成功。 */
+async function handleInstallEasyTier() {
+  if (easyTierBusy.value) return
+  easyTierBusy.value = true
+  try {
+    const st = await store.installEasyTier()
+    toast.success(`EasyTier ${st.version ? `v${st.version}` : ''} 已就绪`)
+  } catch (e) {
+    toast.error(`EasyTier 安装失败：${String(e)}`)
+  } finally {
+    easyTierBusy.value = false
+  }
+}
+
+/** 保存房间服务地址（留空 = 公共默认）。 */
+async function handleSaveRoomServer() {
+  if (roomServerSaving.value) return
+  roomServerSaving.value = true
+  try {
+    await store.saveRoomServer(roomServerInput.value)
+    roomServerInput.value = store.roomServer
+    toast.success(store.roomServer ? '房间服务地址已保存' : '已恢复为官方公共房间服务')
+  } catch (e) {
+    toast.error(`保存失败：${String(e)}`)
+  } finally {
+    roomServerSaving.value = false
+  }
+}
 
 /** 创建服务器弹窗与表单状态。 */
 const roomModalOpen = ref(false)
@@ -677,6 +718,62 @@ function joinRoom(r: MultiplayerRoom) {
 
     <!-- ============================== 联机 ============================== -->
     <template v-else>
+      <!-- 运行环境：EasyTier 按需下载 + 房间服务地址（落地形态见 docs/联机方案-2026-12-31.md） -->
+      <SettingGroup
+        title="运行环境"
+        :collapsible="false"
+        :extra="store.easyTier?.installed ? 'EasyTier 已就绪' : 'EasyTier 未安装'"
+      >
+        <div class="env-row">
+          <div class="env-info">
+            <div class="item-title">
+              EasyTier 组网内核
+              <span :class="['tag', store.easyTier?.installed ? 'tag-ok' : 'tag-idle']">
+                {{ store.easyTier?.installed ? `v${store.easyTier.version || '?'}` : '未安装' }}
+              </span>
+            </div>
+            <div class="item-desc">
+              不塞进安装包，按需下载到
+              <code>.aelux/tools/easytier</code>，整个便携目录拷走仍可用（约 42 MB 下载、解压后约 30 MB）。
+            </div>
+            <div v-if="store.easyTier?.installed" class="env-path">{{ store.easyTier.dir }}</div>
+          </div>
+          <button
+            type="button"
+            class="btn-download btn-ghost env-action"
+            :disabled="easyTierBusy"
+            @click="handleInstallEasyTier"
+          >
+            {{ easyTierBusy ? '下载中…' : store.easyTier?.installed ? '重新下载' : '下载 EasyTier' }}
+          </button>
+        </div>
+
+        <div class="env-row">
+          <div class="env-info">
+            <div class="item-title">房间服务</div>
+            <div class="item-desc">
+              留空走官方公共 Terracotta 服务；将来自建时填自己的地址即可，不需要改代码。
+            </div>
+          </div>
+          <div class="env-server">
+            <input
+              v-model="roomServerInput"
+              class="setting-input"
+              type="url"
+              placeholder="留空 = 官方公共房间服务"
+            />
+            <button
+              type="button"
+              class="btn-download btn-ghost env-action"
+              :disabled="roomServerSaving"
+              @click="handleSaveRoomServer"
+            >
+              保存
+            </button>
+          </div>
+        </div>
+      </SettingGroup>
+
       <!-- 社区联机提示：落地形态已定稿（见 docs/联机方案-2026-12-31.md），尚未接上服务 -->
       <div class="online-notice">
         <div class="online-notice-icon"><AlxIcon name="globe" :size="22" /></div>
@@ -685,11 +782,12 @@ function joinRoom(r: MultiplayerRoom) {
           <div class="online-notice-desc">
             组网用 EasyTier：不塞进安装包，首次联机时按需下载到
             <code>.aelux/tools/easytier</code>，跟着启动器一起搬走就能继续用。房间用公共
-            Terracotta 服务，不自建后端。当前版本只把房间记在本地，还不能真正联机。
+            Terracotta 服务，不自建后端。当前版本已能装好组网内核，房间还没有接上服务，只把房间记在本地。
           </div>
         </div>
         <span class="tag">计划中</span>
       </div>
+
 
       <SettingGroup
         title="服务器广场"
@@ -982,6 +1080,77 @@ function joinRoom(r: MultiplayerRoom) {
 .server-empty {
   padding: 40px 0;
 }
+
+/* 运行环境：左说明右操作，窄窗口自动折行 */
+.env-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--border-light);
+}
+.env-row:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+.env-row:first-child {
+  padding-top: 0;
+}
+.env-info {
+  flex: 1;
+  min-width: 0;
+}
+/* 说明文字默认单行截断，这里要换行读完 */
+.env-info .item-desc {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.7;
+}
+.env-path {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-sub);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  line-height: 1.6;
+  /* 路径要能读全，宁可变两行也不要省略号 */
+  white-space: normal;
+  word-break: break-all;
+}
+.env-server {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  width: 380px;
+  max-width: 52%;
+}
+.env-server .setting-input {
+  flex: 1;
+  min-width: 0;
+}
+.env-action {
+  flex: none;
+  min-width: 104px;
+  justify-content: center;
+}
+.tag-ok {
+  color: #16a34a;
+  border-color: color-mix(in srgb, #16a34a 40%, transparent);
+}
+.tag-idle {
+  color: var(--text-sub);
+}
+@media (max-width: 720px) {
+  .env-row {
+    flex-wrap: wrap;
+  }
+  .env-server {
+    width: 100%;
+    max-width: none;
+  }
+}
+
 .server-row {
   padding: 12px 16px;
 }

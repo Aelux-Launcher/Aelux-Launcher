@@ -11,6 +11,15 @@ export interface OsInfo {
   arch: string
 }
 
+/** 联机运行环境：EasyTier 是否就绪、版本与安装路径。 */
+export interface EasyTierStatus {
+  installed: boolean
+  version: string
+  dir: string
+  corePath: string
+  cliPath: string
+}
+
 export interface VersionEntry {
   id: string
   kind: string
