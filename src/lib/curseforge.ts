@@ -1,8 +1,9 @@
 /**
  * CurseForge 真实接口封装。
  *
- * 请求统一经内核命令 `curseforge_fetch` 转发（API Key 编译期内置于内核，
- * 不下发到前端）。这里只负责 URL 构造与 DTO → 前端资源模型的映射。
+ * 请求统一经内核命令 `curseforge_fetch` 转发：内核有内置 Key 时直连官方 v1，
+ * 没有 Key 时走 MCIM 免密钥镜像（两种链路都不把凭据下发到前端）。
+ * 这里只负责 URL 构造与 DTO → 前端资源模型的映射。
  *
  * 文档：https://docs.curseforge.com/rest-api/
  */
