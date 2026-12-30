@@ -33,29 +33,12 @@ $root = Split-Path -Parent $PSScriptRoot
 $coreRoot = Join-Path (Split-Path -Parent $root) 'Aelux-Core'
 $envFile = Join-Path $root '.env.local'
 
-if (Test-Path -LiteralPath $envFile) {
-    foreach ($line in Get-Content -LiteralPath $envFile) {
-        $text = $line.Trim()
-        if (-not $text -or $text.StartsWith('#')) { continue }
-        $i = $text.IndexOf('=')
-        if ($i -lt 1) { continue }
-        $key = $text.Substring(0, $i).Trim()
-        $value = $text.Substring($i + 1).Trim().Trim('"', "'")
-        if ($key -eq 'AELUX_CURSEFORGE_API_KEY' -or $key -eq 'AELUX_MSA_CLIENT_ID') {
-            if ($value) { Set-Item -Path "env:$key" -Value $value }
-        }
-    }
-}
-
-function Mask([string]$v) {
-    if (-not $v) { return '（未设置，走免密钥/内置链路）' }
-    if ($v.Length -le 8) { return '****' }
-    return $v.Substring(0, 4) + '…' + $v.Substring($v.Length - 4)
-}
+. (Join-Path $PSScriptRoot 'lib\load-env.ps1')
+$null = Import-AeluxEnv -EnvFile $envFile
 
 Write-Host '构建期凭据：'
-Write-Host ("  AELUX_CURSEFORGE_API_KEY = " + (Mask $env:AELUX_CURSEFORGE_API_KEY))
-Write-Host ("  AELUX_MSA_CLIENT_ID      = " + (Mask $env:AELUX_MSA_CLIENT_ID))
+Write-Host ("  AELUX_CURSEFORGE_API_KEY = " + (Format-Masked $env:AELUX_CURSEFORGE_API_KEY))
+Write-Host ("  AELUX_MSA_CLIENT_ID      = " + (Format-Masked $env:AELUX_MSA_CLIENT_ID))
 if (-not (Test-Path -LiteralPath $envFile)) {
     Write-Host '  提示：没有 .env.local，按 .env.example 复制一份再填。'
 }
