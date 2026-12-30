@@ -16,8 +16,9 @@ import AlxIcon from '../components/AlxIcon.vue'
 
 const store = useAppStore()
 
-/** 用户主动取消后的状态（用于区分「失败」与「已取消」）。 */
-const isCancelled = computed(() => store.cancelRequested && !store.installing)
+/** 用户主动取消后的状态（用于区分「失败」与「已取消」）。
+ *  任务失败后按钮会立刻消失，取消标记要一直生效到下一次安装开始。 */
+const isCancelled = computed(() => store.cancelRequested)
 
 /** 下载任务清单。 */
 const tasks = computed(() => store.downloadState?.tasks ?? [])
