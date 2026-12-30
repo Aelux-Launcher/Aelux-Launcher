@@ -88,7 +88,8 @@ const GC_OPTIONS = [
 ]
 
 const showHint = ref(true)
-const javaText = ref('')
+// 首次进入要先扫一遍本机 Java（几秒），先给个占位文案，别让用户以为没检测到。
+const javaText = ref('正在检测本机 Java…')
 const jres = ref<JavaRuntime[]>([])
 
 // lib 的 javaMode 还有 'folder' 一档，界面上与「自定义」同义（都取实例自己的路径），

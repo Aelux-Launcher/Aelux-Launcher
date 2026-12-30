@@ -70,9 +70,16 @@ export const commands = {
 	clearCache: () => typedError<number, string>(__TAURI_INVOKE("clear_cache")),
 	/**  用本地 PNG 设置窗口图标（自定义启动器图标）。 */
 	setWindowIcon: (path: string) => typedError<null, string>(__TAURI_INVOKE("set_window_icon", { path })),
+	/**
+	 *  扫描本机 Java 运行时。
+	 * 
+	 *  同步命令会在主线程执行，扫描时要起 `java -version` 子进程（本机实测 6 s 左右），
+	 *  期间整个窗口都点不动；改为丢到阻塞线程池，界面保持可交互。
+	 */
 	scanJava: () => typedError<JavaRuntime[], string>(__TAURI_INVOKE("scan_java")),
 	requiredJava: (mcVersion: string) => __TAURI_INVOKE<number>("required_java", { mcVersion }),
 	getInstanceDir: (id: string) => typedError<string, string>(__TAURI_INVOKE("get_instance_dir", { id })),
+	/**  列出实例里某一类本地内容（目录遍历，模组多时也不阻塞界面）。 */
 	listContent: (instanceId: string, kind: string) => typedError<LocalContentItem_Serialize[], string>(__TAURI_INVOKE("list_content", { instanceId, kind })),
 	setContentEnabled: (instanceId: string, kind: string, fileName: string, enabled: boolean) => typedError<null, string>(__TAURI_INVOKE("set_content_enabled", { instanceId, kind, fileName, enabled })),
 	deleteContent: (instanceId: string, kind: string, fileName: string) => typedError<null, string>(__TAURI_INVOKE("delete_content", { instanceId, kind, fileName })),

@@ -86,15 +86,20 @@ fn has_minecraft_data(dir: &std::path::Path) -> bool {
 /// 扫描游戏文件夹里的全部 Minecraft 版本（业务逻辑在 Aelux-Core）。
 #[tauri::command]
 #[specta::specta]
-pub fn scan_folder_versions(path: String) -> Result<FolderScan, String> {
-    core_api::scan_folder_versions(path)
+pub async fn scan_folder_versions(path: String) -> Result<FolderScan, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::scan_folder_versions(path))
+        .await
+        .map_err(|e| format!("文件夹扫描任务失败：{e}"))?
 }
 
 /// 清空游戏文件夹内容（当前 `.minecraft` 会一并清理实例描述）。
 #[tauri::command]
 #[specta::specta]
-pub fn clear_game_folder(path: String) -> Result<ClearFolderResult, String> {
-    core_api::clear_game_folder(path)
+pub async fn clear_game_folder(path: String) -> Result<ClearFolderResult, String> {
+    // 删除整目录可能涉及大量文件，放到阻塞线程池执行。
+    tauri::async_runtime::spawn_blocking(move || core_api::clear_game_folder(path))
+        .await
+        .map_err(|e| format!("清空文件夹任务失败：{e}"))?
 }
 
 #[tauri::command]
@@ -107,7 +112,14 @@ pub fn get_os_info() -> Result<OsInfo, String> {
 /// 与实例 Minecraft 目录下的 `logs/*.log(.gz)`。
 #[tauri::command]
 #[specta::specta]
-pub fn list_logs() -> Result<Vec<LogFile>, String> {
+pub async fn list_logs() -> Result<Vec<LogFile>, String> {
+    // 要遍历所有实例的日志目录，放到阻塞线程池执行。
+    tauri::async_runtime::spawn_blocking(collect_logs)
+        .await
+        .map_err(|e| format!("日志扫描任务失败：{e}"))?
+}
+
+fn collect_logs() -> Result<Vec<LogFile>, String> {
     let data = std::path::PathBuf::from(core_api::get_data_dir());
     let mut out = Vec::new();
 
@@ -409,8 +421,10 @@ pub fn auth_server_remove(id: String) -> Result<(), String> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn get_instances() -> Result<Vec<GameInstance>, String> {
-    core_api::list_instances()
+pub async fn get_instances() -> Result<Vec<GameInstance>, String> {
+    tauri::async_runtime::spawn_blocking(core_api::list_instances)
+        .await
+        .map_err(|e| format!("实例列表读取失败：{e}"))?
 }
 
 #[tauri::command]
@@ -494,10 +508,16 @@ pub fn set_window_icon(path: String) -> Result<(), String> {
 
 /* ------------------------- Java / 本地内容命令 ------------------------- */
 
+/// 扫描本机 Java 运行时。
+///
+/// 同步命令会在主线程执行，扫描时要起 `java -version` 子进程（本机实测 6 s 左右），
+/// 期间整个窗口都点不动；改为丢到阻塞线程池，界面保持可交互。
 #[tauri::command]
 #[specta::specta]
-pub fn scan_java() -> Result<Vec<JavaRuntime>, String> {
-    crate::core_api::scan_java()
+pub async fn scan_java() -> Result<Vec<JavaRuntime>, String> {
+    tauri::async_runtime::spawn_blocking(crate::core_api::scan_java)
+        .await
+        .map_err(|e| format!("Java 扫描任务失败：{e}"))?
 }
 
 #[tauri::command]
@@ -512,10 +532,13 @@ pub fn get_instance_dir(id: String) -> Result<String, String> {
     crate::core_api::get_instance_dir(id)
 }
 
+/// 列出实例里某一类本地内容（目录遍历，模组多时也不阻塞界面）。
 #[tauri::command]
 #[specta::specta]
-pub fn list_content(instance_id: String, kind: String) -> Result<Vec<LocalContentItem>, String> {
-    crate::core_api::list_content(instance_id, kind)
+pub async fn list_content(instance_id: String, kind: String) -> Result<Vec<LocalContentItem>, String> {
+    tauri::async_runtime::spawn_blocking(move || crate::core_api::list_content(instance_id, kind))
+        .await
+        .map_err(|e| format!("内容扫描任务失败：{e}"))?
 }
 
 #[tauri::command]
@@ -629,8 +652,11 @@ pub async fn export_launch_script(id: String) -> Result<String, String> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn backup_world(instance_id: String, file_name: String) -> Result<String, String> {
-    core_api::backup_world(instance_id, file_name)
+pub async fn backup_world(instance_id: String, file_name: String) -> Result<String, String> {
+    // 备份要整目录拷贝，放到阻塞线程池执行，避免拷贝期间窗口卡住。
+    tauri::async_runtime::spawn_blocking(move || core_api::backup_world(instance_id, file_name))
+        .await
+        .map_err(|e| format!("存档备份任务失败：{e}"))?
 }
 
 #[tauri::command]
@@ -686,8 +712,11 @@ pub async fn install_mod_api(
 
 #[tauri::command]
 #[specta::specta]
-pub fn export_modpack(instance_id: String) -> Result<String, String> {
-    core_api::export_modpack(instance_id)
+pub async fn export_modpack(instance_id: String) -> Result<String, String> {
+    // 导出要打包整个实例，放到阻塞线程池执行，避免打包期间窗口卡住。
+    tauri::async_runtime::spawn_blocking(move || core_api::export_modpack(instance_id))
+        .await
+        .map_err(|e| format!("整合包导出任务失败：{e}"))?
 }
 
 #[tauri::command]
@@ -716,8 +745,10 @@ pub async fn install_java(major: u32) -> Result<JavaInstallResult, String> {
 
 #[tauri::command]
 #[specta::specta]
-pub fn probe_java(path: String) -> Result<JavaRuntime, String> {
-    core_api::probe_java(path)
+pub async fn probe_java(path: String) -> Result<JavaRuntime, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::probe_java(path))
+        .await
+        .map_err(|e| format!("Java 探测任务失败：{e}"))?
 }
 
 /* ------------------------------ 窗口命令 ------------------------------ */
