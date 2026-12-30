@@ -89,6 +89,11 @@ fn build_dialog(
         (Some(parent), Some(name)) if parent.components().count() > 0 => builder
           .set_directory(parent)
           .set_file_name(name.to_string_lossy()),
+        // 只给了文件名（没有目录）：预填文件名，目录交给系统默认。
+        // 之前这种输入被当成目录，导致「另存为」打开时文件名是空的。
+        (_, Some(name)) if path.components().count() == 1 => {
+          builder.set_file_name(name.to_string_lossy())
+        }
         _ => builder.set_directory(&path),
       }
     } else {

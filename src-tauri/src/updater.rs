@@ -580,6 +580,7 @@ pub async fn download(entry: &UpdateChannelEntry, task_id: &str) -> Result<Strin
                 None,
                 Some(task_id.into()),
                 Some(entry.exe_file.clone()),
+                None,
             )
             .await;
             if let Err(e) = result {
@@ -625,6 +626,7 @@ pub async fn download(entry: &UpdateChannelEntry, task_id: &str) -> Result<Strin
             None,
             Some(task_id.into()),
             Some(entry.file.clone()),
+            None,
         )
         .await?;
     }

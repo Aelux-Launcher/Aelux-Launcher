@@ -293,14 +293,15 @@ pub async fn download_file(
     sha1: Option<String>,
     task_id: Option<String>,
     name: Option<String>,
+    version_id: Option<String>,
 ) -> Result<String, String> {
-    core_api::download_file(url, dest, sha1, task_id, name).await
+    core_api::download_file(url, dest, sha1, task_id, name, version_id).await
 }
 
 #[tauri::command]
 #[specta::specta]
-pub async fn fetch_minecraft_manifest() -> Result<VersionManifest, String> {
-    core_api::fetch_minecraft_manifest().await
+pub async fn fetch_minecraft_manifest(force: Option<bool>) -> Result<VersionManifest, String> {
+    core_api::fetch_minecraft_manifest(force.unwrap_or(false)).await
 }
 
 #[tauri::command]

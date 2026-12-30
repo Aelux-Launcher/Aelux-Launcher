@@ -426,7 +426,7 @@ function retrySearch() {
       <div v-else-if="store.versionsError && !store.browserMode" class="empty-state">
         <AlxIcon name="alert-circle" :size="32" />
         <div>版本清单加载失败：{{ store.versionsError }}</div>
-        <button type="button" class="btn-download btn-ghost" @click="store.loadVersions()">重试</button>
+        <button type="button" class="btn-download btn-ghost" @click="store.loadVersions(true)">重试</button>
       </div>
 
       <!-- 没有版本数据时不渲染任何占位，避免空状态干扰 -->

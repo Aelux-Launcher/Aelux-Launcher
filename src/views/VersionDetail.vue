@@ -243,6 +243,16 @@ function goBack() {
 }
 
 /** 开始下载：加入安装队列（同版本不会重复入队），并立即回到首页。 */
+/** 另存为：保存该版本的客户端 jar（加载器版本自动取底层原版 jar）。 */
+async function saveClientJar() {
+  try {
+    const path = await store.saveVersionClient(props.versionId)
+    if (path) toast.success(`客户端已保存到 ${path}`)
+  } catch (e) {
+    toast.error(`另存为失败：${(e as Error).message}`)
+  }
+}
+
 function startDownload() {
   if (installingThis.value || queuedThis.value) return
   const primary = primarySelection.value
@@ -402,6 +412,10 @@ function startDownload() {
 
     <!-- 底部动作 -->
     <div class="version-actions">
+      <button type="button" class="version-save-btn" title="把该版本的客户端 jar 另存到指定位置" @click="saveClientJar">
+        <AlxIcon name="folder" :size="18" />
+        另存为
+      </button>
       <button
         type="button"
         class="version-start-btn"

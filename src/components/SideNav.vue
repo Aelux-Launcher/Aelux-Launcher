@@ -203,7 +203,8 @@ async function refreshCategory(key: string) {
   const started = performance.now()
   try {
     if (key === 'original') {
-      await store.loadVersions()
+      // 用户主动点刷新：跳过 5 分钟缓存新鲜度，直接拉网络。
+      await store.loadVersions(true)
       if (store.versionsError) toast.error(`版本列表刷新失败：${store.versionsError}`)
       else toast.success('版本列表已刷新')
     } else {

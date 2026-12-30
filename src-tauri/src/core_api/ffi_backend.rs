@@ -312,6 +312,7 @@ pub async fn download_file(
     sha1: Option<String>,
     task_id: Option<String>,
     name: Option<String>,
+    version_id: Option<String>,
 ) -> Result<String, CoreError> {
     let value = invoke(
         "download.file",
@@ -321,6 +322,7 @@ pub async fn download_file(
             "sha1": sha1,
             "taskId": task_id,
             "name": name,
+            "versionId": version_id,
         }),
     )
     .await?;
@@ -330,8 +332,8 @@ pub async fn download_file(
         .ok_or_else(|| "内核返回类型错误".into())
 }
 
-pub async fn fetch_minecraft_manifest() -> Result<VersionManifest, CoreError> {
-    let value = invoke("minecraft.manifest", &Value::Null).await?;
+pub async fn fetch_minecraft_manifest(force: bool) -> Result<VersionManifest, CoreError> {
+    let value = invoke("minecraft.manifest", &serde_json::json!({ "force": force })).await?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 

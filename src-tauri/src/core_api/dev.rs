@@ -101,6 +101,7 @@ pub async fn download_file(
     sha1: Option<String>,
     task_id: Option<String>,
     name: Option<String>,
+    version_id: Option<String>,
 ) -> Result<String, CoreError> {
     let req = aelux_core::api::DownloadRequest {
         url,
@@ -108,6 +109,7 @@ pub async fn download_file(
         sha1,
         task_id,
         name,
+        version_id,
     };
     core()
         .download_file(&req)
@@ -116,10 +118,10 @@ pub async fn download_file(
         .map_err(|e| e.to_string())
 }
 
-pub async fn fetch_minecraft_manifest() -> Result<VersionManifest, CoreError> {
+pub async fn fetch_minecraft_manifest(force: bool) -> Result<VersionManifest, CoreError> {
     let value = serde_json::to_value(
         core()
-            .fetch_minecraft_manifest()
+            .fetch_minecraft_manifest(force)
             .await
             .map_err(|e| e.to_string())?,
     )

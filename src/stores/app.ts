@@ -954,13 +954,21 @@ export const useAppStore = defineStore('app', () => {
     updatePrompt.value = false
   }
 
-  async function loadVersions() {
+  async function loadVersions(force = false) {
     versionsLoading.value = true
     versionsError.value = null
     try {
-      const manifest = await call<{ latest: { release: string; snapshot: string }; versions: VersionEntry[] }>(
-        'fetch_minecraft_manifest',
-      )
+      // 后台 20s 单候选超时 + 本地缓存兜底已经能防挂死，这里再兜一层：
+      // 任何情况下 30s 内必须给出结果或错误态，不能让下载页一直转圈。
+      const manifest = await Promise.race([
+        call<{ latest: { release: string; snapshot: string }; versions: VersionEntry[] }>(
+          'fetch_minecraft_manifest',
+          { force },
+        ),
+        new Promise<never>((_, reject) =>
+          setTimeout(() => reject(new Error('版本清单拉取超时，请点刷新重试')), 30_000),
+        ),
+      ])
       versions.value = manifest.versions
     } catch (e) {
       versionsError.value = (e as Error).message
@@ -1297,26 +1305,46 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
+   * 解析客户端 jar 下载信息。
+   * 加载器版本（Fabric / Forge / NeoForge / Quilt）的版本 JSON 没有 downloads.client，
+   * 此时回退到 inheritsFrom 指向的原版版本，取其 client jar（内容与游戏用的一致）。
+   */
+  async function resolveClientJar(
+    id: string,
+  ): Promise<{ url: string; sha1: string; name: string; versionId: string }> {
+    const json = await fetchVersionJson(id)
+    const client = json.downloads?.client
+    if (client) return { url: client.url, sha1: client.sha1, name: `${id}.jar`, versionId: id }
+    const base = json.inheritsFrom
+    if (base) {
+      const baseClient = (await fetchVersionJson(base)).downloads?.client
+      if (baseClient) {
+        return { url: baseClient.url, sha1: baseClient.sha1, name: `${base}.jar`, versionId: base }
+      }
+    }
+    throw new Error('该版本没有可保存的客户端 jar')
+  }
+
+  /**
    * 另存为：选位置保存客户端 jar。
    * 对话框取消返回 null；成功返回保存路径（绝对路径，内核 join 语义下可直接落盘）。
    */
   async function saveVersionClient(id: string): Promise<string | null> {
+    const client = await resolveClientJar(id)
     const path = await saveDialog({
-      defaultPath: `${id}.jar`,
+      defaultPath: client.name,
       filters: [{ name: 'Minecraft 客户端', extensions: ['jar'] }],
     })
     if (!path) return null
-    const json = await fetchVersionJson(id)
-    const client = json.downloads?.client
-    if (!client) throw new Error('该版本没有提供客户端下载')
-    const taskId = beginDownloadTask(`${id}.jar`, client.url)
+    const taskId = beginDownloadTask(client.name, client.url)
     try {
       await call('download_file', {
         url: client.url,
         dest: path,
         sha1: client.sha1,
         taskId,
-        name: `${id}.jar`,
+        name: client.name,
+        versionId: client.versionId,
       })
       settleDownloadTask(taskId, 'done')
       return path
@@ -1340,6 +1368,8 @@ export const useAppStore = defineStore('app', () => {
         sha1: server.sha1,
         taskId,
         name: `server-${id}.jar`,
+        // 服务端 jar 同样补 BMCLAPI 入口（/version/<id>/server），官方源经常 502。
+        versionId: id,
       })
       settleDownloadTask(taskId, 'done')
       return dest
@@ -1835,6 +1865,9 @@ export const useAppStore = defineStore('app', () => {
   }
 
   interface VersionJson {
+    id?: string
+    /** 加载器版本：继承的原版版本号（客户端 jar 从这里取）。 */
+    inheritsFrom?: string
     downloads?: Record<string, { url: string; size: number; sha1: string }>
     libraries?: Array<{
       name: string

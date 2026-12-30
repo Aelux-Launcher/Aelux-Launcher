@@ -153,6 +153,21 @@ const sortedVersions = computed(() =>
   }),
 )
 
+/**
+ * 更新时间文案：优先项目自带的 dateModified；
+ * 上游缺这个字段时退到「最新一个版本的发布时间」；两者都没有才显示「—」。
+ */
+const updatedLabel = computed(() => {
+  const direct = formatRelativeTime(project.value?.dateModified ?? '')
+  if (direct !== '未知') return direct
+  const newest = sortedVersions.value[0]?.datePublished
+  if (newest) {
+    const fallback = formatRelativeTime(newest)
+    if (fallback !== '未知') return `${fallback}（最新版本）`
+  }
+  return '—'
+})
+
 /** 该项目涉及的全部游戏版本（去重）。 */
 const allGameVersions = computed(() => {
   const out: string[] = []
@@ -735,9 +750,9 @@ watch(
                 <AlxIcon name="download" :size="12" />
                 {{ formatDownloads(project.downloads) }}
               </span>
-              <span class="resource-meta-item">
+              <span class="resource-meta-item" :title="`更新时间：${updatedLabel}`">
                 <AlxIcon name="clock" :size="12" />
-                {{ formatRelativeTime(project.dateModified) }}
+                {{ updatedLabel }}
               </span>
               <span class="resource-meta-item">
                 <AlxIcon name="globe" :size="12" />
@@ -847,7 +862,7 @@ watch(
                     </span>
                     <span class="resource-meta-item">
                       <AlxIcon name="clock" :size="12" />
-                      {{ formatRelativeTime(dep.dateModified) }}
+                      {{ formatRelativeTime(dep.dateModified) === '未知' ? '—' : formatRelativeTime(dep.dateModified) }}
                     </span>
                     <span class="resource-meta-item">
                       <AlxIcon name="globe" :size="12" />
