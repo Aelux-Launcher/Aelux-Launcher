@@ -139,14 +139,12 @@ async function handleDelete() {
 function confirmName() {
   props.setUi({ alias: nameDraft.value.trim() })
   editName.value = false
-  toast.success('版本名已修改')
 }
 
 /** 确定修改版本描述。 */
 function confirmDesc() {
   props.setUi({ description: descDraft.value.trim() })
   editDesc.value = false
-  toast.success('版本描述已修改')
 }
 </script>
 

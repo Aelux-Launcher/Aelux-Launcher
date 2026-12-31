@@ -69,11 +69,9 @@ async function refreshAccountView() {
     // 补足最短旋转时长，让刷新有可感知的回馈
     const remain = REFRESH_SPIN_MIN_MS - (performance.now() - started)
     if (remain > 0) await new Promise((resolve) => setTimeout(resolve, remain))
-    // 明确的完成反馈：全部成功提示一次；有失败带出第一条原因
+    // 成功不打扰（图标旋转本身就是回馈），只在有失败时带出第一条原因
     const failures = results.filter((r) => r.status === 'rejected')
-    if (failures.length === 0) {
-      toast.success('页面数据已刷新')
-    } else {
+    if (failures.length > 0) {
       const first = failures[0].reason
       const reason = first instanceof Error ? first.message : String(first)
       toast.warning(`刷新完成，${failures.length} 项失败：${reason}`)
@@ -211,12 +209,10 @@ async function refreshCategory(key: string) {
       // 用户主动点刷新：跳过 5 分钟缓存新鲜度，直接拉网络。
       await store.loadVersions(true)
       if (store.versionsError) toast.error(`版本列表刷新失败：${store.versionsError}`)
-      else toast.success('版本列表已刷新')
     } else {
       // 社区资源：按当前筛选条件重查，并重置到第一页（跳过缓存强制拉新）
       await store.searchResources(true, true)
       if (store.resourceError) toast.error(`资源列表刷新失败：${store.resourceError}`)
-      else toast.success('资源列表已刷新')
     }
   } finally {
     // 缓存命中时请求会瞬间返回；补足最短旋转时长，让刷新有可感知的回馈。
@@ -309,7 +305,6 @@ async function folderAction(action: 'rename' | 'open' | 'refresh' | 'clear', fol
     if (!r) return
     try {
       await store.renameGameFolder(folder.id, r.name ?? '')
-      toast.success('文件夹名称已更新')
     } catch (e) {
       toast.error(`重命名失败：${(e as Error).message}`)
     }
@@ -321,9 +316,7 @@ async function folderAction(action: 'rename' | 'open' | 'refresh' | 'clear', fol
     refreshingFolderId.value = folder.id
     const started = performance.now()
     try {
-      const count = await store.refreshGameFolder(folder.id)
-      const unit = folder.type === 'current' ? '个实例' : '个版本'
-      toast.success(`已刷新「${store.folderDisplayName(folder)}」，共 ${count} ${unit}`)
+      await store.refreshGameFolder(folder.id)
     } catch (e) {
       toast.error(`刷新失败：${(e as Error).message}`)
     } finally {
@@ -417,7 +410,6 @@ async function addOffline() {
   }
   try {
     await store.loginOffline(name)
-    toast.success(`已添加离线账户「${name}」`)
   } catch (e) {
     toast.error((e as Error).message)
   }
@@ -434,7 +426,6 @@ async function submitAuthServer(server: { name: string; url: string }) {
   try {
     await store.addAuthServer(server.name, server.url)
     authServerModalOpen.value = false
-    toast.success('认证服务器已添加')
   } catch (e) {
     toast.error((e as Error).message)
   }
@@ -471,7 +462,6 @@ async function submitAuthLogin(payload: { username: string; password: string }) 
     })
     await store.loadAccounts()
     await store.restoreSession()
-    toast.success(`已添加外置账户「${payload.username}」`)
   } catch (e) {
     toast.error(`外置登录失败：${(e as Error).message}`)
   }

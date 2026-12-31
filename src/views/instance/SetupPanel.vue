@@ -10,7 +10,6 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../../stores/app'
-import { toast } from '../../lib/toast'
 import { call } from '../../lib/bridge'
 import { confirmDialog } from '../../lib/dialog'
 import type { GameInstance } from '../../lib/types'
@@ -157,7 +156,6 @@ watch(
     if (!ok) return
     props.patch({ ...DEFAULT_INSTANCE_SETTINGS })
     showHint.value = true
-    toast.success('已初始化当前版本设置')
   },
 )
 

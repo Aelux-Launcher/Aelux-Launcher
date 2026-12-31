@@ -16,12 +16,11 @@ const store = useAppStore()
 
 const open = computed(() => store.deviceFlow.status !== 'idle')
 
-// 登录成功：提示后自动关闭（复位状态机）。
+// 登录成功：弹窗自身会显示「登录成功」并自动关闭，不再额外弹 toast。
 watch(
   () => store.deviceFlow.status,
   (s) => {
     if (s === 'success') {
-      toast.success('微软账户登录成功')
       window.setTimeout(() => store.cancelMicrosoftLogin(), 1200)
     }
   },

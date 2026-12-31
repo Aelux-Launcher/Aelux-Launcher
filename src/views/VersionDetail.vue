@@ -273,7 +273,6 @@ function startDownload() {
     toast.info(`${name} 已在下载队列中（第 ${res.position} 位）`)
   } else if (res.status === 'running') {
     if (store.installQueueLength > 0) toast.info(`已开始下载 ${name}，队列中还排着 ${store.installQueueLength} 个`)
-    else toast.success(`开始下载 ${name}`)
   } else {
     toast.success(`已将 ${name} 加入下载队列（第 ${res.position} 位）`)
   }

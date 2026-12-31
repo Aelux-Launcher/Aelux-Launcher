@@ -109,7 +109,6 @@ async function saveRelay() {
   relaySaving.value = true
   try {
     await call('kv_set', { key: RELAY_KEY, value: relay.value.trim() })
-    toast.success('已保存')
   } catch (e) {
     toast.error(String(e))
   } finally {
@@ -135,7 +134,6 @@ const tcNodeInput = ref('')
 async function saveTcPlayer() {
   try {
     await call('kv_set', { key: TC_PLAYER_KEY, value: tcPlayer.value.trim() })
-    toast.success('已保存')
   } catch (e) {
     toast.error(String(e))
   }
@@ -145,7 +143,6 @@ async function saveTcPlayer() {
 async function saveTcRoom() {
   try {
     await call('kv_set', { key: TC_ROOM_KEY, value: tcRoom.value.trim().toUpperCase() })
-    toast.success('已保存')
   } catch (e) {
     toast.error(String(e))
   }
@@ -241,7 +238,6 @@ async function submitDraft() {
     token: draft.value.token,
   })
   editing.value = false
-  toast.success('节点已保存')
 }
 
 async function dropNode(id: string) {

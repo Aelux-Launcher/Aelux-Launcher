@@ -214,7 +214,6 @@ async function addPreset() {
   persistExtras()
   try {
     await persistPresets()
-    toast.success(`已创建预设「${name}」`)
   } catch (e) {
     toast.warning(`保存预设失败：${(e as Error).message}`)
   }
@@ -502,7 +501,6 @@ async function pickJavaManually() {
       ...javas.value.filter((j) => j.path !== found.path),
       { major: found.major, version: found.version, vendor: found.vendor, arch: found.arch, path: found.path },
     ]
-    toast.success(`已指定 Java ${found.major}`)
   } catch (e) {
     toast.warning(`选择 Java 失败：${(e as Error).message}`)
   }
@@ -602,7 +600,6 @@ async function pickIcon() {
     if (!path) return
     setExtra('iconPath', path)
     await call('set_window_icon', { path })
-    toast.success('已应用自定义窗口图标')
   } catch (e) {
     toast.warning(`设置图标失败：${(e as Error).message}`)
   }
@@ -638,7 +635,6 @@ async function pickBackground() {
     if (!path) return
     extras.value = { ...extras.value, backgroundMode: 'custom', backgroundPath: path }
     persistExtras()
-    toast.success('已设置自定义背景')
   } catch (e) {
     toast.warning(`选择背景失败：${(e as Error).message}`)
   }
@@ -648,7 +644,6 @@ async function pickBackground() {
 function clearBackground() {
   extras.value = { ...extras.value, backgroundMode: 'default', backgroundPath: '' }
   persistExtras()
-  toast.success('已恢复默认背景')
 }
 
 /** 选择缓存目录：目录由内核 `cache_dir` 使用，切换后新下载落到新位置。 */
@@ -662,7 +657,6 @@ async function pickCacheFolder() {
     if (typeof picked !== 'string') return
     extras.value = { ...extras.value, cacheFolderMode: 'custom', cacheFolderPath: picked }
     persistExtras()
-    toast.success(`缓存目录已切换到 ${picked}`)
   } catch (e) {
     toast.warning(`选择缓存目录失败：${(e as Error).message}`)
   }

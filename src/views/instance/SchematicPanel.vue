@@ -49,7 +49,7 @@ watch(
   (tick) => {
     if (!tick) return
     query.value = ''
-    void load().then(() => toast.success('原理图列表已重新加载'))
+    void load()
   },
 )
 

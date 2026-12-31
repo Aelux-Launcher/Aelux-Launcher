@@ -50,7 +50,7 @@ watch(
   (tick) => {
     if (!tick) return
     query.value = ''
-    void load().then(() => toast.success('存档列表已重新加载'))
+    void load()
   },
 )
 
@@ -109,7 +109,6 @@ async function importWorld(mode: 'file' | 'folder') {
       source: picked,
     })
     await load()
-    toast.success('存档已导入')
   } catch (e) {
     toast.warning(`导入存档失败：${(e as Error).message}`)
   }

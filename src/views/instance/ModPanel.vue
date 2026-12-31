@@ -106,7 +106,6 @@ watch(
     query.value = ''
     resetLocalState()
     await loadMods()
-    toast.success('Mod 列表已重新加载')
   },
 )
 
@@ -201,7 +200,6 @@ function selectAll() {
   const next: Record<string, boolean> = {}
   for (const row of rows.value) next[row.id] = true
   selected.value = next
-  toast.success(`已选中 ${rows.value.length} 个 Mod`)
 }
 
 /* ------------------------- 启用 / 禁用 ------------------------- */
@@ -218,7 +216,6 @@ async function setEnabled(ids: string[], enabled: boolean) {
     mods.value = mods.value.map((m) =>
       targets.some((t) => t.id === m.id) ? { ...m, enabled } : m,
     )
-    toast.success(`已${enabled ? '启用' : '禁用'} ${targets.length} 个 Mod`)
   } catch (e) {
     toast.warning(`操作失败：${(e as Error).message}`)
   }
@@ -232,18 +229,17 @@ function toggleEnabled(row: ModRow) {
 
 const detailTarget = ref<ModRow | null>(null)
 
-async function openModLocation(row?: ModRow | null) {
+async function openModLocation() {
   try {
     const dir = await resolveInstanceDir(props.instance.id)
     await openFolderInExplorer(`${dir}/mods`)
-    toast.success(row ? `已打开「${row.name}」所在文件夹` : '已打开 Mod 文件夹')
   } catch (e) {
     toast.warning(`Mod 文件夹尚未生成：${(e as Error).message}`)
   }
 }
 
 function openModsFolder() {
-  openModLocation(null)
+  openModLocation()
 }
 
 /* ------------------------- 更新（二级确认） ------------------------- */
@@ -494,7 +490,7 @@ async function installFromFile() {
             type="button"
             class="icon-btn"
             title="打开此文件位置"
-            @click.stop="openModLocation(m)"
+            @click.stop="openModLocation()"
           >
             <AlxIcon name="folder" :size="16" />
           </button>
@@ -575,7 +571,7 @@ async function installFromFile() {
       <p class="mod-detail-desc">{{ detailTarget.desc }}</p>
     </div>
     <template #actions>
-      <button type="button" class="btn-sub" @click="openModLocation(detailTarget)">
+      <button type="button" class="btn-sub" @click="openModLocation()">
         打开此文件位置
       </button>
       <button type="button" class="btn-sub" @click="detailTarget = null">关闭</button>

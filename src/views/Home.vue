@@ -83,7 +83,6 @@ async function handleLaunch() {
     const r = await store.launchInstance(selected.value.id)
     if (r?.ok) {
       store.pushLaunchLog(`游戏进程已启动${r.pid ? `（pid ${r.pid}）` : ''}。`)
-      toast.success(`${selected.value.name} 已启动`)
     } else if (r?.cancelled) {
       // 用户主动结束：日志已由 stopInstance 记录，不按失败处理
     } else {
@@ -127,7 +126,6 @@ async function handleThirdLogin() {
     })
     await store.loadAccounts()
     await store.restoreSession()
-    toast.success(`已使用 ${server.name} 账号登录`)
   } catch (e) {
     toast.error(`外置登录失败：${(e as Error).message}`)
   }
@@ -161,7 +159,6 @@ async function offlineLogin() {
   }
   try {
     await store.loginOffline(name)
-    toast.success(`已使用离线身份「${store.session?.username}」登录`)
   } catch (e) {
     toast.error((e as Error).message)
   }

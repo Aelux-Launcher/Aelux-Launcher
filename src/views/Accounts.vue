@@ -45,7 +45,6 @@ function fmtTime(unix: string): string {
 async function selectAccount(id: string) {
   if (id === currentId.value) return
   await store.switchAccount(id)
-  toast.success(`已切换到「${store.session?.username ?? ''}」`)
 }
 
 /** 正在刷新的账户 id（防止重复点击）。 */
@@ -68,15 +67,13 @@ async function refreshAccount(a: StoredAccount) {
   refreshingId.value = a.id
   try {
     if (a.type === 'microsoft') {
-      const refreshed = await call<StoredAccount>('refresh_microsoft_account', { accountId: a.id })
+      await call<StoredAccount>('refresh_microsoft_account', { accountId: a.id })
       await store.loadAccounts()
       await store.restoreSession()
-      toast.success(`已刷新「${refreshed.username}」`)
     } else if (a.type === 'third') {
-      const refreshed = await call<StoredAccount>('authlib_refresh', { accountId: a.id })
+      await call<StoredAccount>('authlib_refresh', { accountId: a.id })
       await store.loadAccounts()
       await store.restoreSession()
-      toast.success(`已刷新「${refreshed.username}」`)
     } else {
       toast.info('离线账户无需刷新')
     }
@@ -125,7 +122,6 @@ async function editSkin(a: StoredAccount) {
     if (typeof picked !== 'string') return
     skinMap.value = { ...skinMap.value, [a.id]: picked }
     await persistSkins()
-    toast.success(`已为「${a.username}」设置本地头像`)
   } catch (e) {
     toast.error(`设置头像失败：${(e as Error).message}`)
   }

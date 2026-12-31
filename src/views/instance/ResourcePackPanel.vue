@@ -57,7 +57,6 @@ watch(
     query.value = ''
     removeTarget.value = null
     await loadPacks()
-    toast.success('资源包列表已重新加载')
   },
 )
 
