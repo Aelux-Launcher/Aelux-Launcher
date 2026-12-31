@@ -770,12 +770,17 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
     opacity var(--alx-dur-hover),
     transform var(--alx-dur-in);
 }
-.btn-launch:hover { background-color: var(--hover-bg); }
+/* 描边主按钮：只在描边上做语气，hover/active 用极淡的墨色叠加，不填黑底 */
+.btn-launch:hover {
+  background-color: color-mix(in srgb, var(--text-main) 6%, transparent);
+  border-color: var(--text-main);
+}
 .btn-launch:active {
   transform: scale(0.98);
-  background-color: var(--hover-bg);
+  background-color: color-mix(in srgb, var(--text-main) 10%, transparent);
 }
 .btn-launch:disabled { opacity: 0.5; cursor: default; }
+.btn-launch:disabled:hover { background-color: transparent; }
 .btn-launch .main-text { font-size: 18px; font-weight: 700; margin-bottom: 2px; }
 .btn-launch .sub-text { font-size: 12px; opacity: 0.6; }
 
