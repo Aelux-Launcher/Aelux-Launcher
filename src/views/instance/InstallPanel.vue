@@ -1,7 +1,6 @@
 <script setup lang="ts">
 /**
- * 自动安装：
- * 顶部「从本地文件安装/升级」，下方按加载器列出安装状态 ——
+ * 自动安装：按加载器逐行列出安装状态 ——
  * 已安装显示版本号（可卸载 / 更换版本），未安装显示「未安装」，
  * 与当前加载器互斥的显示「与 X 不兼容」。
  *
@@ -33,25 +32,24 @@ interface LoaderEntry {
 
 /** 与当前加载器互斥的加载器（用于显示「与 X 不兼容」）。 */
 const CONFLICTS: Record<string, string[]> = {
-  fabric: ['forge', 'neoforge', 'liteloader', 'optifine', 'quilt', 'legacyfabric'],
-  quilt: ['fabric', 'forge', 'neoforge', 'liteloader', 'optifine', 'legacyfabric'],
-  forge: ['fabric', 'quilt', 'legacyfabric', 'neoforge'],
-  neoforge: ['fabric', 'quilt', 'legacyfabric', 'forge', 'liteloader'],
-  optifine: ['fabric', 'quilt', 'legacyfabric'],
-  liteloader: ['fabric', 'quilt', 'legacyfabric', 'neoforge'],
+  fabric: ['forge', 'neoforge', 'optifine', 'quilt'],
+  quilt: ['fabric', 'forge', 'neoforge', 'optifine'],
+  forge: ['fabric', 'quilt', 'neoforge'],
+  neoforge: ['fabric', 'quilt', 'forge'],
+  optifine: ['fabric', 'quilt'],
   vanilla: [],
 }
 
-/** 自动安装列表（游戏本体 + 各加载器）。 */
+/** 自动安装列表（游戏本体 + 各加载器）。
+ *  只列内核 `loaders::LOADERS` 白名单里真正能装的：forge / neoforge / fabric / quilt / optifine。
+ *  LiteLoader、Legacy Fabric 内核没有对应安装流程，摆出来点了只会报「未知加载器」。 */
 const LOADERS: LoaderEntry[] = [
   { key: 'minecraft', label: 'Minecraft', icon: 'minecraft' },
   { key: 'forge', label: 'Forge', icon: 'forge' },
   { key: 'neoforge', label: 'NeoForge', icon: 'neoforge' },
-  { key: 'liteloader', label: 'LiteLoader', icon: 'zap' },
   { key: 'optifine', label: 'OptiFine', icon: 'optifine' },
   { key: 'fabric', label: 'Fabric', icon: 'fabric' },
   { key: 'quilt', label: 'Quilt', icon: 'quilt' },
-  { key: 'legacyfabric', label: 'Legacy Fabric', icon: 'fabric' },
 ]
 
 /** 当前实例使用的加载器（空 / vanilla 视为原版）。 */
@@ -76,11 +74,9 @@ interface LoaderPicker {
 }
 const picker = ref<LoaderPicker | null>(null)
 
-/** 加载器 → 位图图标键（旧版加载器复用 Fabric，缺素材回退矢量图标）。 */
+/** 加载器 → 位图图标键（Minecraft 本体复用原版素材）。 */
 const LOADER_ICON_KEY: Record<string, string> = {
   minecraft: 'vanilla',
-  liteloader: 'fabric',
-  legacyfabric: 'fabric',
 }
 
 function loaderIconSrc(key: string): string | null {
