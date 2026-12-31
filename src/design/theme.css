@@ -3826,6 +3826,31 @@ select.filter-control { cursor: pointer; }
   transition: color var(--alx-dur-hover), border-color var(--alx-dur-hover);
 }
 .bedrock-alt-btn:hover { color: var(--text-main); border-color: var(--text-sub); }
+
+/* 基岩版实例选择：一行一个本机商店包，选中项左侧压一条竖线 */
+.bedrock-pick-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; max-height: 320px; overflow-y: auto; }
+.bedrock-pick-row {
+  display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
+  padding: 10px 12px; border: 1px solid var(--border-light); border-radius: 10px;
+  background: transparent; cursor: pointer; text-align: left; font-family: inherit;
+  transition: border-color var(--alx-dur-hover), background var(--alx-dur-hover);
+}
+.bedrock-pick-row:hover { border-color: var(--text-main); background: var(--icon-bg); }
+.bedrock-pick-row.is-active { border-color: var(--text-main); box-shadow: inset 3px 0 0 var(--text-main); }
+.bedrock-pick-main { font-size: 13px; font-weight: 600; color: var(--text-main); }
+.bedrock-pick-sub {
+  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11.5px; color: var(--text-sub);
+}
+
+/* 基岩版版本设置：标签左、值右，长路径单行省略 */
+.bedrock-setup-rows { display: flex; flex-direction: column; gap: 10px; }
+.bedrock-setup-row { display: flex; align-items: baseline; gap: 12px; font-size: 12.5px; }
+.bedrock-setup-row .k { flex: 0 0 62px; color: var(--text-sub); }
+.bedrock-setup-row .v {
+  flex: 1; min-width: 0; color: var(--text-main); font-weight: 600;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 /* 下载页 · 基岩版：通道切换与版本行（与 Java 页的行高、按钮尺寸保持一致） */
 .bedrock-download-card { display: flex; flex-direction: column; gap: 12px; }
 .bedrock-download-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }

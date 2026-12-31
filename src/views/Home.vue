@@ -12,8 +12,10 @@ import { toast } from '../lib/toast'
 import { promptDialog, confirmDialog } from '../lib/dialog'
 import { call } from '../lib/bridge'
 import AlxIcon from '../components/AlxIcon.vue'
+import AlxModal from '../components/AlxModal.vue'
 import AccountAvatar from '../components/AccountAvatar.vue'
 import MicrosoftLoginModal from '../components/MicrosoftLoginModal.vue'
+import { extrasPatch, readExtras } from './SettingsModel'
 
 /** 登录方式（与 store 偏好一致） */
 type LoginMode = 'official' | 'third' | 'offline'
@@ -339,11 +341,17 @@ const bedrockSorted = computed(() =>
   }),
 )
 
-/** 主按钮启动的那个版本。 */
-const bedrockPrimary = computed(() => bedrockSorted.value[0] ?? null)
+/** 主按钮启动的那个版本：优先用户在「实例选择」里选过的，否则版本号最高的。 */
+const bedrockPrimary = computed(() => {
+  const picked = readExtras(store.settings).bedrockInstance
+  const hit = picked ? store.bedrockPackages.find((p) => p.packageFamily === picked) : undefined
+  return hit ?? bedrockSorted.value[0] ?? null
+})
 
 /** 装了两个以上时，其余版本列在主按钮下面单独点。 */
-const bedrockOthers = computed(() => bedrockSorted.value.slice(1))
+const bedrockOthers = computed(() =>
+  bedrockSorted.value.filter((p) => p.packageFamily !== bedrockPrimary.value?.packageFamily),
+)
 
 /** 主按钮副标题：说明启动的是哪个版本。 */
 const bedrockPrimaryLabel = computed(() => {
@@ -354,7 +362,48 @@ const bedrockPrimaryLabel = computed(() => {
   return `${label} ${p.version}${more}`
 })
 
-/** 主按钮：启动版本号最高的那个。 */
+/* 基岩版的「实例选择 / 版本设置」：实例就是本机装的这几个商店包，
+ * 选择结果写进界面偏好（bedrockInstance），下次进来还是这个版本。 */
+const bedrockPickOpen = ref(false)
+const bedrockSetupOpen = ref(false)
+
+function openBedrockPick() {
+  if (!store.bedrockPackages.length) {
+    goDownload()
+    return
+  }
+  bedrockPickOpen.value = true
+}
+
+function openBedrockSetup() {
+  if (!store.bedrockPackages.length) {
+    goDownload()
+    return
+  }
+  bedrockSetupOpen.value = true
+}
+
+/** 选定一个基岩版实例：写进设置，主按钮立刻改成启动它。 */
+function chooseBedrockPackage(packageFamily: string) {
+  const extras = readExtras(store.settings)
+  store
+    .saveSettings(extrasPatch({ ...extras, bedrockInstance: packageFamily }))
+    .catch((e: unknown) => toast.error(`保存选择失败：${(e as Error).message}`))
+  bedrockPickOpen.value = false
+}
+
+/** 打开这个基岩版实例在磁盘上的安装位置。 */
+async function openBedrockInstanceDir() {
+  const pkg = bedrockPrimary.value
+  if (!pkg) return
+  try {
+    await call('open_folder_in_explorer', { path: pkg.installLocation })
+  } catch (e) {
+    toast.error(`打开目录失败：${(e as Error).message}`)
+  }
+}
+
+/** 主按钮：启动选中的那个基岩版实例。 */
 function launchPrimaryBedrock() {
   const pkg = bedrockPrimary.value
   if (pkg) void store.launchBedrock(pkg.packageFamily)
@@ -566,12 +615,16 @@ watch(
         </div>
       </div>
 
-      <!-- 底部动作行：
-           启动中 → 只有一行「结束启动」，占满整行（不与实例选择 / 版本设置挤一排）；
-           启动成功 / 已运行 → 实例选择 + 版本设置，结束游戏收成右下角圆形图标按钮，与这一排对齐。 -->
-      <div v-if="store.platform !== 'bedrock'" class="launch-actions">
+      <!-- 底部动作行（两个平台同一套逻辑）：
+           Java：启动中 → 只有「结束启动」；已运行 → 实例选择 + 版本设置 + 结束游戏图标；
+           基岩版：实例选择（本机已装的商店包）+ 版本设置，结束进程走系统那边，这里不给假开关。 -->
+      <div class="launch-actions">
+        <template v-if="store.platform === 'bedrock'">
+          <button type="button" class="btn-sub" @click="openBedrockPick">实例选择</button>
+          <button type="button" class="btn-sub" @click="openBedrockSetup">版本设置</button>
+        </template>
         <button
-          v-if="stopIsLaunch"
+          v-else-if="stopIsLaunch"
           type="button"
           class="btn-sub btn-stop is-wide"
           @click="handleStopGame"
@@ -602,5 +655,70 @@ watch(
       @close="microsoftModalOpen = false"
       @submit="startMicrosoftLogin"
     />
+
+    <!-- 基岩版实例选择：本机装了几个商店包，就选哪个作为「当前实例」 -->
+    <AlxModal
+      :open="bedrockPickOpen"
+      title="选择基岩版实例"
+      @close="bedrockPickOpen = false"
+    >
+      <p class="modal-note">本机已安装的基岩版，选中的那个会作为启动目标。</p>
+      <div class="bedrock-pick-list">
+        <button
+          v-for="pkg in bedrockSorted"
+          :key="pkg.packageFamily"
+          type="button"
+          class="bedrock-pick-row"
+          :class="{ 'is-active': pkg.packageFamily === bedrockPrimary?.packageFamily }"
+          :title="pkg.installLocation"
+          @click="chooseBedrockPackage(pkg.packageFamily)"
+        >
+          <span class="bedrock-pick-main">
+            {{ pkg.channel === 'preview' ? '预览版' : '正式版' }} {{ pkg.version }}
+          </span>
+          <span class="bedrock-pick-sub">{{ pkg.installLocation }}</span>
+        </button>
+      </div>
+      <template #actions>
+        <button type="button" class="btn-sub" @click="bedrockPickOpen = false">关闭</button>
+      </template>
+    </AlxModal>
+
+    <!-- 基岩版版本设置：只有这里真有的东西（通道 / 版本 / 包类型 / 安装位置） -->
+    <AlxModal
+      :open="bedrockSetupOpen"
+      title="基岩版版本设置"
+      @close="bedrockSetupOpen = false"
+    >
+      <template v-if="bedrockPrimary">
+        <div class="bedrock-setup-rows">
+          <div class="bedrock-setup-row">
+            <span class="k">通道</span>
+            <span class="v">{{ bedrockPrimary.channel === 'preview' ? '预览版' : '正式版' }}</span>
+          </div>
+          <div class="bedrock-setup-row">
+            <span class="k">版本号</span>
+            <span class="v">{{ bedrockPrimary.version }}</span>
+          </div>
+          <div class="bedrock-setup-row">
+            <span class="k">包类型</span>
+            <span class="v">{{ bedrockPrimary.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）' }}</span>
+          </div>
+          <div class="bedrock-setup-row">
+            <span class="k">安装位置</span>
+            <span class="v" :title="bedrockPrimary.installLocation">
+              {{ bedrockPrimary.installLocation }}
+            </span>
+          </div>
+        </div>
+      </template>
+      <p v-else class="modal-note">本机还没有可用的基岩版。</p>
+      <template #actions>
+        <button type="button" class="btn-sub" @click="store.refreshBedrock()">重新读取</button>
+        <button v-if="bedrockPrimary" type="button" class="btn-download" @click="openBedrockInstanceDir">
+          打开目录
+        </button>
+      </template>
+    </AlxModal>
   </div>
 </template>

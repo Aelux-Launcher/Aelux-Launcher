@@ -74,6 +74,8 @@ export interface SettingsExtras {
   platform: PlatformKind
   /** 基岩版默认通道（下载页进来时默认选中的那个） */
   bedrockChannel: BedrockChannel
+  /** 基岩版当前选中的实例（包族名；空串 = 用版本号最高的那个） */
+  bedrockInstance: string
   /** 自定义背景下的玻璃透明度（0 = 实色，100 = 完全透明） */
   glassTransparency: number
   /** 自定义背景下的磨砂模糊半径（px，0 = 不模糊） */
@@ -139,6 +141,7 @@ const DEFAULT_EXTRAS: SettingsExtras = {
   backgroundPath: '',
   platform: 'java',
   bedrockChannel: 'release',
+  bedrockInstance: '',
   glassTransparency: 45,
   glassBlur: 12,
   cacheFolderMode: 'default',
@@ -316,6 +319,7 @@ export function readExtras(raw: unknown): SettingsExtras {
   // 旧版有 内置 / 跟随主题色 / 纯色 三个背景来源，内核从未实现，统一并回「默认」
   out.platform = pick(obj.platform, PLATFORM_VALUES, out.platform)
   out.bedrockChannel = pick(obj.bedrockChannel, BEDROCK_CHANNEL_VALUES, out.bedrockChannel)
+  if (typeof obj.bedrockInstance === 'string') out.bedrockInstance = obj.bedrockInstance
   out.backgroundMode = obj.backgroundMode === 'custom' ? 'custom' : 'default'
   if (typeof obj.backgroundPath === 'string') out.backgroundPath = obj.backgroundPath
   if (typeof obj.glassTransparency === 'number') {
