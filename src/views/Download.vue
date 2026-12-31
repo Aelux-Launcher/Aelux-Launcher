@@ -643,14 +643,7 @@ async function installBedrockProject(p: BedrockProject) {
   }
 }
 
-/** 筛选卡下方那行说明：说明内容从哪来、装到哪去，不弹提示。 */
-const bcNote = computed(() =>
-  bedrockContentInstance.value
-    ? `内容来自 CurseForge 基岩版，下载后直接导入「${bedrockContentInstance.value.name}」`
-    : '内容来自 CurseForge 基岩版，先在「实例选择」里建实例才能导入',
-)
-
-/** 在浏览器打开 CurseForge 项目页（没有站内详情页时给个真出口）。 */
+/** 在浏览器打开 CurseForge 项目页（详情页看不够时给个真出口）。 */
 async function openBedrockProject(p: BedrockProject) {
   try {
     await call('open_external', { url: bedrockProjectUrl(bcCat.value, p.slug) })
@@ -871,7 +864,7 @@ watch(
           <button type="button" class="btn-download search-submit" :disabled="bcLoading" @click="bcSearch">
             搜索
           </button>
-          <span class="filter-note">{{ bcNote }}</span>
+          <span v-if="!bedrockContentInstance" class="filter-note">先在「实例选择」里建实例，内容才有地方放</span>
         </div>
       </section>
 
@@ -948,7 +941,7 @@ watch(
                 "
                 @click.stop="installBedrockProject(p)"
               >
-                {{ bcInstalling === String(p.id) ? '安装中…' : '安装到实例' }}
+                {{ bcInstalling === String(p.id) ? '安装中…' : '安装' }}
               </button>
             </div>
           </article>
@@ -1321,12 +1314,16 @@ watch(
 </template>
 
 <style scoped>
-/* 基岩版社区内容：右侧两个动作（外链 + 安装到实例）同一行，不抢主体宽度 */
+/* 基岩版社区内容：右侧两个动作（外链 + 安装）同一行，不抢主体宽度 */
 .bc-row-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex: none;
+}
+.bc-row-actions .btn-sub {
+  white-space: nowrap;
+  padding: 0 12px;
 }
 /* 筛选卡片里的说明文字：跟在按钮后面，弱于按钮 */
 .filter-note {
