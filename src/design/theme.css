@@ -3719,31 +3719,31 @@ select.filter-control { cursor: pointer; }
   to { transform: translateY(-4px); }
 }
 
-/* 侧栏账户行的平台切换（Java 版 / 基岩版）：常驻显示，不是 hover 才出现的动作按钮 */
+/* 侧栏账户行的平台切换（Java 版 / 基岩版）：与刷新按钮同一套图标按钮，hover 才显形 */
 .account-title > span:first-child { margin-right: auto; }
-.account-platform-switch {
+.account-title-platform {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  width: 20px;
   height: 20px;
-  padding: 0 8px 0 5px;
-  margin-right: 6px;
-  border: 1px solid var(--border-light);
-  border-radius: 999px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
   background: transparent;
   color: var(--text-sub);
-  font-family: inherit;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0;
   cursor: pointer;
-  transition: color var(--alx-dur-hover), border-color var(--alx-dur-hover), background var(--alx-dur-hover);
+  opacity: 0;
+  transition: opacity var(--alx-dur-hover), color var(--alx-dur-hover), background var(--alx-dur-hover);
 }
-.account-platform-switch:hover { color: var(--text-main); background: var(--icon-bg); }
-.account-platform-switch.is-bedrock { color: var(--text-main); border-color: var(--text-main); }
+.account-title:hover .account-title-platform,
+.account-title-platform:focus-visible { opacity: 1; }
+.account-title-platform:hover { color: var(--text-main); background: var(--icon-bg); }
+/* 当前平台是基岩版：图标常显，不用 hover 也能看出现在在哪一侧 */
+.account-title-platform.is-bedrock { opacity: 1; color: var(--text-main); }
 
 /* 基岩版右栏：本机已安装的商店版本列表（未装时只给指引，不做假开关） */
-.bedrock-panel { display: flex; flex-direction: column; gap: 10px; padding: 6px 2px 0; flex: 1 1 auto; min-height: 0; }
+.bedrock-panel { display: flex; flex-direction: column; gap: 10px; padding: 6px 2px 0; max-height: 100%; overflow-y: auto; }
 .bedrock-head { display: flex; align-items: center; justify-content: space-between; }
 .bedrock-title { font-size: 13px; font-weight: 700; color: var(--text-main); }
 .bedrock-refresh {
@@ -3770,3 +3770,17 @@ select.filter-control { cursor: pointer; }
 /* 基岩版没装包时，把空态提示放到右栏中间，不留一大片空白 */
 .bedrock-panel.is-empty { justify-content: center; }
 .bedrock-panel.is-empty .bedrock-hint { max-width: 250px; }
+/* 基岩版右栏的分段与行 */
+.bedrock-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
+.bedrock-row-k { color: var(--text-sub); }
+.bedrock-row-v { color: var(--text-main); font-weight: 600; }
+.bedrock-inline-btn {
+  padding: 0; border: none; background: transparent; cursor: pointer;
+  font-family: inherit; font-size: 12.5px; font-weight: 600;
+  color: var(--text-main); text-decoration: underline; text-underline-offset: 3px;
+}
+.bedrock-section-title { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: var(--text-sub); }
+.bedrock-version-summary {
+  display: flex; justify-content: space-between; gap: 10px;
+  font-size: 12px; color: var(--text-sub);
+}

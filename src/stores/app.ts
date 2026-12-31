@@ -10,7 +10,7 @@ import { defineStore } from 'pinia'
 import { router } from '../router'
 import { call, kvGet, isTauri } from '../lib/bridge'
 import { openDialog, saveDialog } from '../lib/dialogs'
-import type { Account, BedrockPackage, DeviceCodeSession, UpdateCheckResult } from '../lib/bindings'
+import type { Account, BedrockPackage, BedrockVersion, DeviceCodeSession, UpdateCheckResult } from '../lib/bindings'
 import { readExtras } from '../views/SettingsModel'
 import { fetchOnlineSkinUrl } from '../lib/skins'
 import { toast } from '../lib/toast'
@@ -508,6 +508,27 @@ export const useAppStore = defineStore('app', () => {
       toast.error(`启动基岩版失败：${(e as Error).message}`)
     }
   }
+
+  /** 基岩版版本清单（正式 / 预览两通道，内核侧带半小时缓存）。 */
+  const bedrockVersions = ref<BedrockVersion[]>([])
+  const bedrockVersionsLoading = ref(false)
+
+  async function refreshBedrockVersions() {
+    if (bedrockVersionsLoading.value) return
+    bedrockVersionsLoading.value = true
+    try {
+      bedrockVersions.value = await call<BedrockVersion[]>('bedrock_versions')
+    } catch (e) {
+      toast.warning(`基岩版版本清单读取失败：${(e as Error).message}`)
+    } finally {
+      bedrockVersionsLoading.value = false
+    }
+  }
+
+  /** 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不重复登录。 */
+  const bedrockAccount = computed<StoredAccount | null>(
+    () => accounts.value.find((a) => a.type === 'microsoft') ?? null,
+  )
 
   /* --------------------------------- 联机 --------------------------------- */
   /** 联机广场房间（自己的房间排在最前）。 */
@@ -3200,6 +3221,10 @@ export const useAppStore = defineStore('app', () => {
     bedrockLoading,
     refreshBedrock,
     launchBedrock,
+    bedrockVersions,
+    bedrockVersionsLoading,
+    refreshBedrockVersions,
+    bedrockAccount,
     refreshRunningInstances,
     loadVersions,
     enqueueInstall,

@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
  * 左侧导航栏（220px）：
  *   导航按模块分组切换 —— 启动页显示「基础」组，进入下载 / 设置 / 更多后
@@ -56,6 +56,38 @@ const REFRESH_SPIN_MIN_MS = 700
 /** 平台切换：侧栏账户行的 Java 版 / 基岩版开关。 */
 async function togglePlatform() {
   await store.setPlatform(store.platform === 'bedrock' ? 'java' : 'bedrock')
+}
+
+/* 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不需要再登一次。 */
+const isBedrock = computed(() => store.platform === 'bedrock')
+
+/** 账户卡上要显示的那个账户：Java 用当前游戏账户，基岩用已存的微软账户。 */
+const shownAccount = computed(() => {
+  if (isBedrock.value) {
+    const msa = store.bedrockAccount
+    return msa ? { username: msa.username, uuid: msa.uuid, type: msa.type } : null
+  }
+  const s = store.session
+  return s ? { username: s.username, uuid: s.uuid, type: s.type } : null
+})
+
+const accountSubLabel = computed(() =>
+  isBedrock.value ? 'Microsoft 账户' : ACCOUNT_TYPE_LABEL[store.session?.type ?? ''] ?? '正版账户',
+)
+
+const accountEmptyTitle = computed(() => (isBedrock.value ? '未登录微软账户' : '没有游戏账户'))
+
+const accountEmptyHint = computed(() =>
+  isBedrock.value ? '点此登录微软账户' : '点击此处添加账户',
+)
+
+/** 点账户卡：基岩版没微软账户就直接走微软登录，有就进账户管理页。 */
+function openAccountEntry() {
+  if (isBedrock.value && !store.bedrockAccount) {
+    microsoftModalOpen.value = true
+    return
+  }
+  openAccounts()
 }
 async function refreshAccountView() {
   if (refreshingAccount.value) return
@@ -715,17 +747,16 @@ function selectFolder(f: StoredFolder) {
     <div v-else-if="sideModule === 'home' && !store.subPage" class="account-section">
       <div class="account-title">
         <span>账户</span>
-        <!-- 平台切换：Java 版 ↔ 基岩版。切到基岩版后首页只列本机已装好的商店版本 -->
+        <!-- 平台切换：Java 版 ↔ 基岩版，和刷新按钮同一套图标按钮（hover 才显形） -->
         <button
           type="button"
-          class="account-platform-switch"
+          class="account-title-platform"
           :class="{ 'is-bedrock': store.platform === 'bedrock' }"
-          :aria-label="store.platform === 'bedrock' ? '切换到 Java 版' : '切换到基岩版'"
-          :title="store.platform === 'bedrock' ? '当前：基岩版，点击切回 Java 版' : '当前：Java 版，点击切换到基岩版'"
+          :aria-label="store.platform === 'bedrock' ? '当前基岩版，点击切换到 Java 版' : '当前 Java 版，点击切换到基岩版'"
+          :title="store.platform === 'bedrock' ? '当前：基岩版（点击切回 Java 版）' : '当前：Java 版（点击切换到基岩版）'"
           @click="togglePlatform"
         >
-          <AlxIcon name="minecraft" :size="12" />
-          <span>{{ store.platform === 'bedrock' ? '基岩版' : 'Java 版' }}</span>
+          <AlxIcon name="minecraft" :size="14" />
         </button>
         <button
           type="button"
@@ -738,13 +769,14 @@ function selectFolder(f: StoredFolder) {
           <AlxIcon name="refresh" :size="14" :class="{ spinning: refreshingAccount }" />
         </button>
       </div>
-      <button type="button" class="account-card" @click="openAccounts">
+      <!-- 账户卡：Java 显示当前游戏账户；基岩版只认微软账户（Java 里登录过的直接共用） -->
+      <button type="button" class="account-card" @click="openAccountEntry">
         <AccountAvatar
-          v-if="store.session"
+          v-if="shownAccount"
           class="account-avatar"
-          :name="store.session.username"
-          :type="store.session.type"
-          :uuid="store.session.uuid"
+          :name="shownAccount.username"
+          :type="shownAccount.type"
+          :uuid="shownAccount.uuid"
           :skin-url="store.sessionSkinUrl"
           :size="32"
         />
@@ -752,8 +784,8 @@ function selectFolder(f: StoredFolder) {
           <AlxIcon name="user" :size="18" />
         </div>
         <div class="account-info">
-          <div class="main">{{ store.session ? store.session.username : '没有游戏账户' }}</div>
-          <div class="sub">{{ store.session ? ACCOUNT_TYPE_LABEL[store.session.type] ?? '正版账户' : '点击此处添加账户' }}</div>
+          <div class="main">{{ shownAccount ? shownAccount.username : accountEmptyTitle }}</div>
+          <div class="sub">{{ shownAccount ? accountSubLabel : accountEmptyHint }}</div>
         </div>
       </button>
     </div>

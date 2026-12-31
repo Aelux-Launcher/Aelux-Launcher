@@ -319,11 +319,32 @@ async function handleStopGame() {
   await store.stopInstance(id)
 }
 
+/* ---------------------------- 基岩版右栏 ---------------------------- */
+/** 基岩模式下一次刷新本机已装版本与版本清单。 */
+function refreshBedrockAll() {
+  void store.refreshBedrock()
+  void store.refreshBedrockVersions()
+}
+
+/** 基岩版只支持微软账户：没登就触发设备码登录，登过直接复用。 */
+function loginBedrockAccount() {
+  void store.startMicrosoftLogin()
+}
+
+const bedrockReleaseCount = computed(
+  () => store.bedrockVersions.filter((v) => v.channel === 'release').length,
+)
+const bedrockPreviewCount = computed(
+  () => store.bedrockVersions.filter((v) => v.channel === 'preview').length,
+)
+const bedrockLatestRelease = computed(
+  () => store.bedrockVersions.find((v) => v.channel === 'release')?.version ?? '—',
+)
 onMounted(() => {
   // 同步运行中列表：停止按钮的显隐依赖它（启动器重启后仍能结束残留进程）
   void store.refreshRunningInstances()
   // 上次停在基岩版：进页面就把本机已安装的包读出来
-  if (store.platform === 'bedrock' && !store.bedrockPackages.length) void store.refreshBedrock()
+  if (store.platform === 'bedrock') refreshBedrockAll()
 })
 </script>
 
@@ -379,24 +400,40 @@ onMounted(() => {
         </div>
       </section>
 
-      <!-- 基岩版：只列本机已安装的商店版本（内核读 Appx 包信息），没装就给安装指引 -->
-      <section v-else-if="store.platform === 'bedrock'" class="bedrock-panel" :class="{ 'is-empty': !store.bedrockPackages.length }">
+      <!-- 基岩版右栏：账户（只认微软账户）+ 本机已装版本 + 版本清单概况 -->
+      <section v-else-if="store.platform === 'bedrock'" class="bedrock-panel">
         <div class="bedrock-head">
           <span class="bedrock-title">基岩版</span>
           <button
             type="button"
             class="bedrock-refresh"
-            aria-label="重新检测本机基岩版"
-            title="重新检测本机基岩版"
-            :disabled="store.bedrockLoading"
-            @click="store.refreshBedrock()"
+            aria-label="重新读取本机基岩版与版本清单"
+            title="重新读取本机基岩版与版本清单"
+            :disabled="store.bedrockLoading || store.bedrockVersionsLoading"
+            @click="refreshBedrockAll"
           >
-            <AlxIcon name="refresh" :size="14" :class="{ spinning: store.bedrockLoading }" />
+            <AlxIcon
+              name="refresh"
+              :size="14"
+              :class="{ spinning: store.bedrockLoading || store.bedrockVersionsLoading }"
+            />
           </button>
         </div>
+
+        <!-- 账户：微软账户和 Java 那边共用，登过就不再要求登录 -->
+        <div class="bedrock-row">
+          <span class="bedrock-row-k">账户</span>
+          <span v-if="store.bedrockAccount" class="bedrock-row-v">{{ store.bedrockAccount.username }}</span>
+          <button v-else type="button" class="bedrock-inline-btn" @click="loginBedrockAccount">
+            登录微软账户
+          </button>
+        </div>
+
+        <!-- 本机已装的基岩版本 -->
+        <div class="bedrock-section-title">本机已装</div>
         <div v-if="store.bedrockLoading" class="bedrock-hint">正在读取本机安装信息…</div>
         <div v-else-if="!store.bedrockPackages.length" class="bedrock-hint">
-          未检测到本机安装的基岩版。到 Microsoft Store 安装「Minecraft for Windows」后点右上角刷新。
+          本机还没有可用的基岩版。
         </div>
         <template v-else>
           <button
@@ -415,6 +452,15 @@ onMounted(() => {
             </span>
           </button>
         </template>
+
+        <!-- 版本清单（正式 / 预览）：先把通道数量与最新正式版露出来，下载安装接着接 -->
+        <div class="bedrock-section-title">版本清单</div>
+        <div v-if="store.bedrockVersionsLoading" class="bedrock-hint">正在读取版本清单…</div>
+        <div v-else-if="!store.bedrockVersions.length" class="bedrock-hint">版本清单还没读到，点右上角刷新。</div>
+        <div v-else class="bedrock-version-summary">
+          <span>正式 {{ bedrockReleaseCount }} 个 · 预览 {{ bedrockPreviewCount }} 个</span>
+          <span>最新正式 {{ bedrockLatestRelease }}</span>
+        </div>
       </section>
 
       <div v-else class="launch-side-normal">
