@@ -131,7 +131,10 @@ const GROUPS: Record<string, Array<{ title: string; items: NavEntry[] }>> = {
     },
     {
       title: '社区',
-      items: [{ key: 'online', label: '联机', icon: 'globe' }],
+      items: [
+        { key: 'online', label: '联机', icon: 'globe' },
+        { key: 'rooms', label: '房间', icon: 'user' },
+      ],
     },
   ],
 }

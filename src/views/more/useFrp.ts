@@ -1,30 +1,28 @@
 /**
- * FRP 隧道联机的界面层封装（SakuraFrp / OpenFrp / 自建 frps）。
+ * 隧道联机（FRP）的界面层封装。
  *
- * 三种服务商共用同一个 frpc 客户端，差别只在认证方式：
- * - `upstream`：本模块下载官方 frpc，配置由 Rust 侧按「服务器 + 端口 + token」生成
- * - `sakura`  ：`frpc -f <访问密钥>:<隧道ID>`
- * - `openfrp` ：`frpc -u <用户密钥> -p <隧道ID>`
+ * 只有一种形态：标准 frps + 官方 frpc。服务端可以是自己搭的服务器，也可以是
+ * 作者维护的官方节点——配置项完全一样（地址 / 控制端口 / 令牌 / 远程端口），
+ * 差别只是这些值从哪儿来。节点存在本地 KV（`frp-nodes`），默认节点记在
+ * `frp-default-node`。
  *
- * 页面只负责取值与展示，不做假状态：客户端没就位、密钥不对都由 Rust 原话带回。
+ * 不做第三方平台的「跳浏览器建隧道」：SakuraFrp / OpenFrp 要求用各自定制版
+ * frpc 并在面板里先建隧道，客户端这边接不动，只能让用户离开启动器，故不接入。
  */
 import { computed, ref } from 'vue'
-import { call } from '../../lib/bridge'
-
-export type FrpProvider = 'upstream' | 'sakura' | 'openfrp'
+import { call, kvGet } from '../../lib/bridge'
 
 /** 与 Rust `FrpStatus` 对齐。 */
 export interface FrpStatus {
-  provider: string
   installed: boolean
   dir: string
   frpcPath: string
+  version: string
   hint: string
 }
 
 /** 与 Rust `FrpRuntime` 对齐。 */
 export interface FrpRuntime {
-  provider: string
   installed: boolean
   running: boolean
   target: string
@@ -33,17 +31,30 @@ export interface FrpRuntime {
   error: string
 }
 
+/** 与 Rust `FrpStartArgs` 对齐。 */
 export interface FrpStartArgs {
-  provider: FrpProvider
-  key: string
-  tunnel: string
   server: string
   serverPort?: number
   remotePort?: number
   localPort?: number
+  token: string
 }
 
-const provider = ref<FrpProvider>('upstream')
+/** 一个 frps 节点（自建或官方）。 */
+export interface FrpNode {
+  id: string
+  name: string
+  server: string
+  serverPort: number
+  remotePort: number
+  token: string
+}
+
+const NODES_KEY = 'frp-nodes'
+const DEFAULT_KEY = 'frp-default-node'
+
+export const nodes = ref<FrpNode[]>([])
+export const defaultNodeId = ref('')
 const status = ref<FrpStatus | null>(null)
 const runtime = ref<FrpRuntime | null>(null)
 const logs = ref<string[]>([])
@@ -51,47 +62,90 @@ const busy = ref(false)
 const installing = ref(false)
 const statusError = ref('')
 
-/** 服务商最省事的说明：一句话讲清去哪儿拿密钥/隧道 ID。 */
-export const PROVIDER_HINT: Record<FrpProvider, string> = {
-  upstream: '自己的服务器或任何标准 frps：填地址、端口和 token。',
-  sakura: '管理面板 → 用户信息里复制访问密钥，隧道列表里那串数字就是隧道 ID。',
-  openfrp: '管理面板 → 账户里复制用户密钥，隧道列表里那串数字就是隧道 ID。',
+/** Tauri 的 invoke 错误自带前缀，界面上不需要。 */
+function errText(e: unknown): string {
+  return String(e).replace(/^Error:\s*/i, '')
 }
 
-export const PROVIDER_LABEL: Record<FrpProvider, string> = {
-  upstream: '自建 frps',
-  sakura: 'SakuraFrp',
-  openfrp: 'OpenFrp',
+let loaded = false
+
+/** 当前选中的节点。 */
+export const frpNode = computed<FrpNode | null>(
+  () => nodes.value.find((n) => n.id === defaultNodeId.value) ?? nodes.value[0] ?? null,
+)
+
+function uid(): string {
+  return `frp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
 }
 
-async function loadStatus(): Promise<FrpStatus | null> {
+async function saveNodes() {
   try {
-    status.value = await call<FrpStatus>('frp_status', { provider: provider.value })
+    await call('kv_set', { key: NODES_KEY, value: JSON.stringify(nodes.value) })
+  } catch (e) {
+    statusError.value = errText(e)
+  }
+}
+
+async function saveDefault() {
+  try {
+    await call('kv_set', { key: DEFAULT_KEY, value: defaultNodeId.value })
+  } catch (e) {
+    statusError.value = errText(e)
+  }
+}
+
+/** 首次读配置 + 查客户端就位情况（单例，切页面回来不重复读）。 */
+export async function loadFrp(): Promise<void> {
+  if (!loaded) {
+    loaded = true
+    try {
+      const raw = await kvGet(NODES_KEY)
+      const list = raw ? (JSON.parse(raw) as FrpNode[]) : []
+      nodes.value = Array.isArray(list)
+        ? list.filter((n) => n && n.id && n.server).map((n) => ({
+            id: n.id,
+            name: n.name || n.server,
+            server: n.server,
+            serverPort: Number(n.serverPort) || 7000,
+            remotePort: Number(n.remotePort) || 25565,
+            token: n.token ?? '',
+          }))
+        : []
+    } catch {
+      nodes.value = []
+    }
+    try {
+      defaultNodeId.value = (await kvGet(DEFAULT_KEY)) || ''
+    } catch {
+      defaultNodeId.value = ''
+    }
+    if (!nodes.value.some((n) => n.id === defaultNodeId.value)) {
+      defaultNodeId.value = nodes.value[0]?.id ?? ''
+    }
+  }
+  await refreshFrpStatus()
+  await refreshFrp()
+}
+
+export async function refreshFrpStatus(): Promise<FrpStatus | null> {
+  try {
+    status.value = await call<FrpStatus>('frp_status')
     statusError.value = ''
   } catch (e) {
-    statusError.value = String(e)
+    statusError.value = errText(e)
     status.value = null
   }
   return status.value
-}
-
-/** 切服务商：重查客户端就位情况，旧日志一并清掉。 */
-export async function setFrpProvider(next: FrpProvider) {
-  provider.value = next
-  logs.value = []
-  runtime.value = null
-  await loadStatus()
-  await refreshFrp()
 }
 
 export async function installFrpc(): Promise<FrpStatus | null> {
   if (installing.value) return status.value
   installing.value = true
   try {
-    status.value = await call<FrpStatus>('frp_install', { provider: provider.value })
+    status.value = await call<FrpStatus>('frp_install')
     statusError.value = ''
   } catch (e) {
-    statusError.value = String(e)
+    statusError.value = errText(e)
   } finally {
     installing.value = false
   }
@@ -100,10 +154,10 @@ export async function installFrpc(): Promise<FrpStatus | null> {
 
 export async function refreshFrp(): Promise<FrpRuntime | null> {
   try {
-    runtime.value = await call<FrpRuntime>('frp_runtime', { provider: provider.value })
+    runtime.value = await call<FrpRuntime>('frp_runtime')
     statusError.value = ''
   } catch (e) {
-    statusError.value = String(e)
+    statusError.value = errText(e)
     runtime.value = null
   }
   return runtime.value
@@ -115,9 +169,9 @@ export async function startFrp(args: FrpStartArgs): Promise<FrpRuntime | null> {
   logs.value = []
   try {
     runtime.value = await call<FrpRuntime>('frp_start', { args })
-    if (runtime.value?.error) await loadLog(60)
+    if (runtime.value?.error) await loadFrpLog(60)
   } catch (e) {
-    statusError.value = String(e)
+    statusError.value = errText(e)
     runtime.value = null
   } finally {
     busy.value = false
@@ -131,72 +185,86 @@ export async function stopFrp(): Promise<FrpRuntime | null> {
   try {
     runtime.value = await call<FrpRuntime>('frp_stop')
   } catch (e) {
-    statusError.value = String(e)
+    statusError.value = errText(e)
   } finally {
     busy.value = false
   }
   return runtime.value
 }
 
-export async function loadLog(lines = 80): Promise<string[]> {
+export async function loadFrpLog(lines = 80): Promise<string[]> {
   try {
-    logs.value = await call<string[]>('frp_log', { lines, provider: provider.value })
+    logs.value = await call<string[]>('frp_log', { lines })
   } catch {
     logs.value = []
   }
   return logs.value
 }
 
-export async function openFrpcDir() {
+export async function openFrpcDir(): Promise<void> {
   try {
-    await call<null>('frp_open_dir', { provider: provider.value })
+    await call('frp_open_dir')
   } catch (e) {
-    statusError.value = String(e)
+    statusError.value = errText(e)
   }
 }
 
-/**
- * 第三方平台的客户端只能在自己的面板里下：SakuraFrp 的 frpc 是定制版
- * （官方版不支持 `-f` 免配置启动），OpenFrp 同理（`-u/-p` 是它的简易启动）。
- * 所以这里只给个跳板，不代下。
- */
-const PANEL_URL: Record<FrpProvider, string> = {
-  upstream: '',
-  sakura: 'https://www.natfrp.com/?page=panel&module=download',
-  openfrp: 'https://www.openfrp.net/',
+/** 新增或覆盖一个节点；`id` 为空即新增。 */
+export async function saveFrpNode(input: Omit<FrpNode, 'id'> & { id?: string }) {
+  const node: FrpNode = {
+    id: input.id || uid(),
+    name: input.name.trim() || input.server.trim(),
+    server: input.server.trim(),
+    serverPort: Number(input.serverPort) || 7000,
+    remotePort: Number(input.remotePort) || 25565,
+    token: input.token.trim(),
+  }
+  const index = nodes.value.findIndex((n) => n.id === node.id)
+  if (index >= 0) nodes.value.splice(index, 1, node)
+  else nodes.value = [...nodes.value, node]
+  if (!defaultNodeId.value) defaultNodeId.value = node.id
+  await saveNodes()
+  await saveDefault()
+  return node
 }
 
-export async function openProviderPanel() {
-  const url = PANEL_URL[provider.value]
-  if (!url) return
-  try {
-    await call<null>('open_external', { url })
-  } catch (e) {
-    statusError.value = String(e)
+export async function removeFrpNode(id: string) {
+  nodes.value = nodes.value.filter((n) => n.id !== id)
+  if (defaultNodeId.value === id) {
+    defaultNodeId.value = nodes.value[0]?.id ?? ''
+    await saveDefault()
   }
+  await saveNodes()
+}
+
+export async function setDefaultFrpNode(id: string) {
+  defaultNodeId.value = id
+  await saveDefault()
 }
 
 export function useFrp() {
-  const installed = computed(() => Boolean(status.value?.installed))
   const active = computed(() => Boolean(runtime.value?.running))
   return {
-    provider,
+    nodes,
+    defaultNodeId,
+    frpNode,
     status,
     runtime,
     logs,
     busy,
     installing,
     statusError,
-    installed,
     active,
-    loadStatus,
-    setFrpProvider,
+    loadFrp,
+    refreshFrpStatus,
     installFrpc,
     refreshFrp,
     startFrp,
     stopFrp,
-    loadLog,
+    loadFrpLog,
     openFrpcDir,
-    openProviderPanel,
+    saveFrpNode,
+    removeFrpNode,
+    setDefaultFrpNode,
   }
 }

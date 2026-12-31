@@ -21,8 +21,9 @@ import type { GameInstance } from '../lib/types'
 import { useAppStore } from '../stores/app'
 import { HELP_ENTRIES, type HelpEntry } from './helpEntries'
 import OnlineSection from './more/OnlineSection.vue'
+import RoomsSection from './more/RoomsSection.vue'
 
-type Section = 'help' | 'about' | 'feedback' | 'logs' | 'online'
+type Section = 'help' | 'about' | 'feedback' | 'logs' | 'online' | 'rooms'
 
 const props = defineProps<{ sec: string }>()
 
@@ -30,7 +31,7 @@ const store = useAppStore()
 
 /** 当前分节（非法值回落到帮助）。 */
 const section = computed<Section>(() =>
-  (['help', 'about', 'feedback', 'logs', 'online'] as const).includes(props.sec as Section)
+  (['help', 'about', 'feedback', 'logs', 'online', 'rooms'] as const).includes(props.sec as Section)
     ? (props.sec as Section)
     : 'help',
 )
@@ -550,7 +551,9 @@ onBeforeUnmount(() => store.setInnerBack(null))
     </template>
 
     <!-- ============================== 联机 ============================== -->
-    <OnlineSection v-else />
+    <OnlineSection v-else-if="section === 'online'" />
+    <!-- ============================== 房间 ============================== -->
+    <RoomsSection v-else-if="section === 'rooms'" />
   </div>
 </template>
 
