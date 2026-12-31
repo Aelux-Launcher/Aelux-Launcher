@@ -1064,9 +1064,6 @@ async function clearDownloadCache() {
           <span class="modal-field-label">版本</span>
           <AlxSelect v-model="javaMajor" :options="javaReleases" />
         </div>
-        <p class="modal-note">
-          大版本列表取自 Adoptium 当前可下载的版本；下载为 x64 Windows 安装包，解压到 .aelux/java 后自动探测并记入列表。
-        </p>
         <template #actions>
           <button type="button" class="btn-sub" @click="javaDownloadOpen = false">取消</button>
           <button type="button" class="btn-download" :disabled="javaDownloading" @click="downloadJava">
