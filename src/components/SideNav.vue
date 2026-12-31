@@ -16,6 +16,7 @@ import AuthServerModal from './AuthServerModal.vue'
 import AuthLoginModal from './AuthLoginModal.vue'
 import MicrosoftLoginModal from './MicrosoftLoginModal.vue'
 import type { AuthServer, BedrockContentKind, StoredAccount, StoredFolder } from '../lib/types'
+import { t } from '../lib/i18n'
 
 interface NavEntry {
   key: string
@@ -117,63 +118,63 @@ async function refreshAccountView() {
   }
 }
 
-/** 各模块的侧栏分组（key 与路由参数一致）。 */
+/** 各模块的侧栏分组（key 与路由参数一致；title / label 存语言包键，渲染时经 t() 取当前语言）。 */
 const GROUPS: Record<string, Array<{ title: string; items: NavEntry[] }>> = {
   download: [
     {
-      title: '游戏',
+      title: 'nav.game',
       items: [
-        { key: 'original', label: '原版', icon: 'package' },
-        { key: 'modpack', label: '整合包', icon: 'minecraft' },
+        { key: 'original', label: 'nav.original', icon: 'package' },
+        { key: 'modpack', label: 'nav.modpack', icon: 'minecraft' },
       ],
     },
     {
-      title: '资源',
+      title: 'nav.resource',
       items: [
-        { key: 'mod', label: '模组', icon: 'puzzle' },
-        { key: 'world', label: '世界', icon: 'globe' },
-        { key: 'resourcepack', label: '资源包', icon: 'image' },
-        { key: 'datapack', label: '数据包', icon: 'grid' },
-        { key: 'shader', label: '光影包', icon: 'sun' },
+        { key: 'mod', label: 'nav.mod', icon: 'puzzle' },
+        { key: 'world', label: 'nav.world', icon: 'globe' },
+        { key: 'resourcepack', label: 'nav.resourcepack', icon: 'image' },
+        { key: 'datapack', label: 'nav.datapack', icon: 'grid' },
+        { key: 'shader', label: 'nav.shader', icon: 'sun' },
       ],
     },
   ],
   settings: [
     {
-      title: 'Java 版',
+      title: 'nav.javaEdition',
       items: [
-        { key: 'global', label: '启动设置', icon: 'play' },
-        { key: 'java', label: 'Java 管理', icon: 'coffee' },
+        { key: 'global', label: 'nav.launchSettings', icon: 'play' },
+        { key: 'java', label: 'nav.javaManager', icon: 'coffee' },
       ],
     },
     {
-      title: '基岩版',
-      items: [{ key: 'bedrock', label: '下载与安装', icon: 'grid' }],
+      title: 'nav.bedrock',
+      items: [{ key: 'bedrock', label: 'nav.bedrockInstall', icon: 'grid' }],
     },
     {
-      title: '启动器',
+      title: 'nav.launcher',
       items: [
-        { key: 'general', label: '通用', icon: 'layout' },
-        { key: 'appearance', label: '外观', icon: 'shirt' },
-        { key: 'download', label: '下载', icon: 'download' },
+        { key: 'general', label: 'nav.general', icon: 'layout' },
+        { key: 'appearance', label: 'nav.appearance', icon: 'shirt' },
+        { key: 'download', label: 'nav.downloadSettings', icon: 'download' },
       ],
     },
   ],
   more: [
     {
-      title: '支持',
+      title: 'nav.support',
       items: [
-        { key: 'help', label: '帮助', icon: 'help-circle' },
-        { key: 'about', label: '关于', icon: 'info' },
-        { key: 'feedback', label: '反馈', icon: 'message-square' },
-        { key: 'logs', label: '日志', icon: 'file-text' },
+        { key: 'help', label: 'nav.help', icon: 'help-circle' },
+        { key: 'about', label: 'nav.about', icon: 'info' },
+        { key: 'feedback', label: 'nav.feedback', icon: 'message-square' },
+        { key: 'logs', label: 'nav.logs', icon: 'file-text' },
       ],
     },
     {
-      title: '社区',
+      title: 'nav.community',
       items: [
-        { key: 'online', label: '联机', icon: 'globe', badge: 'BETA' },
-        { key: 'rooms', label: '房间', icon: 'user', badge: 'BETA' },
+        { key: 'online', label: 'nav.online', icon: 'globe', badge: 'BETA' },
+        { key: 'rooms', label: 'nav.rooms', icon: 'user', badge: 'BETA' },
       ],
     },
   ],
@@ -182,11 +183,11 @@ const GROUPS: Record<string, Array<{ title: string; items: NavEntry[] }>> = {
 /** 基础组（启动页态）：进入各模块的入口。 */
 const BASE_GROUP: Array<{ title: string; items: NavEntry[] }> = [
   {
-    title: '基础',
+    title: 'nav.basic',
     items: [
-      { key: 'download', label: '下载', icon: 'download' },
-      { key: 'settings', label: '设置', icon: 'settings' },
-      { key: 'more', label: '更多', icon: 'apps' },
+      { key: 'download', label: 'nav.download', icon: 'download' },
+      { key: 'settings', label: 'nav.settings', icon: 'settings' },
+      { key: 'more', label: 'nav.more', icon: 'apps' },
     ],
   },
 ]
@@ -199,18 +200,29 @@ const groups = computed(() => {
   if (sideModule.value === 'home') return BASE_GROUP
   const base = GROUPS[sideModule.value] ?? []
   if (!isBedrock.value) return base
-  // 基岩版：下载页只有商店包版本清单；资源（模组 / 光影…）与 Java 版不是一套东西，先不给入口
+  // 基岩版：和 Java 版一样分「游戏 / 资源」，游戏只有商店包清单，资源走 CurseForge 四类
   if (sideModule.value === 'download') {
-    return [{ title: '游戏', items: [{ key: 'original', label: '基岩版', icon: 'minecraft' }] }]
+    return [
+      { title: 'nav.game', items: [{ key: 'original', label: 'nav.bedrock', icon: 'minecraft' }] },
+      {
+        title: 'nav.resource',
+        items: [
+          { key: 'bc-world', label: 'nav.world', icon: 'globe' },
+          { key: 'bc-resourcepack', label: 'nav.resourcepack', icon: 'image' },
+          { key: 'bc-behaviorpack', label: 'nav.behaviorpack', icon: 'puzzle' },
+          { key: 'bc-skin', label: 'nav.skin', icon: 'shirt' },
+        ],
+      },
+    ]
   }
   // 基岩版：设置按「基岩版 / 启动器」两组给，Java 运行时那组收起来
   if (sideModule.value === 'settings') {
-    return base.filter((g) => g.title !== 'Java 版')
+    return base.filter((g) => g.title !== 'nav.javaEdition')
   }
   // 基岩版：联机 / 房间走的是 Java 实例的隧道，先收起
   if (sideModule.value === 'more') {
     return base
-      .map((g) => (g.title === '社区' ? { title: g.title, items: [] } : g))
+      .map((g) => (g.title === 'nav.community' ? { title: g.title, items: [] } : g))
       .filter((g) => g.items.length > 0)
   }
   return base
@@ -220,8 +232,8 @@ const groups = computed(() => {
 const activeKey = computed(() => {
   const m = sideModule.value
   if (m === 'download') {
-    // 基岩版的下载页只有一个列表，不看路由里的 Java 分类
-    if (isBedrock.value) return 'original'
+    // 基岩版下载也按路由分类高亮（original = 版本清单，bc-* = 四类社区资源）
+    if (isBedrock.value) return String(store.route.params.cat ?? 'original')
     return String(store.route.params.cat ?? store.navState.download)
   }
   if (m === 'settings') return String(store.route.params.sec ?? store.navState.settings)
@@ -268,8 +280,9 @@ async function refreshCategory(key: string) {
   const started = performance.now()
   try {
     if (isBedrock.value) {
-      // 基岩版只有一个清单：刷新就是重新读商店版本库（内核侧有半小时缓存，主动刷新也要它去拉网络）
-      await store.refreshBedrockVersions(true)
+      // 版本页刷商店清单；资源页刷当前那类社区内容（列表状态在下载页，靠 nonce 通知它重读）
+      if (key === 'original') await store.refreshBedrockVersions(true)
+      else store.refreshBedrockCommunity()
     } else if (key === 'original') {
       // 用户主动点刷新：跳过 5 分钟缓存新鲜度，直接拉网络。
       await store.loadVersions(true)
@@ -300,14 +313,14 @@ const sidePanelKind = computed(() => {
 /* ----- 版本设置页：左栏切换 版本概览 / 游戏设置 / 自动安装 / 模组 / 资源包 / 世界 / 原理图 / 导出 ----- */
 
 const INSTANCE_TABS = [
-  { key: 'overall', label: '版本概览', icon: 'layout' },
-  { key: 'setup', label: '游戏设置', icon: 'settings' },
-  { key: 'install', label: '自动安装', icon: 'package' },
-  { key: 'mod', label: '模组管理', icon: 'puzzle' },
-  { key: 'resourcepack', label: '资源包管理', icon: 'shirt' },
-  { key: 'world', label: '世界管理', icon: 'globe' },
-  { key: 'schematic', label: '原理图管理', icon: 'grid' },
-  { key: 'export', label: '导出整合包', icon: 'download' },
+  { key: 'overall', label: 'nav.tabOverview', icon: 'layout' },
+  { key: 'setup', label: 'nav.tabGameSettings', icon: 'settings' },
+  { key: 'install', label: 'nav.tabAutoInstall', icon: 'package' },
+  { key: 'mod', label: 'nav.tabMods', icon: 'puzzle' },
+  { key: 'resourcepack', label: 'nav.tabResourcepacks', icon: 'shirt' },
+  { key: 'world', label: 'nav.tabWorlds', icon: 'globe' },
+  { key: 'schematic', label: 'nav.tabSchematics', icon: 'grid' },
+  { key: 'export', label: 'nav.tabExport', icon: 'download' },
 ] as const
 
 /** 当前版本设置标签（非该子页时回落「概览」）。 */
@@ -319,10 +332,10 @@ const instanceTab = computed(() => {
 /* ----- 基岩版：左栏切换 世界 / 资源包 / 行为包 / 模组，另给实例选择与版本设置入口 ----- */
 
 const BEDROCK_TABS = [
-  { key: 'worlds', label: '世界', icon: 'globe' },
-  { key: 'resourcepacks', label: '资源包', icon: 'image' },
-  { key: 'behaviorpacks', label: '行为包', icon: 'puzzle' },
-  { key: 'mods', label: '模组', icon: 'package' },
+  { key: 'worlds', label: 'nav.world', icon: 'globe' },
+  { key: 'resourcepacks', label: 'nav.resourcepack', icon: 'image' },
+  { key: 'behaviorpacks', label: 'nav.behaviorpack', icon: 'puzzle' },
+  { key: 'mods', label: 'nav.mod', icon: 'package' },
 ] as const
 
 /** 当前处在哪个基岩版页（内容页 / 实例选择 / 版本设置）。 */
@@ -734,7 +747,7 @@ function selectFolder(f: StoredFolder) {
       <!-- 版本设置页：侧栏切换为六个版本管理面板（子页侧栏） -->
       <div v-else-if="sidePanelKind === 'instance'">
         <div class="nav-group active">
-          <div class="nav-title">版本设置</div>
+          <div class="nav-title">{{ t('nav.instanceSetup') }}</div>
           <div
             v-for="item in INSTANCE_TABS"
             :key="item.key"
@@ -746,7 +759,7 @@ function selectFolder(f: StoredFolder) {
             @keydown.space.prevent="store.setInstanceTab(item.key)"
           >
             <AlxIcon :name="item.icon" :size="20" class="nav-icon" />
-            {{ item.label }}
+            {{ t(item.label) }}
             <!-- 游戏设置 = 初始化；其余管理页 = 重新加载数据（只在当前页显示） -->
             <button
               v-if="
@@ -757,7 +770,7 @@ function selectFolder(f: StoredFolder) {
               "
               type="button"
               class="nav-item-action"
-              :title="item.key === 'setup' ? '初始化版本设置' : `重新加载${item.label}`"
+              :title="item.key === 'setup' ? t('nav.tabSetupInit') : `${t('common.reload')} ${t(item.label)}`"
               :disabled="refreshingKey !== null"
               @click.stop="refreshInstanceTab(item.key)"
             >
@@ -774,7 +787,7 @@ function selectFolder(f: StoredFolder) {
       <!-- 基岩版：实例内容四类 + 实例选择 / 版本设置入口（Java 版同一套 nav-group 版式） -->
       <div v-else-if="sidePanelKind === 'bedrock'">
         <div v-if="bedrockInstanceId" class="nav-group active">
-          <div class="nav-title">实例内容</div>
+          <div class="nav-title">{{ t('nav.instanceContent') }}</div>
           <div
             v-for="item in BEDROCK_TABS"
             :key="item.key"
@@ -786,12 +799,12 @@ function selectFolder(f: StoredFolder) {
             @keydown.space.prevent="gotoBedrockTab(item.key)"
           >
             <AlxIcon :name="item.icon" :size="20" class="nav-icon" />
-            {{ item.label }}
+            {{ t(item.label) }}
             <button
               v-if="bedrockTab === item.key"
               type="button"
               class="nav-item-action"
-              :title="`重新加载${item.label}`"
+              :title="`${t('common.reload')} ${t(item.label)}`"
               :disabled="refreshingBedrockTab !== null"
               @click.stop="refreshBedrockTab(item.key)"
             >
@@ -804,7 +817,7 @@ function selectFolder(f: StoredFolder) {
           </div>
         </div>
         <div class="nav-group active">
-          <div class="nav-title">基岩版</div>
+          <div class="nav-title">{{ t('nav.bedrock') }}</div>
           <div
             role="button"
             tabindex="0"
@@ -834,7 +847,7 @@ function selectFolder(f: StoredFolder) {
       <template v-else>
         <template v-for="group in groups" :key="group.title">
           <div class="nav-group active">
-            <div class="nav-title">{{ group.title }}</div>
+            <div class="nav-title">{{ t(group.title) }}</div>
             <div
               v-for="item in group.items"
               :key="item.key"
@@ -846,13 +859,13 @@ function selectFolder(f: StoredFolder) {
               @keydown.space.prevent="onNav(item.key)"
             >
               <AlxIcon :name="item.icon" :size="20" class="nav-icon" />
-              {{ item.label }}
+              {{ t(item.label) }}
               <span v-if="item.badge" class="nav-badge">{{ item.badge }}</span>
               <button
                 v-if="sideModule === 'download' && activeKey === item.key"
                 type="button"
                 class="nav-item-action"
-                :title="`刷新${item.label}`"
+                :title="`${t('common.refresh')} ${t(item.label)}`"
                 :disabled="
                   refreshingKey !== null ||
                   (item.key === 'original' ? store.versionsLoading : store.resourceLoading)

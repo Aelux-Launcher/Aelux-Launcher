@@ -13,6 +13,7 @@
  * 避免用户改了界面却什么都没发生（历史版本曾有一批纯装饰开关，已全部移除）。
  */
 import type { Settings } from '../lib/types'
+import { SYSTEM_LANGUAGE_VALUE, normalizeLanguagePreference } from '../lib/i18n'
 
 /* ============================== 界面层偏好 ============================== */
 
@@ -72,6 +73,8 @@ export interface SettingsExtras {
   backgroundPath: string
   /** 当前平台：java 走原版/加载器那套，bedrock 走商店安装的基岩版 */
   platform: PlatformKind
+  /** 界面语言偏好：system（跟随系统）/ zh-CN / en-US */
+  launcherLanguage: string
   /** 基岩版默认通道（下载页进来时默认选中的那个） */
   bedrockChannel: BedrockChannel
   /** 基岩版当前选中的实例（包族名；空串 = 用版本号最高的那个） */
@@ -142,6 +145,7 @@ const DEFAULT_EXTRAS: SettingsExtras = {
   backgroundMode: 'default',
   backgroundPath: '',
   platform: 'java',
+  launcherLanguage: SYSTEM_LANGUAGE_VALUE,
   bedrockChannel: 'release',
   bedrockInstance: '',
   bedrockInstanceId: '',
@@ -324,6 +328,7 @@ export function readExtras(raw: unknown): SettingsExtras {
   out.bedrockChannel = pick(obj.bedrockChannel, BEDROCK_CHANNEL_VALUES, out.bedrockChannel)
   if (typeof obj.bedrockInstance === 'string') out.bedrockInstance = obj.bedrockInstance
   if (typeof obj.bedrockInstanceId === 'string') out.bedrockInstanceId = obj.bedrockInstanceId
+  out.launcherLanguage = normalizeLanguagePreference(obj.launcherLanguage)
   out.backgroundMode = obj.backgroundMode === 'custom' ? 'custom' : 'default'
   if (typeof obj.backgroundPath === 'string') out.backgroundPath = obj.backgroundPath
   if (typeof obj.glassTransparency === 'number') {

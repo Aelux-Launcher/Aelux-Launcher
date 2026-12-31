@@ -21,6 +21,16 @@ import { call, isTauri, kvGet } from '../lib/bridge'
 import { confirmDialog, promptDialog } from '../lib/dialog'
 import { openDialog } from '../lib/dialogs'
 import AlxSelect from '../components/AlxSelect.vue'
+import {
+  LOCALES,
+  LAUNCHER_LANGUAGE_OPTIONS,
+  SYSTEM_LANGUAGE_VALUE,
+  detectSystemLocale,
+  resolveLocale,
+  setActiveLocale,
+  currentLocale,
+  t,
+} from '../lib/i18n'
 import AlxToggle from '../components/AlxToggle.vue'
 import AlxInfoTip from '../components/AlxInfoTip.vue'
 import AlxModal from '../components/AlxModal.vue'
@@ -102,8 +112,31 @@ function setExtra<K extends keyof SettingsExtras>(key: K, value: SettingsExtras[
   persistExtras()
 }
 
-/** 基岩版默认通道选项。 */
-const BEDROCK_CHANNEL_OPTIONS = [
+/* ------------------------------ 界面语言 ------------------------------ */
+
+/** 「跟随系统」后面标出系统实际匹配到的语言，避免用户点了不知道会变成什么。 */
+const languageOptions = computed(() => {
+  const systemLocale = detectSystemLocale()
+  const systemLabel = LOCALES.find((l) => l.code === systemLocale)?.label ?? systemLocale
+  return LAUNCHER_LANGUAGE_OPTIONS.map((o) =>
+    o.value === SYSTEM_LANGUAGE_VALUE
+      ? { value: o.value, label: t('language.systemWithDetected', { name: systemLabel }) }
+      : { value: o.value, label: o.label },
+  )
+})
+
+/** 当前实际显示的界面语言名（跟随系统时显示匹配结果，而不是「跟随系统」四个字）。 */
+const effectiveLanguageLabel = computed(
+  () => LOCALES.find((l) => l.code === currentLocale.value)?.label ?? currentLocale.value,
+)
+
+/** 切换界面语言：先落盘偏好，再立即应用（不重启、不重载页面）。 */
+function setLauncherLanguage(value: string) {
+  setExtra('launcherLanguage', value)
+  setActiveLocale(resolveLocale(value))
+}
+
+/** 基岩版默认通道选项。 */const BEDROCK_CHANNEL_OPTIONS = [
   { label: '正式版', value: 'release' },
   { label: '预览版', value: 'preview' },
 ]
@@ -1188,17 +1221,28 @@ async function clearDownloadCache() {
 
     <!-- ==================== 启动器通用设置 ==================== -->
     <template v-else-if="section === 'general'">
-      <SettingGroup title="基础" :collapsible="false">
+      <SettingGroup :title="t('settings.basic')" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
-            界面语言
-            <div class="setting-desc">简体中文（跟随系统区域）；其余语言尚未提供，等语言包补齐后这里才会出现选择项</div>
+            {{ t('settings.language') }}
+            <div class="setting-desc">
+              {{ t('settings.languageDesc') }}
+            </div>
           </div>
-          <span class="setting-desc">简体中文</span>
+          <div class="setting-controls language-row">
+            <AlxSelect
+              :model-value="extras.launcherLanguage"
+              :options="languageOptions"
+              @update:model-value="setLauncherLanguage"
+            />
+            <span class="setting-desc language-effective">
+              {{ t('settings.languageEffective', { name: effectiveLanguageLabel }) }}
+            </span>
+          </div>
         </div>
       </SettingGroup>
 
-      <SettingGroup title="启动器更新" :collapsible="false">
+      <SettingGroup :title="t('settings.launcherUpdate')" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
             更新源

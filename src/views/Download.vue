@@ -505,6 +505,14 @@ function showMoreBedrock() {
  * 世界 6913 / 资源包 6929 / 行为包 4984 / 皮肤包 6925。
  * 文件是 .mcworld / .mcpack / .mcaddon，下载后直接导入当前选中实例的内容目录。 */
 
+/** 路由分类 → 内容类型：侧栏「资源」下的四个入口各落一类，类型不在页内重复切换。 */
+const BC_ROUTE_CAT: Record<string, BedrockCat> = {
+  'bc-world': 'world',
+  'bc-resourcepack': 'resourcepack',
+  'bc-behaviorpack': 'behavior',
+  'bc-skin': 'skin',
+}
+
 const bcCat = ref<BedrockCat>('world')
 const bcKeyword = ref('')
 const bcItems = ref<BedrockProject[]>([])
@@ -530,6 +538,11 @@ const BC_ICON: Record<BedrockCat, string> = {
 const bcPages = computed(() => Math.max(1, Math.ceil(bcTotal.value / BC_PAGE_SIZE)))
 const bcCanPrev = computed(() => bcPage.value > 0 && !bcLoading.value)
 const bcCanNext = computed(() => bcPage.value + 1 < bcPages.value && !bcLoading.value)
+
+/** 当前分类路由：original 只放商店包版本清单，bc-* 各放一类社区内容。 */
+const bcRoute = computed(() => String(store.route.params.cat ?? 'original'))
+const bcShowResources = computed(() => bcRoute.value in BC_ROUTE_CAT)
+const bcShowVersions = computed(() => !bcShowResources.value)
 
 /** 内容装进谁：必须是已经选中的基岩版实例（本机版本没有独立内容目录）。 */
 const bedrockContentInstance = computed(() => {
@@ -559,17 +572,34 @@ async function loadBedrockContent() {
   }
 }
 
-function switchBcCat(key: BedrockCat) {
-  if (bcCat.value === key) return
-  bcCat.value = key
+/** 路由分类 → 当前内容类型（进入 /download/bc-skin 这类地址时同步一次）。 */
+function syncBcCatFromRoute() {
+  const hit = BC_ROUTE_CAT[bcRoute.value]
+  if (!hit || hit === bcCat.value) return
+  bcCat.value = hit
   bcPage.value = 0
-  void loadBedrockContent()
 }
+
+watch(bcRoute, (cat) => {
+  if (!(cat in BC_ROUTE_CAT)) return
+  syncBcCatFromRoute()
+  void loadBedrockContent()
+})
 
 function bcSearch() {
   bcPage.value = 0
   void loadBedrockContent()
 }
+
+/** 侧栏 / 头部的「刷新」只递信号，这里把当前这类资源重读一次（回到第一页）。 */
+watch(
+  () => store.bedrockCommunityNonce,
+  () => {
+    if (!bcShowResources.value) return
+    bcPage.value = 0
+    void loadBedrockContent()
+  },
+)
 
 function bcGoPage(page: number) {
   if (page < 0 || page >= bcPages.value) return
@@ -639,11 +669,16 @@ async function installBedrockRow(v: BedrockVersion) {
 watch(
   () => store.platform,
   (p) => {
-    if (p !== 'bedrock') return
+    if (p !== 'bedrock') {
+      // 切回 Java 版时别把 bc-* 这类基岩专用分类带回去（Java 那边没有这些页）
+      if (bcRoute.value in BC_ROUTE_CAT) void store.routerPush('/download/original')
+      return
+    }
+    syncBcCatFromRoute()
     if (store.bedrockVersions.length === 0) void store.refreshBedrockVersions()
     // 实例清单是「装到哪」的依据，进页面就要有，否则说明行会误报没实例
     if (store.bedrockInstances.length === 0) void store.refreshBedrockInstances()
-    if (bcItems.value.length === 0) void loadBedrockContent()
+    if (bcShowResources.value && bcItems.value.length === 0) void loadBedrockContent()
   },
   { immediate: true },
 )
@@ -653,6 +688,8 @@ watch(
   <div class="page-view active sub-page download-page">
     <!-- ============ 基岩版（商店包，与 Java 页面同构但只做基岩版的事） ============ -->
     <template v-if="store.platform === 'bedrock'">
+      <!-- 游戏：商店包版本清单（侧栏「基岩版」） -->
+      <template v-if="bcShowVersions">
       <div class="version-card bedrock-download-card">
         <div class="bedrock-download-head">
           <div>
@@ -789,8 +826,10 @@ watch(
           显示更多（还剩 {{ bedrockHidden }} 个）
         </button>
       </div>
+      </template>
 
-      <!-- 社区内容：世界 / 资源包 / 行为包 / 皮肤包（CurseForge 基岩版独立游戏 78022） -->
+      <!-- 资源：世界 / 资源包 / 行为包 / 皮肤包（CurseForge 基岩版游戏 78022，侧栏各给一个入口） -->
+      <template v-else>
       <section class="resource-search-card">
         <div class="resource-filter-row">
           <div class="filter-field filter-field-name">
@@ -805,20 +844,9 @@ watch(
               />
             </div>
           </div>
-          <div class="filter-field">
+          <div class="filter-field filter-field-type">
             <span class="filter-label">类型</span>
-            <div class="filter-chip-row">
-              <button
-                v-for="c in BEDROCK_CATS"
-                :key="c.key"
-                type="button"
-                class="filter-chip"
-                :class="{ active: bcCat === c.key }"
-                @click="switchBcCat(c.key)"
-              >
-                {{ c.label }}
-              </button>
-            </div>
+            <span class="filter-static">{{ bcMeta.label }}</span>
           </div>
         </div>
 
@@ -937,6 +965,7 @@ watch(
             <AlxIcon name="chevrons-right" :size="16" />
           </button>
         </div>
+      </template>
       </template>
     </template>
 

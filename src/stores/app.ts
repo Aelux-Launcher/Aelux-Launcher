@@ -674,6 +674,14 @@ export const useAppStore = defineStore('app', () => {
 
   /** 基岩版版本清单（正式 / 预览两通道，内核侧带半小时缓存）。 */  const bedrockVersions = ref<BedrockVersion[]>([])
   const bedrockVersionsLoading = ref(false)
+  /**
+   * 基岩版社区资源（世界 / 资源包 / 行为包 / 皮肤包）的重读信号。
+   * 列表状态留在下载页本地，侧栏与头部只想「让它重读一次」时递增这里即可。
+   */
+  const bedrockCommunityNonce = ref(0)
+  function refreshBedrockCommunity() {
+    bedrockCommunityNonce.value += 1
+  }
   async function refreshBedrockVersions(force = false) {
     if (bedrockVersionsLoading.value) return
     bedrockVersionsLoading.value = true
@@ -3511,6 +3519,8 @@ export const useAppStore = defineStore('app', () => {
     bedrockPackages,
     bedrockLoading,
     refreshBedrock,
+    refreshBedrockCommunity,
+    bedrockCommunityNonce,
     launchBedrock,
     bedrockLaunching,
     bedrockInstances,
