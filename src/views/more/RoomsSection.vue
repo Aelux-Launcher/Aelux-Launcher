@@ -169,7 +169,14 @@ async function doJoin() {
   }
 }
 
+/** 停止类动作：只有真的在跑（有人连着）时才问一句，空闲时直接停。 */
+async function confirmStop(title: string, message: string, active: boolean): Promise<boolean> {
+  if (!active) return true
+  return confirmDialog({ title, message, confirmText: '停止', danger: true })
+}
+
 async function doStopP2p() {
+  if (!(await confirmStop('停止组网', '房间还开着，停止后房里的人会掉线。', onlineActive.value))) return
   await stopOnline()
   await loadOnlineLog(20)
 }
@@ -256,6 +263,9 @@ async function doTcIdle() {
 }
 
 async function doTcStop() {
+  const key = tcState.value?.state
+  const inRoom = key === 'host-ok' || key === 'guest-ok'
+  if (!(await confirmStop('关闭陶瓦', '房间还开着，关闭后房里的人会掉线。', inRoom))) return
   await stopTerracotta()
 }
 
@@ -290,6 +300,8 @@ async function doTunnel() {
 }
 
 async function doStopTunnel() {
+  if (!(await confirmStop('停止隧道', '停止后外网地址就失效了，外面的人会连不上。', Boolean(frpRuntime.value?.running))))
+    return
   await stopFrp()
   await loadFrpLog(20)
 }
