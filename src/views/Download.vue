@@ -30,6 +30,7 @@ import AlxLoading from '../components/AlxLoading.vue'
 import AlxSelect from '../components/AlxSelect.vue'
 import VersionRowActions from '../components/VersionRowActions.vue'
 import { versionIconKey, versionRowIcon } from '../lib/versionIcons'
+import { bedrockRowIcon } from '../lib/bedrockIcons'
 
 /** 分类 → 页头标题（与侧栏文案一致） */
 const CAT_TITLE: Record<string, string> = {
@@ -805,7 +806,7 @@ watch(
           >
             <div class="item-left">
               <div class="item-icon">
-                <AlxIcon name="bedrock-block" :size="20" />
+                <img :src="bedrockRowIcon(x.item.channel)" width="20" height="20" alt="" />
               </div>
               <div class="item-info">
                 <div class="item-title">{{ x.item.version }}</div>
@@ -851,7 +852,7 @@ watch(
               >
                 <div class="item-left">
                   <div class="item-icon">
-                    <AlxIcon name="bedrock-block" :size="20" />
+                    <img :src="bedrockRowIcon(v.channel)" width="20" height="20" alt="" />
                   </div>
                   <div class="item-info">
                     <div class="item-title">{{ v.version }}</div>

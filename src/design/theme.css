@@ -993,6 +993,8 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   overflow: hidden;
 }
 .item-icon svg { width: 20px; height: 20px; color: var(--text-sub); }
+/* 方块贴图类图标都是 64px 像素图，放大时用最近邻保持像素边缘不糊 */
+.item-icon img { image-rendering: pixelated; }
 /* 品牌图标（特别鸣谢 / 反馈渠道）：图标按品牌色着色，底片用同色淡底 */
 .item-icon.brand {
   background: color-mix(in srgb, var(--brand, var(--text-sub)) 12%, transparent);

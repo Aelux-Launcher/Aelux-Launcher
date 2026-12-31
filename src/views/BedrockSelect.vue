@@ -18,6 +18,7 @@ import { call } from '../lib/bridge'
 import { confirmDialog } from '../lib/dialog'
 import { extrasPatch, readExtras, type SettingsExtras } from './SettingsModel'
 import { t } from '../lib/i18n'
+import { bedrockRowIcon } from '../lib/bedrockIcons'
 import type { BedrockPackage, GameInstance } from '../lib/bindings'
 
 const store = useAppStore()
@@ -201,7 +202,7 @@ onMounted(() => {
             >
               <div class="item-left">
                 <div class="item-icon">
-                  <AlxIcon name="bedrock-block" :size="20" />
+                  <img :src="bedrockRowIcon('release')" width="20" height="20" alt="" />
                 </div>
                 <div class="item-info">
                   <div class="item-title">
@@ -257,7 +258,7 @@ onMounted(() => {
             >
               <div class="item-left">
                 <div class="item-icon">
-                  <AlxIcon name="bedrock-block" :size="20" />
+                  <img :src="bedrockRowIcon(pkg.channel)" width="20" height="20" alt="" />
                 </div>
                 <div class="item-info">
                   <div class="item-title">
