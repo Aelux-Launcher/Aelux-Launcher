@@ -370,11 +370,14 @@ onUnmounted(() => {
 
   <!-- ============================== 组网 ============================== -->
   <SettingGroup v-if="tab === 'p2p'" title="组网房间" :collapsible="false">
-    <div v-if="onlineActive" class="state-line">
-      <span :class="['dot', p2pRuntime?.error ? 'bad' : 'ok']" />
-      <span class="state-text">{{ p2pRuntime?.hint || '组网运行中' }}</span>
+    <!-- 状态行常驻：没启动也要有「未启动」，否则卡片只剩两个按钮显得空 -->
+    <div class="state-line">
+      <span :class="['dot', onlineActive ? (p2pRuntime?.error ? 'bad' : 'ok') : 'idle']" />
+      <span class="state-text">
+        {{ onlineActive ? p2pRuntime?.hint || '组网运行中' : '组网未启动' }}
+      </span>
       <button
-        v-if="p2pRuntime?.roomId"
+        v-if="onlineActive && p2pRuntime?.roomId"
         type="button"
         class="code-chip"
         title="复制房间码"
