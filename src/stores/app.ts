@@ -526,25 +526,25 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
-   * 正在下载并安装的基岩版版本号（空串表示空转）。
-   * 同一时间只跑一条：appx 动辄几百 MB，重复点会互相抢带宽。
+   * 正在下载并安装的基岩版版本号。appx 动辄几百 MB，两条并行就够，
+   * 再多会互相抢带宽；安装那步（Add-AppxPackage）仍按顺序一个个来。
    */
-  const bedrockInstalling = ref('')
+  const BEDROCK_MAX_PARALLEL = 2
+  const bedrockActive = ref<string[]>([])
+  const bedrockQueued = ref<string[]>([])
+  /** 兼容旧界面：第一条在跑的版本号。 */
+  const bedrockInstalling = computed(() => bedrockActive.value[0] ?? '')
 
-  /**
-   * 下载并安装一个基岩版（UWP appx 通道）。
-   *
-   * 直链靠商店更新 ID 现取（CDN 签名会过期，不能缓存），下完交给系统包安装器
-   * `Add-AppxPackage`，装完刷新「本机已装」。1.21.120 起的 GDK（MSIXVC）包
-   * 直链同样能解析，但安装方式还没接，先明确拦住，不做半截假按钮。
-   */
-  async function installBedrockVersion(version: BedrockVersion) {
-    if (bedrockInstalling.value) return
-    if (version.gdk) {
-      toast.warning(`${version.version} 是 GDK（MSIXVC）包，安装方式还没接，先装老 UWP 版本`)
-      return
-    }
-    bedrockInstalling.value = version.version
+  /** 安装串行：两个包同时调 Add-AppxPackage 会互相干扰，排队执行。 */
+  let bedrockInstallChain: Promise<unknown> = Promise.resolve()
+
+  function queueBedrockInstall(path: string) {
+    const run = bedrockInstallChain.then(() => call('bedrock_install', { path }))
+    bedrockInstallChain = run.catch(() => {})
+    return run
+  }
+
+  async function runBedrockJob(version: BedrockVersion) {
     const fileName = `Minecraft-${version.version}-${version.channel}.appx`
     try {
       const info = await call<BedrockDownload>('bedrock_resolve', {
@@ -561,7 +561,7 @@ export const useAppStore = defineStore('app', () => {
           versionId: null,
         })
         settleDownloadTask(taskId, 'done')
-        await call('bedrock_install', { path })
+        await queueBedrockInstall(path)
         toast.success(`基岩版 ${version.version} 已安装`)
         await refreshBedrock()
       } catch (e) {
@@ -571,8 +571,40 @@ export const useAppStore = defineStore('app', () => {
     } catch (e) {
       toast.error(`基岩版 ${version.version} 没能装上：${(e as Error).message}`)
     } finally {
-      bedrockInstalling.value = ''
+      bedrockActive.value = bedrockActive.value.filter((v) => v !== version.version)
+      pumpBedrockQueue()
     }
+  }
+
+  /** 空出并行位就取队列里的下一个开跑。 */
+  function pumpBedrockQueue() {
+    while (bedrockActive.value.length < BEDROCK_MAX_PARALLEL && bedrockQueued.value.length > 0) {
+      const next = bedrockQueued.value.shift()
+      if (!next) break
+      const version = bedrockVersions.value.find((v) => v.version === next)
+      if (!version) continue
+      bedrockActive.value = [...bedrockActive.value, version.version]
+      void runBedrockJob(version)
+    }
+  }
+
+  /**
+   * 下载并安装一个基岩版（UWP appx 通道）。
+   *
+   * 直链靠商店更新 ID 现取（CDN 签名会过期，不能缓存），下完交给系统包安装器
+   * `Add-AppxPackage`，装完刷新「本机已装」。1.21.120 起的 GDK（MSIXVC）包
+   * 直链同样能解析，但安装方式还没接，先明确拦住，不做半截假按钮。
+   */
+  async function installBedrockVersion(version: BedrockVersion) {
+    if (version.gdk) {
+      toast.warning(`${version.version} 是 GDK（MSIXVC）包，安装方式还没接，先装老 UWP 版本`)
+      return
+    }
+    if (bedrockActive.value.includes(version.version) || bedrockQueued.value.includes(version.version)) {
+      return
+    }
+    bedrockQueued.value = [...bedrockQueued.value, version.version]
+    pumpBedrockQueue()
   }
 
   /** 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不重复登录。 */  const bedrockAccount = computed<StoredAccount | null>(
@@ -3274,6 +3306,8 @@ export const useAppStore = defineStore('app', () => {
     bedrockVersionsLoading,
     refreshBedrockVersions,
     bedrockInstalling,
+    bedrockActive,
+    bedrockQueued,
     installBedrockVersion,
     bedrockAccount,
     refreshRunningInstances,

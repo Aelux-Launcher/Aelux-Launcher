@@ -476,7 +476,7 @@ watch(
           <div>
             <div class="version-card-title">基岩版</div>
             <div class="bedrock-download-desc">
-              直接下商店包并装进本机，不从 Microsoft Store 启动；1.21.120 起换成 GDK（MSIXVC）包，安装方式还没接，这里先只开老 UWP 版本。
+              直接下商店包并装进本机，不从 Microsoft Store 启动；同时最多下两个，其余排队。1.21.120 起换成 GDK（MSIXVC）包，安装方式还没接，这里先只开老 UWP 版本。
             </div>
           </div>
           <button
@@ -543,15 +543,17 @@ watch(
             v-if="!bedrockInstalled.has(v.version)"
             type="button"
             class="btn-download"
-            :disabled="!!store.bedrockInstalling || v.gdk"
+            :disabled="v.gdk || store.bedrockActive.includes(v.version) || store.bedrockQueued.includes(v.version)"
             @click="store.installBedrockVersion(v)"
           >
             {{
-              store.bedrockInstalling === v.version
+              store.bedrockActive.includes(v.version)
                 ? '安装中…'
-                : v.gdk
-                  ? '暂不支持'
-                  : '下载并安装'
+                : store.bedrockQueued.includes(v.version)
+                  ? '排队中…'
+                  : v.gdk
+                    ? '暂不支持'
+                    : '下载并安装'
             }}
           </button>
           <span v-else class="bedrock-installed-tag">已安装</span>

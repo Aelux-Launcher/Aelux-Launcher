@@ -3739,8 +3739,7 @@ select.filter-control { cursor: pointer; }
 .account-title:hover .account-title-platform,
 .account-title-platform:focus-visible { opacity: 1; }
 .account-title-platform:hover { color: var(--text-main); background: var(--icon-bg); }
-/* 当前平台是基岩版：图标常显，不用 hover 也能看出现在在哪一侧 */
-.account-title-platform.is-bedrock { opacity: 1; color: var(--text-main); }
+.account-title-platform:active { background: var(--hover-bg); }
 /* 平台切换与刷新是两个动作，图标之间空开一段，避免看起来像一组 */
 .account-title-platform { margin-right: 10px; }
 
