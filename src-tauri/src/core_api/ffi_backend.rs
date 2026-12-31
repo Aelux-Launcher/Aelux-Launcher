@@ -14,7 +14,7 @@ use serde_json::Value;
 use tauri::Manager;
 
 use crate::dto::{
-    BedrockDownload, BedrockPackage, BedrockVersion,
+    BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
     FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
     LauncherConfig, LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
@@ -572,6 +572,44 @@ pub fn bedrock_install(path: String) -> Result<String, CoreError> {
 pub fn bedrock_installer_dir() -> Result<String, CoreError> {
     let value = invoke_sync("bedrock.installer_dir", &Value::Null)?;
     serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+/* ---------------------- 基岩版实例（数据目录隔离） ---------------------- */
+
+pub fn bedrock_instance_list() -> Result<Vec<GameInstance>, CoreError> {
+    let value = invoke_sync("bedrock.instance_list", &Value::Null)?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_instance_create(
+    name: String,
+    package_family: String,
+) -> Result<GameInstance, CoreError> {
+    let value = invoke_sync(
+        "bedrock.instance_create",
+        &serde_json::json!({ "name": name, "packageFamily": package_family }),
+    )?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_instance_mount(id: String) -> Result<BedrockMount, CoreError> {
+    let value = invoke_sync("bedrock.instance_mount", &serde_json::json!({ "id": id }))?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_instance_status(id: String) -> Result<BedrockMount, CoreError> {
+    let value = invoke_sync("bedrock.instance_status", &serde_json::json!({ "id": id }))?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_instance_launch(id: String) -> Result<BedrockMount, CoreError> {
+    let value = invoke_sync("bedrock.instance_launch", &serde_json::json!({ "id": id }))?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_instance_delete(id: String) -> Result<(), CoreError> {
+    invoke_sync("bedrock.instance_delete", &serde_json::json!({ "id": id }))?;
+    Ok(())
 }
 
 pub fn required_java(mc_version: String) -> u32 {

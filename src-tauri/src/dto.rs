@@ -80,6 +80,9 @@ pub struct GameInstance {
     pub name: String,
     pub version: String,
     pub loader: String,
+    /// 实例所属平台：java / bedrock（旧描述没有该字段时按 java）
+    #[serde(default = "default_instance_kind")]
+    pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loader_version: Option<String>,
     /// 实际安装的版本目录名（加载器安装后可能与 `version` 不同）
@@ -483,6 +486,29 @@ pub struct BedrockPackage {
     pub channel: String,
     /// 1.21.120 起为 GDK（MSIXVC）包
     pub gdk: bool,
+}
+
+/// 一个基岩版实例当前的数据目录挂载状态。
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BedrockMount {
+    pub instance_id: String,
+    pub package_family: String,
+    /// 实例目录（数据根下）
+    pub instance_dir: String,
+    /// 该包的游戏数据目录（LocalState）
+    pub local_state: String,
+    /// 存档目录是否已指向本实例
+    pub worlds_linked: bool,
+    /// 资源包 / 配置目录是否已指向本实例
+    pub games_linked: bool,
+    /// 两个挂载点都指向本实例
+    pub active: bool,
+}
+
+/// 旧实例描述没有 kind 字段时的默认值。
+fn default_instance_kind() -> String {
+    "java".to_string()
 }
 
 /// 基岩版安装包直链（CDN 带签名，会过期，每次下载前现取）。

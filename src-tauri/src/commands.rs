@@ -9,7 +9,7 @@ use crate::online::{self, OnlineRuntime, OnlineStartArgs};
 use crate::frp::{self, FrpRuntime, FrpStartArgs, FrpStatus};
 use crate::terracotta::{self, TcRuntime, TcStatus};
 use crate::dto::{
-    BedrockDownload, BedrockPackage, BedrockVersion,
+    BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, CrashReport, DeviceCodeSession,
     EasyTierStatus, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
     LaunchOutcome, LauncherConfig, LocalContentItem, LogFile, ModUpdate, ModpackImportResult,
@@ -864,6 +864,65 @@ pub async fn bedrock_installer_dir() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(core_api::bedrock_installer_dir)
         .await
         .map_err(|e| format!("读取基岩版安装包目录失败：{e}"))?
+}
+
+/// 基岩版实例列表（每实例独立存档 / 资源包目录）。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_instance_list() -> Result<Vec<GameInstance>, String> {
+    tauri::async_runtime::spawn_blocking(core_api::bedrock_instance_list)
+        .await
+        .map_err(|e| format!("读取基岩版实例失败：{e}"))?
+}
+
+/// 用本机已安装的商店包创建基岩版实例。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_instance_create(
+    name: String,
+    package_family: String,
+) -> Result<GameInstance, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        core_api::bedrock_instance_create(name, package_family)
+    })
+    .await
+    .map_err(|e| format!("创建基岩版实例失败：{e}"))?
+}
+
+/// 把实例设成当前生效的数据目录（只挂载，不启动游戏）。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_instance_mount(id: String) -> Result<BedrockMount, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_instance_mount(id))
+        .await
+        .map_err(|e| format!("挂载基岩版实例失败：{e}"))?
+}
+
+/// 读实例的数据目录挂载状态（只读，不建立联接）。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_instance_status(id: String) -> Result<BedrockMount, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_instance_status(id))
+        .await
+        .map_err(|e| format!("读取基岩版实例状态失败：{e}"))?
+}
+
+/// 挂载后启动基岩版实例。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_instance_launch(id: String) -> Result<BedrockMount, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_instance_launch(id))
+        .await
+        .map_err(|e| format!("启动基岩版实例失败：{e}"))?
+}
+
+/// 删除基岩版实例（先摘数据目录联接，有备份就还原）。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_instance_delete(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_instance_delete(id))
+        .await
+        .map_err(|e| format!("删除基岩版实例失败：{e}"))?
 }
 
 #[tauri::command]

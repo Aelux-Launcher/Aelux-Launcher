@@ -46,6 +46,8 @@ export interface GameInstance {
   name: string
   version: string
   loader: string
+  /** java / bedrock（旧实例没有该字段时按 java） */
+  kind?: string
   loaderVersion?: string | null
   /** 实际安装的版本目录名（加载器安装后写入） */
   versionId?: string | null

@@ -146,6 +146,18 @@ export const commands = {
 	bedrockInstall: (path: string) => typedError<string, string>(__TAURI_INVOKE("bedrock_install", { path })),
 	/**  基岩版安装包目录（不存在时内核会建好），供设置页「打开目录」用。 */
 	bedrockInstallerDir: () => typedError<string, string>(__TAURI_INVOKE("bedrock_installer_dir")),
+	/**  基岩版实例列表（每实例独立存档 / 资源包目录）。 */
+	bedrockInstanceList: () => typedError<GameInstance_Serialize[], string>(__TAURI_INVOKE("bedrock_instance_list")),
+	/**  用本机已安装的商店包创建基岩版实例。 */
+	bedrockInstanceCreate: (name: string, packageFamily: string) => typedError<GameInstance_Serialize, string>(__TAURI_INVOKE("bedrock_instance_create", { name, packageFamily })),
+	/**  把实例设成当前生效的数据目录（只挂载，不启动游戏）。 */
+	bedrockInstanceMount: (id: string) => typedError<BedrockMount, string>(__TAURI_INVOKE("bedrock_instance_mount", { id })),
+	/**  读实例的数据目录挂载状态（只读，不建立联接）。 */
+	bedrockInstanceStatus: (id: string) => typedError<BedrockMount, string>(__TAURI_INVOKE("bedrock_instance_status", { id })),
+	/**  挂载后启动基岩版实例。 */
+	bedrockInstanceLaunch: (id: string) => typedError<BedrockMount, string>(__TAURI_INVOKE("bedrock_instance_launch", { id })),
+	/**  删除基岩版实例（先摘数据目录联接，有备份就还原）。 */
+	bedrockInstanceDelete: (id: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_instance_delete", { id })),
 	requiredJava: (mcVersion: string) => __TAURI_INVOKE<number>("required_java", { mcVersion }),
 	getInstanceDir: (id: string) => typedError<string, string>(__TAURI_INVOKE("get_instance_dir", { id })),
 	/**  列出实例里某一类本地内容（目录遍历，模组多时也不阻塞界面）。 */
@@ -247,6 +259,22 @@ export type BedrockDownload_Serialize = {
 	url: string,
 	/**  sha1（十六进制）；投递接口给 sha256 时为空 */
 	sha1: string | null,
+};
+
+/**  一个基岩版实例当前的数据目录挂载状态。 */
+export type BedrockMount = {
+	instanceId: string,
+	packageFamily: string,
+	/**  实例目录（数据根下） */
+	instanceDir: string,
+	/**  该包的游戏数据目录（LocalState） */
+	localState: string,
+	/**  存档目录是否已指向本实例 */
+	worldsLinked: boolean,
+	/**  资源包 / 配置目录是否已指向本实例 */
+	gamesLinked: boolean,
+	/**  两个挂载点都指向本实例 */
+	active: boolean,
 };
 
 /**  本机已安装的基岩版包（正式 / 预览）。 */
@@ -393,6 +421,8 @@ export type GameInstance_Deserialize = {
 	name: string,
 	version: string,
 	loader: string,
+	/**  实例所属平台：java / bedrock（旧描述没有该字段时按 java） */
+	kind?: string,
 	loaderVersion?: string | null,
 	/**  实际安装的版本目录名（加载器安装后可能与 `version` 不同） */
 	versionId?: string | null,
@@ -409,6 +439,8 @@ export type GameInstance_Serialize = {
 	name: string,
 	version: string,
 	loader: string,
+	/**  实例所属平台：java / bedrock（旧描述没有该字段时按 java） */
+	kind: string,
 	loaderVersion?: string,
 	/**  实际安装的版本目录名（加载器安装后可能与 `version` 不同） */
 	versionId?: string,

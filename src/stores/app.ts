@@ -10,7 +10,7 @@ import { defineStore } from 'pinia'
 import { router } from '../router'
 import { call, kvGet, isTauri } from '../lib/bridge'
 import { openDialog, saveDialog } from '../lib/dialogs'
-import type { Account, BedrockDownload, BedrockPackage, BedrockVersion, DeviceCodeSession, UpdateCheckResult } from '../lib/bindings'
+import type { Account, BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion, DeviceCodeSession, UpdateCheckResult } from '../lib/bindings'
 import { readExtras } from '../views/SettingsModel'
 import { fetchOnlineSkinUrl } from '../lib/skins'
 import { toast } from '../lib/toast'
@@ -516,10 +516,78 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  /* --------------------------- 基岩版实例（数据隔离） --------------------------- */
+  /**
+   * 基岩版实例：一个实例 = 一个独立目录，启动前把游戏的数据目录（存档 / 资源包）
+   * 换成指向这个目录的目录联接。没有实例时仍是「直接用系统里那个包启动」。
+   */
+  const bedrockInstances = ref<GameInstance[]>([])
+  const bedrockInstancesLoading = ref(false)
+
+  async function refreshBedrockInstances() {
+    bedrockInstancesLoading.value = true
+    try {
+      bedrockInstances.value = await call<GameInstance[]>('bedrock_instance_list')
+    } catch (e) {
+      bedrockInstances.value = []
+      toast.warning(`读取基岩版实例失败：${(e as Error).message}`)
+    } finally {
+      bedrockInstancesLoading.value = false
+    }
+  }
+
+  /** 用本机已装的某个商店包创建一个基岩版实例（独立存档 / 资源包目录）。 */
+  async function createBedrockInstance(name: string, packageFamily: string) {
+    try {
+      const inst = await call<GameInstance>('bedrock_instance_create', { name, packageFamily })
+      await refreshBedrockInstances()
+      return inst
+    } catch (e) {
+      toast.error(`创建基岩版实例失败：${(e as Error).message}`)
+      return null
+    }
+  }
+
+  /** 启动基岩版实例：内核先挂载它的数据目录，再拉起游戏。 */
+  async function launchBedrockInstance(id: string) {
+    if (bedrockLaunching.value) return
+    bedrockLaunching.value = id
+    try {
+      await call('bedrock_instance_launch', { id })
+      // 启动后刷新一次「当前生效的数据目录」状态，弹窗里能立刻看到变化
+      await refreshBedrockMount(id)
+    } catch (e) {
+      toast.error(`启动基岩版实例失败：${(e as Error).message}`)
+    } finally {
+      bedrockLaunching.value = ''
+    }
+  }
+
+  async function deleteBedrockInstance(id: string) {
+    try {
+      await call('bedrock_instance_delete', { id })
+      await refreshBedrockInstances()
+    } catch (e) {
+      toast.error(`删除基岩版实例失败：${(e as Error).message}`)
+    }
+  }
+
+  /** 每个实例的数据目录挂载状态（只读查询，进弹窗时读一次）。 */
+  const bedrockMounts = ref<Record<string, BedrockMount>>({})
+
+  async function refreshBedrockMount(id: string) {
+    try {
+      const state = await call<BedrockMount>('bedrock_instance_status', { id })
+      bedrockMounts.value = { ...bedrockMounts.value, [id]: state }
+      return state
+    } catch {
+      return null
+    }
+  }
+
   /** 基岩版版本清单（正式 / 预览两通道，内核侧带半小时缓存）。 */
   const bedrockVersions = ref<BedrockVersion[]>([])
   const bedrockVersionsLoading = ref(false)
-
   async function refreshBedrockVersions(force = false) {
     if (bedrockVersionsLoading.value) return
     bedrockVersionsLoading.value = true
@@ -3310,6 +3378,14 @@ export const useAppStore = defineStore('app', () => {
     refreshBedrock,
     launchBedrock,
     bedrockLaunching,
+    bedrockInstances,
+    bedrockInstancesLoading,
+    bedrockMounts,
+    refreshBedrockInstances,
+    createBedrockInstance,
+    launchBedrockInstance,
+    deleteBedrockInstance,
+    refreshBedrockMount,
     bedrockVersions,
     bedrockVersionsLoading,
     refreshBedrockVersions,
