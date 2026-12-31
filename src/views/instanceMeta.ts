@@ -420,111 +420,15 @@ export async function importLocalContent(
   return call<LocalContent>('import_content', { instanceId, kind, source })
 }
 
-/* ------------------------------ 导出计划 ------------------------------ */
+/* ------------------------------ 导出整合包 ------------------------------ */
 
-/** 导出内容树的节点。 */
-export interface ExportOption {
-  id: string
-  label: string
-  description: string
-  checked: boolean
-  /** 锁定项（如游戏本体）不可取消勾选 */
-  locked?: boolean
-  children?: ExportOption[]
-}
-
-/** 勾选节点 id → 打包时的文件规则（glob）。 */
-const EXPORT_PATH_RULES: Record<string, string> = {
-  'game-json': 'versions/*.json',
-  'game-jar': 'versions/*.jar',
-  libraries: 'libraries/**',
-  assets: 'assets/**',
-  mods: 'mods/**',
-  config: 'config/**',
-  options: 'options.txt',
-  saves: 'saves/**',
-  resourcepacks: 'resourcepacks/**',
-}
-
-/** 导出内容树默认值（游戏本体锁定必选）。 */
-export const EXPORT_TREE: ExportOption[] = [
-  {
-    id: 'game',
-    label: '游戏本体',
-    description: '版本 JSON 与客户端 jar',
-    checked: true,
-    locked: true,
-    children: [
-      { id: 'game-json', label: '版本配置', description: 'versions/<id>/<id>.json', checked: true, locked: true },
-      { id: 'game-jar', label: '客户端 jar', description: 'versions/<id>/<id>.jar', checked: true, locked: true },
-    ],
-  },
-  {
-    id: 'libraries',
-    label: '依赖库',
-    description: 'libraries 下的运行依赖',
-    checked: true,
-    children: [{ id: 'libraries-loader', label: '加载器依赖', description: 'Fabric / Forge 等加载器注入的库', checked: true }],
-  },
-  { id: 'assets', label: '资源文件', description: 'assets 下的索引与对象（体积较大）', checked: false },
-  { id: 'mods', label: 'Mod 文件', description: 'mods 目录下的全部 jar', checked: true },
-  { id: 'config', label: '配置文件', description: 'config 目录', checked: true },
-  { id: 'options', label: '游戏选项', description: 'options.txt 等本地设置', checked: false },
-  { id: 'saves', label: '存档', description: 'saves 目录下的世界存档', checked: false },
-  { id: 'resourcepacks', label: '资源包与光影包', description: 'resourcepacks / shaderpacks 目录', checked: true },
+/** 导出快照实际包含的内容（与内核 modpack.rs 的 EXPORT_DIRS / EXPORT_FILES 对齐）。 */
+export const EXPORT_ITEMS: Array<{ label: string; desc: string }> = [
+  { label: 'Mod 文件', desc: 'mods 目录' },
+  { label: '配置', desc: 'config 目录' },
+  { label: '资源包', desc: 'resourcepacks 目录' },
+  { label: '光影包', desc: 'shaderpacks 目录' },
+  { label: '存档', desc: 'saves 目录' },
+  { label: '游戏选项', desc: 'options.txt' },
+  { label: '服务器列表', desc: 'servers.dat' },
 ]
-
-/** 导出计划的基础信息。 */
-export interface ExportPlanMeta {
-  name: string
-  version: string
-  format: 'mcpack' | 'mrpack'
-  includeResources: boolean
-  modrinthOnly: boolean
-}
-
-/** 导出计划 = 基础信息 + 调整后的内容树。 */
-export interface ExportPlan extends ExportPlanMeta {
-  options: ExportOption[]
-}
-
-/** 递归勾选 / 取消勾选某个节点（锁定项保持原状）。 */
-export function toggleTree(nodes: ExportOption[], id: string, checked: boolean): ExportOption[] {
-  return nodes.map((node) => {
-    if (node.id === id) {
-      return node.locked ? node : { ...node, checked, children: node.children ? forceChildren(node.children, checked) : undefined }
-    }
-    return node.children ? { ...node, children: toggleTree(node.children, id, checked) } : node
-  })
-}
-
-/** 父节点取消勾选时，子孙全部联动。 */
-function forceChildren(nodes: ExportOption[], checked: boolean): ExportOption[] {
-  return nodes.map((node) => ({
-    ...node,
-    checked: node.locked ? node.checked : checked,
-    children: node.children ? forceChildren(node.children, checked) : undefined,
-  }))
-}
-
-/** 收集勾选项对应的文件规则（未在规则表里的节点跳过）。 */
-export function collectCheckedPaths(nodes: ExportOption[]): string[] {
-  const out: string[] = []
-  for (const node of nodes) {
-    if (node.checked && EXPORT_PATH_RULES[node.id]) out.push(EXPORT_PATH_RULES[node.id])
-    if (node.children) out.push(...collectCheckedPaths(node.children))
-  }
-  return out
-}
-
-/** 生成导出计划：校验基础信息，并按高级选项调整内容树。 */
-export function createExportPlan(meta: ExportPlanMeta, options: ExportOption[]): ExportPlan {
-  const name = meta.name.trim()
-  if (!name) throw new Error('整合包名称不能为空')
-  let tree = options
-  // 不包含资源包 / 光影包时取消对应勾选（锁定项不受影响）。
-  if (!meta.includeResources) tree = toggleTree(tree, 'resourcepacks', false)
-  // 仅打包社区源上有的文件时，剔除体积大且无法从社区源获取的资源对象。
-  if (meta.modrinthOnly) tree = toggleTree(tree, 'assets', false)
-  return { ...meta, name, version: meta.version.trim() || '1.0.0', options: tree }
-}

@@ -13,7 +13,6 @@ import { computed, ref } from 'vue'
 import { toast } from '../../lib/toast'
 import { confirmDialog } from '../../lib/dialog'
 import { call } from '../../lib/bridge'
-import { openDialog } from '../../lib/dialogs'
 import { useAppStore } from '../../stores/app'
 import type { GameInstance, InstallResult } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
@@ -129,20 +128,6 @@ const rows = computed(() =>
     return { ...l, installed, conflict, state }
   }),
 )
-
-/** 从本地文件安装 / 升级：内核暂不解析第三方安装包，明确提示。 */
-async function installFromFile() {
-  try {
-    const picked = await openDialog({
-      multiple: false,
-      filters: [{ name: '加载器安装包', extensions: ['jar', 'zip'] }],
-    })
-    if (!picked) return
-    toast.info('本地安装包需要手动放入 .minecraft/installers 后由内核安装，暂未开放')
-  } catch (e) {
-    toast.warning(`选择文件失败：${(e as Error).message}`)
-  }
-}
 
 /** 安装 / 更换加载器：先拉版本列表，再弹窗选版本（默认当前版本 = 重装修复）。 */
 async function chooseLoaderVersion(row: LoaderEntry) {
@@ -276,12 +261,6 @@ async function uninstallLoader(row: LoaderEntry) {
 
 <template>
   <div class="setting-group">
-    <!-- 从本地文件安装 / 升级 -->
-    <button type="button" class="install-local" @click="installFromFile">
-      <AlxIcon name="plus" :size="18" />
-      <span>从本地文件安装/升级</span>
-    </button>
-
     <!-- 加载器列表 -->
     <div v-for="row in rows" :key="row.key" class="install-row">
       <div class="install-icon">

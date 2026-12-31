@@ -1,122 +1,104 @@
 <script setup lang="ts">
 /**
- * 导出面板：整合包信息 + 导出内容列表 + 高级选项（手风琴）。
+ * 导出整合包：把当前实例打成 ZIP 快照（内核 modpack::export_modpack）。
  *
- * 导出树 / 计划生成等纯逻辑落在 instanceMeta.ts（原 lib 形状重建），
- * 这里只负责表单状态与展示。
+ * 这里只放真实生效的内容：
+ *   · 内核固定打包 mods / config / resourcepacks / shaderpacks / saves
+ *     + options.txt / servers.dat + aelux.modpack.json 清单，
+ *     不支持自定义包名、版本号、格式或按项勾选，所以界面上不摆这些开关；
+ *   · 导出完成后给出落盘路径，并能直接打开所在文件夹。
  */
 import { ref } from 'vue'
+import { call } from '../../lib/bridge'
 import { toast } from '../../lib/toast'
 import { useAppStore } from '../../stores/app'
 import type { GameInstance } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
-import AlxToggle from '../../components/AlxToggle.vue'
-import AlxSelect from '../../components/AlxSelect.vue'
-import ExportTree from './ExportTree.vue'
-import { EXPORT_TREE, toggleTree, versionSummary, type ExportOption } from '../instanceMeta'
+import SettingGroup from '../../components/SettingGroup.vue'
+import { EXPORT_ITEMS, versionSummary } from '../instanceMeta'
 
 const props = defineProps<{ instance: GameInstance }>()
 
 const store = useAppStore()
 
-const tree = ref<ExportOption[]>(EXPORT_TREE)
-const name = ref(props.instance.name)
-const version = ref('1.0.0')
-const format = ref<'mcpack' | 'mrpack'>('mcpack')
-const includeResources = ref(true)
-const modrinthOnly = ref(false)
-const advanceOpen = ref(false)
 const exporting = ref(false)
+/** 最近一次导出的落盘路径（成功后才显示打开文件夹按钮）。 */
+const lastPath = ref('')
 
-/** 整合包格式下拉选项。 */
-const FORMAT_OPTIONS = [
-  { value: 'mcpack', label: 'mcpack（Minecraft 本地格式）' },
-  { value: 'mrpack', label: 'mrpack（Modrinth 格式）' },
-]
-
-/** 勾选 / 取消勾选某个导出项。 */
-function onToggle(id: string, checked: boolean) {
-  tree.value = toggleTree(tree.value, id, checked)
-}
-
-/** 开始导出：调用内核打包（mods / config / resourcepacks / shaderpacks / saves 快照）。 */
+/** 开始导出：内核打包当前实例的内容快照。 */
 async function startExport() {
+  if (exporting.value) return
   exporting.value = true
   try {
     const path = await store.exportModpack(props.instance.id)
-    if (path) toast.success(`导出完成：${path}`)
+    if (path) lastPath.value = path
   } finally {
     exporting.value = false
+  }
+}
+
+/** 打开导出文件所在文件夹。 */
+async function openExportFolder() {
+  const path = lastPath.value
+  if (!path) return
+  const idx = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
+  try {
+    await call('open_folder_in_explorer', { path: idx > 0 ? path.slice(0, idx) : path })
+  } catch (e) {
+    toast.error(`打开失败：${(e as Error).message}`)
   }
 }
 </script>
 
 <template>
-  <!-- ---------------------- 整合包信息 ---------------------- -->
-  <div class="setting-group">
-    <div class="setting-group-title">整合包信息</div>
-    <div class="setting-row">
-      <div class="setting-label">整合包名称</div>
-      <input v-model="name" class="setting-input" placeholder="默认使用实例名" />
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">整合包版本</div>
-      <input v-model="version" class="setting-input" placeholder="1.0.0" />
-    </div>
-  </div>
+  <SettingGroup title="导出整合包" :collapsible="false">
+    <p class="setting-note">
+      把当前实例打成 ZIP 快照，可在「实例选择 → 导入整合包」还原成新实例。
+      快照不含游戏本体与依赖库，导入时会按实例的 {{ instance.version }} ·
+      {{ versionSummary(instance).join(' / ') }} 重新准备。
+    </p>
 
-  <!-- ---------------------- 导出内容列表 ---------------------- -->
-  <div class="setting-group">
-    <div class="setting-group-title">导出内容列表</div>
-    <div class="setting-row" style="flex-direction: column; align-items: stretch">
-      <ExportTree
-        :nodes="tree"
-        :depth="0"
-        :game-label="`游戏本体 ${versionSummary(instance).join(', ')}`"
-        @toggle="onToggle"
-      />
-    </div>
-  </div>
-
-  <!-- ---------------------- 高级选项（手风琴） ---------------------- -->
-  <div class="accordion-item" :class="advanceOpen ? 'active' : ''" @click="advanceOpen = !advanceOpen">
-    <div class="accordion-header">
-      高级选项
-      <AlxIcon name="chevron-down" :size="16" />
-    </div>
-    <div class="accordion-content" style="color: var(--text-main)" @click.stop>
-      <div class="setting-row" style="padding-left: 0; padding-right: 0">
-        <div class="setting-label">整合包格式</div>
-        <AlxSelect
-          :model-value="format"
-          :options="FORMAT_OPTIONS"
-          @update:model-value="(v: string) => (format = v as 'mcpack' | 'mrpack')"
-        />
-      </div>
-      <div style="display: flex; flex-direction: column; gap: 12px; padding-top: 12px">
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px">
-          <span style="font-size: 14px">包含资源包与光影包</span>
-          <AlxToggle v-model="includeResources" />
-        </div>
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 16px">
-          <span style="font-size: 14px">仅打包社区源上有的文件</span>
-          <AlxToggle v-model="modrinthOnly" />
+    <div v-for="item in EXPORT_ITEMS" :key="item.label" class="list-item export-row">
+      <div class="item-left">
+        <div class="item-icon"><AlxIcon name="check" :size="18" /></div>
+        <div class="item-info">
+          <div class="item-title">{{ item.label }}</div>
+          <div class="item-desc">{{ item.desc }}</div>
         </div>
       </div>
     </div>
-  </div>
+  </SettingGroup>
 
-  <!-- 底部：开始导出 -->
-  <div style="display: flex; justify-content: center; margin-top: 4px">
-    <button
-      type="button"
-      class="btn-download"
-      style="flex: none; padding: 9px 24px"
-      :disabled="exporting"
-      @click="startExport"
-    >
-      <AlxIcon name="package" :size="15" style="vertical-align: -2px; margin-right: 6px" />
+  <div class="export-footer">
+    <button type="button" class="btn-download" :disabled="exporting" @click="startExport">
+      <AlxIcon name="package" :size="15" class="export-btn-icon" />
       {{ exporting ? '正在导出…' : '开始导出' }}
     </button>
+    <button v-if="lastPath" type="button" class="btn-sub" @click="openExportFolder">
+      打开所在文件夹
+    </button>
   </div>
+
+  <p v-if="lastPath" class="setting-note export-path">{{ lastPath }}</p>
 </template>
+
+<style scoped>
+.export-row {
+  padding: 10px 16px;
+}
+.export-footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.export-btn-icon {
+  vertical-align: -2px;
+  margin-right: 6px;
+}
+.export-path {
+  text-align: center;
+  word-break: break-all;
+}
+</style>

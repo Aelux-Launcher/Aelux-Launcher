@@ -234,7 +234,7 @@ const sidePanelKind = computed(() => {
   return kind === 'select' || kind === 'accounts' || kind === 'instance' ? kind : null
 })
 
-/* ----- 版本设置页：左栏切换 版本概览 / 游戏设置 / 自动安装 / 模组 / 资源包 / 世界 / 原理图管理 ----- */
+/* ----- 版本设置页：左栏切换 版本概览 / 游戏设置 / 自动安装 / 模组 / 资源包 / 世界 / 原理图 / 导出 ----- */
 
 const INSTANCE_TABS = [
   { key: 'overall', label: '版本概览', icon: 'layout' },
@@ -244,6 +244,7 @@ const INSTANCE_TABS = [
   { key: 'resourcepack', label: '资源包管理', icon: 'shirt' },
   { key: 'world', label: '世界管理', icon: 'globe' },
   { key: 'schematic', label: '原理图管理', icon: 'grid' },
+  { key: 'export', label: '导出整合包', icon: 'download' },
 ] as const
 
 /** 当前版本设置标签（非该子页时回落「概览」）。 */
@@ -643,7 +644,10 @@ function selectFolder(f: StoredFolder) {
             <!-- 游戏设置 = 初始化；其余管理页 = 重新加载数据（只在当前页显示） -->
             <button
               v-if="
-                instanceTab === item.key && item.key !== 'overall' && item.key !== 'install'
+                instanceTab === item.key &&
+                item.key !== 'overall' &&
+                item.key !== 'install' &&
+                item.key !== 'export'
               "
               type="button"
               class="nav-item-action"

@@ -1761,27 +1761,7 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 }
 
 /* ---------------- 自动安装（游戏设置 → 自动安装） ----------------
-   顶部一行「从本地文件安装/升级」，下方逐行列出加载器的安装状态：
-   图标 + 名称（定宽列）+ 版本 / 不兼容说明 + 右侧操作按钮。 */
-.install-local {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 16px;
-  border: 0;
-  border-bottom: 1px solid var(--border-light);
-  background: transparent;
-  color: var(--text-main);
-  font-family: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--alx-dur-hover);
-}
-.install-local:hover { background: var(--hover-bg); }
-.install-local > svg { color: var(--text-sub); flex: none; }
+   逐行列出加载器的安装状态：图标 + 名称（定宽列）+ 版本 / 不兼容说明 + 右侧操作按钮。 */
 .install-row {
   display: flex;
   align-items: center;
