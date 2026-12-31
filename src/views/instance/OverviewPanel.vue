@@ -82,12 +82,8 @@ const GLOBAL_LOGIN: Record<string, InstanceSettings['serverLogin']> = {
   offline: 'offline',
 }
 
-/** 副文本里实际生效的登录方式：跟随全局时取全局设置。 */
-const effectiveLogin = computed(() =>
-  props.settings.serverLogin === 'follow'
-    ? (GLOBAL_LOGIN[store.loginMode] ?? 'official')
-    : props.settings.serverLogin,
-)
+/** 副文本里实际生效的登录方式：登录统一由全局账号管理，实例侧不再单独设置。 */
+const effectiveLogin = computed(() => GLOBAL_LOGIN[store.loginMode] ?? 'official')
 
 const editName = ref(false)
 const editDesc = ref(false)

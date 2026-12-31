@@ -12,25 +12,27 @@ import type { GameInstance } from '../lib/types'
 
 /* ------------------------------ 实例设置 ------------------------------ */
 
-/** 实例级启动设置（持久化在 store 的 instanceSettings[instanceId]）。 */
+/**
+ * 实例级启动设置（持久化在 store 的 instanceSettings[instanceId]）。
+ *
+ * 只收录**内核真正读取并生效**的字段（见 Aelux-Core/src/domain/launch.rs 的
+ * instance_overrides / override_* 系列）。内核没有实现的开关不要加进来，
+ * 否则界面上就成了「能点但不生效」的假开关。
+ */
 export interface InstanceSettings {
-  /** 版本隔离：on / off */
-  indie: 'on' | 'off'
   /** 游戏窗口标题（空 = 跟随全局设置） */
   title: string
   /** 自定义信息（空 = 跟随全局设置） */
   info: string
-  /** Java 选择方式：auto / autoRange / custom / folder（folder 在界面上视同 custom） */
+  /** Java 选择方式：auto / custom（autoRange、folder 为历史值，按 auto / custom 处理） */
   javaMode: 'auto' | 'autoRange' | 'custom' | 'folder'
   /** 自定义 Java 可执行文件路径 */
   javaPath: string
-  /** 内存分配方式：跟随全局 / 自动 / 自定义 */
+  /** 内存分配方式：跟随全局 / 自定义 */
   ramType: 'follow' | 'auto' | 'custom'
   /** 自定义内存（MB） */
   ramCustomMb: number
-  /** 启动游戏前进行内存优化：跟随全局 / 开启 / 关闭 */
-  ramOptimize: 'follow' | 'on' | 'off'
-  /** 登录方式（follow = 跟随全局设置） */
+  /** 登录方式（历史字段，仅用于副文本展示；登录统一由全局账号管理） */
   serverLogin: 'follow' | 'official' | 'authlib' | 'offline' | 'both' | 'nide'
   /** 自动进入的服务器地址（如 127.0.0.1:25565） */
   serverAutoEnter: string
@@ -42,33 +44,22 @@ export interface InstanceSettings {
   advanceRun: string
   /** 内存管理（GC 策略） */
   advanceGc: 'follow' | 'g1' | 'zgc' | 'generationalZgc' | 'tunedG1' | 'custom'
-  /** 禁用 Java Launch Wrapper */
-  disableJlw: boolean
-  /** 禁用 LWJGL Unsafe Agent */
-  disableAssetsVerify: boolean
-  /** 禁用 Mod 自动更新 */
-  disableModUpdate: boolean
 }
 
 /** 实例设置默认值。 */
 export const DEFAULT_INSTANCE_SETTINGS: InstanceSettings = {
-  indie: 'on',
   title: '',
   info: '',
   javaMode: 'auto',
   javaPath: '',
   ramType: 'follow',
   ramCustomMb: 2048,
-  ramOptimize: 'follow',
   serverLogin: 'follow',
   serverAutoEnter: '',
   advanceJvm: '',
   advanceGame: '',
   advanceRun: '',
   advanceGc: 'follow',
-  disableJlw: false,
-  disableAssetsVerify: false,
-  disableModUpdate: false,
 }
 
 /** 兜底：实例设置为空 / 缺字段时补默认值（避免控件拿到 undefined）。 */
@@ -90,14 +81,6 @@ export interface InstanceUi {
   alias?: string
   /** 版本描述 */
   description?: string
-  /** 认证服务器地址 */
-  authServer?: string
-  /** 注册链接 */
-  registerUrl?: string
-  /** 服务器名称 */
-  serverName?: string
-  /** 是否使用高性能显卡 */
-  highPerf?: boolean
   /** 「修改」页提交的加载器版本（下载完成后生效） */
   loaderVersion?: string
 }
@@ -109,10 +92,6 @@ export const DEFAULT_INSTANCE_UI: InstanceUi = {
   favorite: false,
   alias: '',
   description: '',
-  authServer: '',
-  registerUrl: '',
-  serverName: '',
-  highPerf: true,
 }
 
 /** KV 存储键：实例 id → 外观偏好。 */

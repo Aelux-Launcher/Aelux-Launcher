@@ -2,18 +2,22 @@
 /**
  * 设置面板：启动选项 / 内存分配 / 服务器 / 高级选项（手风琴）。
  *
- * 实例设置（Java、内存、服务器、高级选项）经 store 的
- * loadInstanceSettings / updateInstanceSettings 持久化（patch 回调由父级传入）；
- * 认证服务器等外观偏好走 instanceMeta 的本地 KV（setUi 回调）。
+ * 只保留**内核真正读取并生效**的设置项（launch.rs 会按实例 overrides 覆盖）：
+ *   Java（javaMode / javaPath）、内存（ramType / ramCustomMb）、
+ *   窗口标题（title）、自定义信息（info）、JVM / 游戏参数（advanceJvm / advanceGame）、
+ *   启动前命令（advanceRun）、GC（advanceGc）、自动进服（serverAutoEnter）。
+ * 内核未实现的开关不在这里出现，避免出现「能点但不生效」的假开关。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../../stores/app'
 import { toast } from '../../lib/toast'
+import { call } from '../../lib/bridge'
+import { confirmDialog } from '../../lib/dialog'
 import type { GameInstance } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
-import AlxToggle from '../../components/AlxToggle.vue'
 import AlxSelect from '../../components/AlxSelect.vue'
 import SettingGroup from '../../components/SettingGroup.vue'
+import { clampMemoryMb } from '../SettingsModel'
 import {
   DEFAULT_INSTANCE_SETTINGS,
   javaManager,
@@ -41,40 +45,16 @@ function goGlobalSettings() {
   store.setView('settings')
 }
 
-/** 版本隔离选项。 */
-const ISOLATION_OPTIONS = [
-  { value: 'on', label: '开启' },
-  { value: 'off', label: '关闭' },
-]
-
 /** Java 选择方式。 */
 const JAVA_MODE_OPTIONS = [
   { value: 'auto', label: '自动选择' },
-  { value: 'autoRange', label: '跟随全局设置' },
   { value: 'custom', label: '自定义' },
 ]
-/** 登录方式（默认跟随全局设置）。 */
-const LOGIN_OPTIONS = [
-  { value: 'follow', label: '跟随全局设置' },
-  { value: 'official', label: '正版' },
-  { value: 'authlib', label: '第三方登录：Authlib Injector' },
-  { value: 'offline', label: '离线' },
-  { value: 'both', label: '正版与第三方同时保留' },
-  { value: 'nide', label: 'Nide 验证' },
-]
 
-/** 内存分配方式（单选下拉）。 */
+/** 内存分配方式（内核只区分「跟随全局」与「自定义」）。 */
 const RAM_TYPE_OPTIONS: { value: InstanceSettings['ramType']; label: string }[] = [
   { value: 'follow', label: '跟随全局设置' },
-  { value: 'auto', label: '自动配置' },
   { value: 'custom', label: '自定义' },
-]
-
-/** 启动前内存优化（默认跟随全局设置）。 */
-const RAM_OPTIMIZE_OPTIONS: { value: InstanceSettings['ramOptimize']; label: string }[] = [
-  { value: 'follow', label: '跟随全局设置' },
-  { value: 'on', label: '开启' },
-  { value: 'off', label: '关闭' },
 ]
 
 /** 内存管理（GC）。 */
@@ -87,15 +67,29 @@ const GC_OPTIONS = [
   { value: 'custom', label: '自定义' },
 ]
 
+/** 全局登录方式 → 中文名（版本设置里只做说明，切换入口在侧栏账号区）。 */
+const LOGIN_MODE_LABEL: Record<string, string> = {
+  official: '正版验证',
+  third: '第三方登录（Authlib Injector）',
+  offline: '离线模式',
+}
+const loginModeText = computed(() => LOGIN_MODE_LABEL[store.loginMode] ?? '正版验证')
+
 const showHint = ref(true)
 // 首次进入要先扫一遍本机 Java（几秒），先给个占位文案，别让用户以为没检测到。
 const javaText = ref('正在检测本机 Java…')
 const jres = ref<JavaRuntime[]>([])
 
-// lib 的 javaMode 还有 'folder' 一档，界面上与「自定义」同义（都取实例自己的路径），
-// 这里归一到「自定义」，避免下拉框选不中任何一项。
+/** 系统总内存（MB）：自定义内存滑块的上限与全局设置页保持一致（总内存的一半）。 */
+const totalMemoryMb = ref(0)
+
+/** 自定义内存滑块上限：与全局设置页同一套规则；读不到总内存时按 4096 兜底。 */
+const memoryMaxMb = computed(() => clampMemoryMb(Number.MAX_SAFE_INTEGER, totalMemoryMb.value))
+
+// lib 的 javaMode 还有 'folder' / 'autoRange' 两档历史值，界面上一律归一到
+// 「自动选择」或「自定义」，避免下拉框选不中任何一项。
 const javaModeValue = computed(() =>
-  props.settings.javaMode === 'folder' ? 'custom' : props.settings.javaMode,
+  props.settings.javaMode === 'folder' || props.settings.javaMode === 'custom' ? 'custom' : 'auto',
 )
 
 /** 高级选项里的 Java 列表（首项为占位说明）。 */
@@ -122,16 +116,64 @@ function pickJava(path: string) {
   props.patch({ javaPath: path, javaMode: 'custom' })
 }
 
-// 侧栏「刷新」（游戏设置）= 初始化：把该版本的设置恢复为默认值。
+/** 输入框失焦落盘（原来每个字符一次 IPC 写盘，既卡又容易打断用户输入）。 */
+function onTextInput(key: 'title' | 'info' | 'javaPath' | 'advanceJvm' | 'advanceGame' | 'advanceRun' | 'serverAutoEnter', event: Event) {
+  const value = (event.target as HTMLInputElement).value
+  if (value === props.settings[key]) return
+  props.patch({ [key]: value } as Partial<InstanceSettings>)
+}
+
+/** 自定义内存滑块：拖完（change）再落盘，拖动过程只更新本地显示值。 */
+const ramDraft = ref(0)
+watch(
+  () => props.settings.ramCustomMb,
+  (v) => {
+    ramDraft.value = v
+  },
+  { immediate: true },
+)
+
+function onRamInput(event: Event) {
+  ramDraft.value = Number((event.target as HTMLInputElement).value)
+}
+
+function commitRam() {
+  const value = clampMemoryMb(ramDraft.value, totalMemoryMb.value)
+  ramDraft.value = value
+  if (value !== props.settings.ramCustomMb) props.patch({ ramCustomMb: value })
+}
+
+// 侧栏「刷新」（游戏设置）= 初始化：把该版本的设置恢复为默认值（危险操作，二次确认）。
 watch(
   () => store.instanceReloads.setup ?? 0,
-  (tick) => {
+  async (tick) => {
     if (!tick) return
+    const ok = await confirmDialog({
+      title: '初始化当前版本设置',
+      message: '将把该版本的所有设置恢复为默认值（Java、内存、参数、自动进服等全部重置）。确定继续？',
+      confirmText: '初始化',
+      danger: true,
+    })
+    if (!ok) return
     props.patch({ ...DEFAULT_INSTANCE_SETTINGS })
     showHint.value = true
     toast.success('已初始化当前版本设置')
   },
 )
+
+onMounted(async () => {
+  try {
+    const info = await call<{ totalMb: number; availableMb: number }>('system_memory')
+    if (info && info.totalMb > 0) totalMemoryMb.value = info.totalMb
+  } catch {
+    totalMemoryMb.value = 0
+  }
+  // 已存的自定义内存若超过当前机器上限，静默纠正到上限内
+  if (props.settings.ramType === 'custom') {
+    const fixed = clampMemoryMb(props.settings.ramCustomMb, totalMemoryMb.value)
+    if (fixed !== props.settings.ramCustomMb) props.patch({ ramCustomMb: fixed })
+  }
+})
 
 // 解析该版本实际会使用的 Java，用于提示块与 Java 列表。
 watch(
@@ -167,7 +209,9 @@ watch(
     style="display: flex; align-items: center; gap: 8px; margin-bottom: 16px"
   >
     <span class="tag">仅当前版本</span>
-    <span class="setting-desc">这些设置只对该游戏版本生效，不影响其他版本。</span>
+    <span class="setting-desc">
+      这些设置只对该游戏版本生效；每个版本始终使用独立游戏目录，不会与其他版本混用。
+    </span>
     <AlxIcon
       name="x"
       :size="14"
@@ -179,20 +223,12 @@ watch(
   <!-- ---------------------- 启动选项 ---------------------- -->
   <SettingGroup title="启动选项" :collapsible="false">
     <div class="setting-row">
-      <div class="setting-label">版本隔离</div>
-      <AlxSelect
-        :model-value="settings.indie"
-        :options="ISOLATION_OPTIONS"
-        @update:model-value="(v: string) => patch({ indie: v as InstanceSettings['indie'] })"
-      />
-    </div>
-    <div class="setting-row">
       <div class="setting-label">游戏窗口标题</div>
       <input
         class="setting-input"
         :value="settings.title"
         placeholder="跟随全局设置"
-        @input="patch({ title: ($event.target as HTMLInputElement).value })"
+        @change="onTextInput('title', $event)"
       />
     </div>
     <div class="setting-row">
@@ -201,7 +237,7 @@ watch(
         class="setting-input"
         :value="settings.info"
         placeholder="跟随全局设置"
-        @input="patch({ info: ($event.target as HTMLInputElement).value })"
+        @change="onTextInput('info', $event)"
       />
     </div>
     <div class="setting-row">
@@ -216,12 +252,12 @@ watch(
           @update:model-value="(v: string) => patch({ javaMode: v as InstanceSettings['javaMode'] })"
         />
         <input
-          v-if="settings.javaMode === 'custom' || settings.javaMode === 'folder'"
+          v-if="javaModeValue === 'custom'"
           class="setting-input"
           style="width: 280px"
           :value="settings.javaPath"
           placeholder="Java 可执行文件的完整路径"
-          @input="patch({ javaPath: ($event.target as HTMLInputElement).value })"
+          @change="onTextInput('javaPath', $event)"
         />
       </div>
     </div>
@@ -230,8 +266,15 @@ watch(
   <!-- ---------------------- 内存分配 ---------------------- -->
   <SettingGroup title="内存分配" :collapsible="false">
     <div class="setting-row">
+      <div class="setting-label">
+        内存分配方式
+        <div v-if="totalMemoryMb > 0" class="setting-desc">
+          系统总内存 {{ (totalMemoryMb / 1024).toFixed(1) }} GB，最多可分配
+          {{ formatRam(memoryMaxMb) }}
+        </div>
+      </div>
       <AlxSelect
-        :model-value="settings.ramType"
+        :model-value="settings.ramType === 'custom' ? 'custom' : 'follow'"
         :options="RAM_TYPE_OPTIONS"
         @update:model-value="(v: string) => patch({ ramType: v as InstanceSettings['ramType'] })"
       />
@@ -239,24 +282,17 @@ watch(
     <div v-if="settings.ramType === 'custom'" class="setting-row">
       <div class="setting-label">
         自定义内存
-        <div class="setting-desc">{{ formatRam(settings.ramCustomMb) }}</div>
+        <div class="setting-desc">{{ formatRam(ramDraft) }}</div>
       </div>
       <input
         type="range"
         class="setting-range"
         min="512"
-        max="8192"
+        :max="memoryMaxMb"
         step="256"
-        :value="settings.ramCustomMb"
-        @input="patch({ ramCustomMb: Number(($event.target as HTMLInputElement).value) })"
-      />
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">启动游戏前进行内存优化</div>
-      <AlxSelect
-        :model-value="settings.ramOptimize"
-        :options="RAM_OPTIMIZE_OPTIONS"
-        @update:model-value="(v: string) => patch({ ramOptimize: v as InstanceSettings['ramOptimize'] })"
+        :value="ramDraft"
+        @input="onRamInput"
+        @change="commitRam"
       />
     </div>
     <!-- 内存分配概览：显示实际会传给 JVM 的堆大小 -->
@@ -269,48 +305,23 @@ watch(
   <!-- ---------------------- 服务器 ---------------------- -->
   <SettingGroup title="服务器" :collapsible="false">
     <div class="setting-row">
-      <div class="setting-label">登录方式</div>
-      <AlxSelect
-        :model-value="settings.serverLogin"
-        :options="LOGIN_OPTIONS"
-        @update:model-value="(v: string) => patch({ serverLogin: v as InstanceSettings['serverLogin'] })"
-      />
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">认证服务器（必填）</div>
-      <input
-        class="setting-input"
-        :value="ui.authServer ?? ''"
-        placeholder="https://littleskin.cn/api/yggdrasil"
-        @input="setUi({ authServer: ($event.target as HTMLInputElement).value })"
-      />
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">注册链接</div>
-      <input
-        class="setting-input"
-        :value="ui.registerUrl ?? ''"
-        placeholder="https://littleskin.cn/register"
-        @input="setUi({ registerUrl: ($event.target as HTMLInputElement).value })"
-      />
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">服务器名称</div>
-      <input
-        class="setting-input"
-        :value="ui.serverName ?? ''"
-        placeholder="填写后将在启动时显示"
-        @input="setUi({ serverName: ($event.target as HTMLInputElement).value })"
-      />
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">自动进入服务器</div>
+      <div class="setting-label">
+        自动进入服务器
+        <div class="setting-desc">启动后自动连接该地址，服务器需已保存过地址</div>
+      </div>
       <input
         class="setting-input"
         :value="settings.serverAutoEnter"
         placeholder="例如：127.0.0.1:25565"
-        @input="patch({ serverAutoEnter: ($event.target as HTMLInputElement).value })"
+        @change="onTextInput('serverAutoEnter', $event)"
       />
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">
+        登录方式
+        <div class="setting-desc">本启动器的登录方式由全局账号统一管理</div>
+      </div>
+      <span class="item-meta">{{ loginModeText }}</span>
     </div>
   </SettingGroup>
 
@@ -322,7 +333,7 @@ watch(
         class="setting-input"
         :value="settings.advanceJvm"
         placeholder="跟随全局设置"
-        @input="patch({ advanceJvm: ($event.target as HTMLInputElement).value })"
+        @change="onTextInput('advanceJvm', $event)"
       />
     </div>
     <div class="setting-row">
@@ -331,16 +342,19 @@ watch(
         class="setting-input"
         :value="settings.advanceGame"
         placeholder="跟随全局设置"
-        @input="patch({ advanceGame: ($event.target as HTMLInputElement).value })"
+        @change="onTextInput('advanceGame', $event)"
       />
     </div>
     <div class="setting-row">
-      <div class="setting-label">启动前执行命令</div>
+      <div class="setting-label">
+        启动前执行命令
+        <div class="setting-desc">在该版本目录下执行，输出会写进启动日志</div>
+      </div>
       <input
         class="setting-input"
         :value="settings.advanceRun"
         placeholder="跟随全局设置"
-        @input="patch({ advanceRun: ($event.target as HTMLInputElement).value })"
+        @change="onTextInput('advanceRun', $event)"
       />
     </div>
     <div class="setting-row">
@@ -358,28 +372,6 @@ watch(
         :options="GC_OPTIONS"
         @update:model-value="(v: string) => patch({ advanceGc: v as InstanceSettings['advanceGc'] })"
       />
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">禁用 Java Launch Wrapper</div>
-      <AlxToggle :model-value="settings.disableJlw" @update:model-value="patch({ disableJlw: $event })" />
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">禁用 LWJGL Unsafe Agent</div>
-      <AlxToggle
-        :model-value="settings.disableAssetsVerify"
-        @update:model-value="patch({ disableAssetsVerify: $event })"
-      />
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">禁用 Mod 自动更新</div>
-      <AlxToggle
-        :model-value="settings.disableModUpdate"
-        @update:model-value="patch({ disableModUpdate: $event })"
-      />
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">使用高性能显卡</div>
-      <AlxToggle :model-value="ui.highPerf !== false" @update:model-value="setUi({ highPerf: $event })" />
     </div>
   </SettingGroup>
 
