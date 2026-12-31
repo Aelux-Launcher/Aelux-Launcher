@@ -483,7 +483,8 @@ export const useAppStore = defineStore('app', () => {
   const platform = computed(() => readExtras(settings.value).platform)
   /** 本机已安装的基岩版包（商店版本，只读系统信息）。 */
   const bedrockPackages = ref<BedrockPackage[]>([])
-  const bedrockLoading = ref(false)
+  /** 初次读取完成前一直算「读取中」，避免首页主按钮先闪成「下载基岩版」。 */
+  const bedrockLoading = ref(true)
 
   /** 切换平台：立即写设置，切到基岩版时顺手刷新一次本机包信息。 */
   async function setPlatform(next: 'java' | 'bedrock') {
@@ -655,8 +656,36 @@ export const useAppStore = defineStore('app', () => {
     return items
   }
 
-  async function deleteBedrockContent(instanceId: string, kind: BedrockContentKind, dirName: string) {
-    await call('bedrock_content_delete', { instanceId, kind, dirName })
+  /**
+   * 下载一个基岩内容包并导入当前实例。
+   *
+   * 登记成下载任务：进度在任务页 / 侧栏可见（以前 taskId 传 null，
+   * 下载全程没有任何反馈，看着就像没生效）。完成后内核按包内容自动归类。
+   */
+  async function installBedrockContent(
+    instanceId: string,
+    file: { downloadUrl: string; fileName: string },
+    label: string,
+  ) {
+    const taskId = beginDownloadTask(label, file.downloadUrl)
+    try {
+      const path = await call<string>('download_file', {
+        url: file.downloadUrl,
+        dest: `cache/bedrock/${file.fileName}`,
+        sha1: null,
+        taskId,
+        name: label,
+        versionId: null,
+      })
+      settleDownloadTask(taskId, 'done')
+      return await importBedrockContent(instanceId, path)
+    } catch (e) {
+      settleDownloadTask(taskId, 'failed', (e as Error).message)
+      throw e
+    }
+  }
+
+  async function deleteBedrockContent(instanceId: string, kind: BedrockContentKind, dirName: string) {    await call('bedrock_content_delete', { instanceId, kind, dirName })
     await refreshBedrockContent(instanceId, kind, true)
   }
 
@@ -1285,6 +1314,9 @@ export const useAppStore = defineStore('app', () => {
     await Promise.allSettled([
       loadVersions(),
       refreshInstances(),
+      // 基岩版本状态首屏就要定下来（主按钮靠它决定「启动」还是「下载」）
+      refreshBedrock(),
+      refreshBedrockInstances(),
       sessionBoot,
       kvGet('login-mode').then((savedMode) => {
         if (savedMode === 'official' || savedMode === 'third' || savedMode === 'offline') {
@@ -1459,6 +1491,9 @@ export const useAppStore = defineStore('app', () => {
 
   async function refreshInstances() {
     const list = await call<GameInstance[]>('get_instances')
+    // 基岩版实例存在同一个目录里（kind=bedrock），Java 侧一律看不到它们，
+    // 否则两个平台的实例会混在一张列表里。
+    const javaOnly = Array.isArray(list) ? list.filter((i) => i.kind !== 'bedrock') : []
     // 数据未变化就不替换引用，避免账户区刷新时整页列表无意义重渲染。
     // 用轻量签名比对（id/name/version/loader/最后游玩）代替两次 JSON.stringify：
     // 实例多时 stringify 整个对象是纯开销，而且会随字段增多线性变慢。
@@ -1470,7 +1505,7 @@ export const useAppStore = defineStore('app', () => {
             `${i.id}|${i.name}|${i.version}|${i.loader ?? ''}|${i.versionId ?? ''}|${i.lastPlayedAt ?? ''}|${i.playtimeSecs}`,
         )
         .join('\n')
-    if (sig(list) !== sig(instances.value)) instances.value = list
+    if (sig(javaOnly) !== sig(instances.value)) instances.value = javaOnly
   }
 
   async function createInstance(
@@ -2972,7 +3007,15 @@ export const useAppStore = defineStore('app', () => {
     resourceLoading.value = true
 
     // 光影页的「原版可用 / Iris / OptiFine」属于加载器，走 loaders facet
-    const selected = RESOURCE_CATEGORIES[resourceKind.value].find(
+    const categoriesOfKind = RESOURCE_CATEGORIES[resourceKind.value]
+    if (!categoriesOfKind) {
+      // 当前分类不属于 Java 资源（例如路由停在基岩分类上），不发起检索
+      resourceProjects.value = []
+      resourceTotal.value = 0
+      resourceLoading.value = false
+      return
+    }
+    const selected = categoriesOfKind.find(
       (item) => item.slug === resourceQuery.value.category,
     )
     const isLoaderCategory = selected?.facet === 'loader'
@@ -3542,6 +3585,7 @@ export const useAppStore = defineStore('app', () => {
     refreshBedrockContent,
     refreshBedrockContentAll,
     importBedrockContent,
+    installBedrockContent,
     deleteBedrockContent,
     setBedrockContentEnabled,
     openBedrockContentDir,
