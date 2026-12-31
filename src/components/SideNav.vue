@@ -90,8 +90,61 @@ const accountEmptyHint = computed(() =>
   isBedrock.value ? '点此登录微软账户' : '点击此处添加账户',
 )
 
-/** 点账户卡：与 Java 版同一套 —— 一律进账户管理页（登录 / 添加 / 切换账户都在那一页）。 */
+/* ------------------------- 账户快切（侧栏浮层） ------------------------- */
+
+/** 浮层开合：点账户卡展开，再点收起。 */
+const accountMenu = ref(false)
+
+/** 浮层里可切的账户：基岩版只认微软账户，Java 版是全部账户。 */
+const menuAccounts = computed(() =>
+  isBedrock.value ? store.accounts.filter((a) => a.type === 'microsoft') : store.accounts,
+)
+
+/** 当前在用的账户 id（基岩取 Microsoft 账户，Java 取当前会话）。 */
+const currentAccountId = computed(() => {
+  if (isBedrock.value) return store.bedrockAccount?.id ?? ''
+  const s = store.session
+  if (!s) return ''
+  const hit = store.accounts.find((a) => a.type === s.type && a.username === s.username)
+  return hit?.id ?? ''
+})
+
+/** 点账户卡：没账户就直接去管理页添加，有账户就展开快切浮层。 */
 function openAccountEntry() {
+  if (!menuAccounts.value.length) {
+    openAccounts()
+    return
+  }
+  accountMenu.value = !accountMenu.value
+}
+
+/** 点到浮层外面收起。 */
+function closeAccountMenu() {
+  if (accountMenu.value) accountMenu.value = false
+}
+
+/** 浮层里切账户：切换后立刻收起。 */
+const switchingAccount = ref('')
+async function pickAccount(acc: StoredAccount) {
+  if (switchingAccount.value) return
+  if (acc.id === currentAccountId.value) {
+    accountMenu.value = false
+    return
+  }
+  switchingAccount.value = acc.id
+  try {
+    await store.switchAccount(acc.id)
+    accountMenu.value = false
+  } catch (e) {
+    toast.error(`切换账户失败：${(e as Error).message}`)
+  } finally {
+    switchingAccount.value = ''
+  }
+}
+
+/** 浮层底部：去账户管理页（添加 / 登录 / 删除）。 */
+function goAccountManage() {
+  accountMenu.value = false
   openAccounts()
 }
 async function refreshAccountView() {
@@ -211,6 +264,7 @@ const groups = computed(() => {
       {
         title: 'nav.resource',
         items: [
+          { key: 'bc-all', label: 'nav.allResources', icon: 'grid' },
           { key: 'bc-world', label: 'nav.world', icon: 'globe' },
           { key: 'bc-resourcepack', label: 'nav.resourcepack', icon: 'image' },
           { key: 'bc-behaviorpack', label: 'nav.behaviorpack', icon: 'puzzle' },
@@ -356,8 +410,11 @@ const bedrockPanel = computed(() => {
 
 const bedrockInstanceId = computed(() => {
   const page = store.subPage
-  // 只有实例内容页有四类内容；版本设置页设的是「当前版本」，不掺实例内容
-  return page && page.kind === 'bedrock' ? page.instanceId : ''
+  // 实例内容页用页面自己的实例；其它基岩页（版本设置）跟随当前选中的实例，
+  // 这样侧栏的「实例内容」四类始终在，和 Java 版版本设置页一个结构。
+  if (page && page.kind === 'bedrock') return page.instanceId
+  if (page && page.kind === 'bedrockSetup') return readExtras(store.settings).bedrockInstanceId
+  return ''
 })
 
 const bedrockTab = computed(() => {
@@ -888,19 +945,6 @@ function selectFolder(f: StoredFolder) {
             <AlxIcon name="settings" :size="20" class="nav-icon" />
             {{ t('bedrock.instanceSetup') }}
           </div>
-          <!-- 实例选择只在实例内容页给（首页底部还有同名入口）；版本设置页设的是当前版本，不掺切实例 -->
-          <div
-            v-if="bedrockPanel !== 'bedrockSetup'"
-            role="button"
-            tabindex="0"
-            :class="['nav-item', bedrockPanel === 'bedrockSelect' ? 'active' : '']"
-            @click="store.openSubPage({ kind: 'bedrockSelect' })"
-            @keydown.enter.prevent="store.openSubPage({ kind: 'bedrockSelect' })"
-            @keydown.space.prevent="store.openSubPage({ kind: 'bedrockSelect' })"
-          >
-            <AlxIcon name="grid" :size="20" class="nav-icon" />
-            {{ t('bedrock.instanceSelect') }}
-          </div>
         </div>
         <div v-if="bedrockInstanceId" class="nav-group active">
           <div class="nav-title">{{ t('nav.instanceContent') }}</div>
@@ -1061,7 +1105,13 @@ function selectFolder(f: StoredFolder) {
         </button>
       </div>
       <!-- 账户卡：Java 显示当前游戏账户；基岩版只认微软账户（Java 里登录过的直接共用） -->
-      <button type="button" class="account-card" @click="openAccountEntry">
+      <button
+        type="button"
+        class="account-card"
+        :class="{ 'is-open': accountMenu }"
+        :aria-expanded="accountMenu"
+        @click="openAccountEntry"
+      >
         <AccountAvatar
           v-if="shownAccount"
           class="account-avatar"
@@ -1078,7 +1128,39 @@ function selectFolder(f: StoredFolder) {
           <div class="main">{{ shownAccount ? shownAccount.username : accountEmptyTitle }}</div>
           <div class="sub">{{ shownAccount ? accountSubLabel : accountEmptyHint }}</div>
         </div>
+        <AlxIcon v-if="menuAccounts.length > 1" name="chevron-up" :size="14" class="account-switch-caret" />
       </button>
+
+      <!-- 多账户快切：点账户卡在这里就地展开，不用来回跳页 -->
+      <div v-if="accountMenu" class="account-menu-backdrop" @click="closeAccountMenu" />
+      <div v-if="accountMenu" class="account-menu" role="menu">
+        <button
+          v-for="acc in menuAccounts"
+          :key="acc.id"
+          type="button"
+          role="menuitem"
+          class="account-menu-item"
+          :class="{ active: acc.id === currentAccountId }"
+          :disabled="switchingAccount === acc.id"
+          @click="pickAccount(acc)"
+        >
+          <AccountAvatar
+            :name="acc.username"
+            :type="acc.type"
+            :uuid="acc.uuid"
+            :skin-url="store.skinUrls[acc.id] ?? ''"
+            :size="22"
+          />
+          <span class="account-menu-name">{{ acc.username }}</span>
+          <span class="account-menu-type">{{ ACCOUNT_TYPE_LABEL[acc.type] ?? '' }}</span>
+          <AlxIcon v-if="acc.id === currentAccountId" name="check" :size="14" class="account-menu-check" />
+        </button>
+        <div class="account-menu-sep" />
+        <button type="button" role="menuitem" class="account-menu-item" @click="goAccountManage">
+          <AlxIcon name="settings" :size="16" class="account-menu-lead" />
+          <span class="account-menu-name">管理账户</span>
+        </button>
+      </div>
     </div>
     <!-- 添加认证服务器弹窗（两步；账户管理页底部按钮触发） -->
     <AuthServerModal
