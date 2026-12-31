@@ -19,7 +19,7 @@ import type { IconName } from '../components/icons'
 import { loaderIconUrl } from '../lib/loaderIcons'
 import type { GameInstance } from '../lib/types'
 import { useAppStore } from '../stores/app'
-import { HELP_ENTRIES, type HelpEntry } from './helpEntries'
+import { HELP_ENTRIES, type HelpEntry } from './help'
 import OnlineSection from './more/OnlineSection.vue'
 import RoomsSection from './more/RoomsSection.vue'
 
@@ -307,7 +307,7 @@ onBeforeUnmount(() => store.setInnerBack(null))
             <div class="item-icon"><AlxIcon :name="e.icon" :size="20" /></div>
             <div class="item-info">
               <div class="item-title">{{ e.title }}</div>
-              <div class="item-desc help-desc">{{ e.paragraphs[0] }}</div>
+              <div class="item-desc help-desc">{{ e.summary }}</div>
             </div>
           </div>
           <AlxIcon name="chevron-right" :size="16" class="help-chevron" />
