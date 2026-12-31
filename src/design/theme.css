@@ -2526,7 +2526,8 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   justify-content: space-between;
   gap: 8px;
 }
-.folder-name { font-size: 14px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-name { flex: 1 1 auto; font-size: 14px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-head .icon-btn { flex: 0 0 auto; }
 .folder-path {
   margin-top: 6px;
   font-size: 11px;
@@ -2541,6 +2542,17 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   overflow: hidden;
   line-height: 1.5;
   max-height: calc(2 * 1.5em);
+}
+
+/* 文件夹列表的空态：只在列表位放一行说明，不占卡片高度 */
+.folder-empty {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border: 1px dashed var(--border-light);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-sub);
 }
 
 /* 外置登录认证服务器（离线模式下方依次列出，行末叉号删除） */
