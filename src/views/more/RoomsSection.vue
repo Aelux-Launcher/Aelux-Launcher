@@ -382,24 +382,25 @@ onUnmounted(() => {
   </div>
 
   <!-- ============================== 组网 ============================== -->
-  <SettingGroup v-if="tab === 'p2p'" title="组网房间" :collapsible="false">
-    <!-- 状态行常驻：没启动也要有「未启动」，否则卡片只剩两个按钮显得空 -->
-    <div class="state-line">
-      <span :class="['dot', onlineActive ? (p2pRuntime?.error ? 'bad' : 'ok') : 'idle']" />
-      <span class="state-text">
-        {{ onlineActive ? p2pRuntime?.hint || '组网运行中' : '组网未启动' }}
+  <SettingGroup v-if="tab === 'p2p'" title="房间" :collapsible="false">
+    <!-- 状态收进卡片头右侧：标题 + 状态一行读完，正文只剩要做的动作 -->
+    <template #head>
+      <span class="setting-group-title">房间</span>
+      <span class="head-state">
+        <span :class="['dot', onlineActive ? (p2pRuntime?.error ? 'bad' : 'ok') : 'idle']" />
+        <span class="head-state-text">{{ onlineActive ? p2pRuntime?.hint || '运行中' : '未启动' }}</span>
+        <button
+          v-if="onlineActive && p2pRuntime?.roomId"
+          type="button"
+          class="code-chip"
+          title="复制房间码"
+          @click="copy(p2pRuntime.roomId.replace('adhoc-', ''), '房间码')"
+        >
+          {{ p2pRuntime.roomId.replace('adhoc-', '') }}
+          <AlxIcon name="copy" :size="12" />
+        </button>
       </span>
-      <button
-        v-if="onlineActive && p2pRuntime?.roomId"
-        type="button"
-        class="code-chip"
-        title="复制房间码"
-        @click="copy(p2pRuntime.roomId.replace('adhoc-', ''), '房间码')"
-      >
-        {{ p2pRuntime.roomId.replace('adhoc-', '') }}
-        <AlxIcon name="copy" :size="12" />
-      </button>
-    </div>
+    </template>
     <p v-if="p2pRuntime?.error" class="err-line">{{ p2pRuntime.error }}</p>
     <p v-if="p2pStatusError" class="err-line">{{ p2pStatusError }}</p>
 
@@ -479,21 +480,24 @@ onUnmounted(() => {
   </SettingGroup>
 
   <!-- ============================== 陶瓦 ============================== -->
-  <SettingGroup v-if="tab === 'tc'" title="陶瓦房间" :collapsible="false">
-    <div class="state-line">
-      <span :class="['dot', tcRuntime?.running ? (tcState?.state === 'exception' ? 'bad' : 'ok') : 'idle']" />
-      <span class="state-text">{{ tcStateLabel }}</span>
-      <button
-        v-if="tcRoomCode"
-        type="button"
-        class="code-chip"
-        title="复制邀请码"
-        @click="copy(tcRoomCode, '邀请码')"
-      >
-        {{ tcRoomCode }}
-        <AlxIcon name="copy" :size="12" />
-      </button>
-    </div>
+  <SettingGroup v-if="tab === 'tc'" title="房间" :collapsible="false">
+    <template #head>
+      <span class="setting-group-title">房间</span>
+      <span class="head-state">
+        <span :class="['dot', tcRuntime?.running ? (tcState?.state === 'exception' ? 'bad' : 'ok') : 'idle']" />
+        <span class="head-state-text">{{ tcStateLabel }}</span>
+        <button
+          v-if="tcRoomCode"
+          type="button"
+          class="code-chip"
+          title="复制邀请码"
+          @click="copy(tcRoomCode, '邀请码')"
+        >
+          {{ tcRoomCode }}
+          <AlxIcon name="copy" :size="12" />
+        </button>
+      </span>
+    </template>
     <p v-if="tcRuntime?.error" class="err-line">{{ tcRuntime.error }}</p>
     <p v-if="tcError" class="err-line">{{ tcError }}</p>
 
@@ -550,12 +554,15 @@ onUnmounted(() => {
   </SettingGroup>
 
   <!-- ============================== 隧道 ============================== -->
-  <SettingGroup v-if="tab === 'frp'" title="隧道房间" :collapsible="false">
-    <div class="state-line">
-      <span :class="['dot', frpRuntime?.running ? (frpRuntime?.error ? 'bad' : 'ok') : 'idle']" />
-      <span class="state-text">{{ frpRuntime?.running ? frpRuntime.hint || '隧道运行中' : '未启动' }}</span>
-      <span v-if="frpRuntime?.target" class="state-code">{{ frpRuntime.target }}</span>
-    </div>
+  <SettingGroup v-if="tab === 'frp'" title="联机地址" :collapsible="false">
+    <template #head>
+      <span class="setting-group-title">联机地址</span>
+      <span class="head-state">
+        <span :class="['dot', frpRuntime?.running ? (frpRuntime?.error ? 'bad' : 'ok') : 'idle']" />
+        <span class="head-state-text">{{ frpRuntime?.running ? frpRuntime.hint || '运行中' : '未启动' }}</span>
+        <span v-if="frpRuntime?.target" class="state-code">{{ frpRuntime.target }}</span>
+      </span>
+    </template>
     <p v-if="frpRuntime?.error" class="err-line">{{ frpRuntime.error }}</p>
 
     <div v-if="!frpStatus?.installed" class="room-acts">
@@ -651,16 +658,27 @@ onUnmounted(() => {
   margin-top: 0;
 }
 
-.state-line {
-  display: flex;
+/* 卡片头右侧的状态：一个小圆点 + 一句状态（右边最多带一个房间码 / 地址） */
+.head-state {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 16px;
+  gap: 7px;
+  min-width: 0;
+  max-width: 60%;
   font-size: 12.5px;
+  font-weight: 400;
+  color: var(--text-sub);
+}
+.head-state-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-sub);
 }
 .dot {
   width: 7px;
   height: 7px;
+  flex: none;
   border-radius: 50%;
   background: var(--text-sub);
 }
@@ -673,17 +691,14 @@ onUnmounted(() => {
 .dot.idle {
   background: var(--border-light);
 }
-.state-text {
-  color: var(--text-main);
-}
 .state-code {
-  margin-left: auto;
+  flex: none;
   font-family: var(--aelux-font-mono, monospace);
   font-size: 12px;
   color: var(--text-sub);
 }
 .code-chip {
-  margin-left: auto;
+  flex: none;
   display: inline-flex;
   align-items: center;
   gap: 5px;
