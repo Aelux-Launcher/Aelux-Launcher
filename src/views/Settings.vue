@@ -1166,7 +1166,7 @@ async function clearDownloadCache() {
           <div class="setting-label">
             安装方式
             <div class="setting-desc">
-              用系统包管理器装到本机，不经过商店；1.21.120 起的 GDK 包要商店授权，暂不支持
+              老 UWP 版本用系统包管理器直接装到本机；1.21.120 起的 GDK 包要 Microsoft Store 授权，在下载页点「通过商店安装」拉起商店，装完这里自动能检测到
             </div>
           </div>
           <button type="button" class="btn-download btn-ghost" @click="store.refreshBedrock()">重新检测</button>

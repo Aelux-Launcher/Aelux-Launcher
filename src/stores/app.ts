@@ -768,6 +768,54 @@ export const useAppStore = defineStore('app', () => {
     pumpBedrockQueue()
   }
 
+  /** 商店产品页里的基岩版（Windows 版）产品 id。 */
+  const BEDROCK_STORE_PRODUCT_ID = '9NBLGGH2JHXJ'
+  /** 正在等商店把包装好（按钮切成「等待商店安装…」，只允许同时等一个）。 */
+  const bedrockStoreWaiting = ref(false)
+
+  /**
+   * 走 Microsoft Store 装一个基岩版（GDK / MSIXVC 包唯一可用的安装通道）。
+   *
+   * 为什么不能再像 UWP 那样自己下直链：1.21.120 起官方只发 MSIXVC，安装要
+   * Store 的许可（账号确实买了这个游戏）由 Store 服务端登记，第三方拿直链
+   * 也过不了许可校验。所以这里做三件真的事——打开商店产品页发起安装、
+   * 每 4 秒查本机包（bedrock_list）、装好后立刻刷新清单并接管（可直接建实例）。
+   * 中途用户没装/关掉商店，就不弹成功提示，只提示一次没等到。
+   */
+  async function installBedrockFromStore(target?: BedrockVersion) {
+    if (bedrockStoreWaiting.value) return 'busy' as const
+    const before = new Set(bedrockPackages.value.map((p) => `${p.version}|${p.channel}`))
+    bedrockStoreWaiting.value = true
+    try {
+      await call('open_external', {
+        url: `ms-windows-store://pdp/?productid=${BEDROCK_STORE_PRODUCT_ID}`,
+      })
+      // 最多等 10 分钟：商店下载 + 解包几百 MB 够用了
+      const deadline = Date.now() + 10 * 60_000
+      while (Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 4000))
+        await refreshBedrock()
+        const fresh = bedrockPackages.value.find((p) => {
+          const key = `${p.version}|${p.channel}`
+          if (target && p.version !== target.version) return false
+          return !before.has(key)
+        })
+        if (fresh) {
+          await refreshBedrockInstances()
+          toast.success(`基岩版 ${fresh.version} 已就绪，可以建实例了`)
+          return 'installed' as const
+        }
+      }
+      toast.warning('没等到商店装完，装好后点一下「刷新清单」就能接管')
+      return 'timeout' as const
+    } catch (e) {
+      toast.error(`打开 Microsoft Store 失败：${(e as Error).message}`)
+      return 'failed' as const
+    } finally {
+      bedrockStoreWaiting.value = false
+    }
+  }
+
   /** 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不重复登录。 */
   const bedrockAccount = computed<StoredAccount | null>(
     () => accounts.value.find((a) => a.type === 'microsoft') ?? null,
@@ -3489,6 +3537,8 @@ export const useAppStore = defineStore('app', () => {
     bedrockActive,
     bedrockQueued,
     installBedrockVersion,
+    installBedrockFromStore,
+    bedrockStoreWaiting,
     bedrockAccount,
     refreshRunningInstances,
     loadVersions,
