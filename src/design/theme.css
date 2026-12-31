@@ -3843,5 +3843,9 @@ select.filter-control { cursor: pointer; }
 }
 .bedrock-channel:hover { color: var(--text-main); border-color: var(--text-main); }
 .bedrock-channel.active { color: var(--bg-color); background: var(--text-main); border-color: var(--text-main); }
+/* 包类型一行：左侧小标题 + 同一套胶囊按钮，和通道那行左对齐 */
+.bedrock-pack-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+.bedrock-pack-label { font-size: 12px; color: var(--text-sub); flex: none; }
+.bedrock-empty-hint { font-size: 12px; color: var(--text-sub); }
 .bedrock-version-row { cursor: default; }
 .bedrock-installed-tag { font-size: 12px; font-weight: 600; color: var(--text-sub); flex: none; }

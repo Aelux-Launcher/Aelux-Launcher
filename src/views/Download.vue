@@ -18,6 +18,7 @@ import { toast } from '../lib/toast'
 import { ensureMcmod, mcmodInfo } from '../lib/mcmod'
 import type { McmodInfo } from '../lib/mcmod'
 import { readExtras } from './SettingsModel'
+import type { BedrockChannel } from './SettingsModel'
 import {
   BEDROCK_CATS,
   bedrockProjectUrl,
@@ -426,10 +427,19 @@ function retrySearch() {
 
 /* --------------------------- 基岩版（商店包） --------------------------- */
 
-/** 当前看哪个通道：正式 / 预览（面板参考 Java 页的分组，不混在一起）。 */
-const bedrockChannel = ref<'release' | 'preview'>(
-  readExtras(store.settings).bedrockChannel,
-)
+/** 当前看哪个通道：正式 / Beta / 预览（面板参考 Java 页的分组，不混在一起）。 */
+const bedrockChannel = ref<BedrockChannel>(readExtras(store.settings).bedrockChannel)
+
+/** 通道按钮：版本库里的通道标记 0 / 1 / 2 一一对应。 */
+const BEDROCK_CHANNELS: Array<{ key: BedrockChannel; label: string }> = [
+  { key: 'release', label: '正式版' },
+  { key: 'beta', label: 'Beta 版' },
+  { key: 'preview', label: '预览版' },
+]
+
+/** 包类型：老版本是 UWP（appx），1.21.120 起换成 GDK（MSIXVC）——同一通道里两者都有。 */
+type BedrockPackKind = 'all' | 'uwp' | 'gdk'
+const bedrockPackKind = ref<BedrockPackKind>('all')
 
 // 设置是异步加载的：拿不到落盘偏好前先按正式版，拿到后再对齐一次默认通道。
 let bedrockChannelTouched = false
@@ -447,7 +457,12 @@ watch(
 const bedrockLimit = ref(20)
 
 const bedrockList = computed(() =>
-  store.bedrockVersions.filter((v) => v.channel === bedrockChannel.value),
+  store.bedrockVersions.filter(
+    (v) =>
+      v.channel === bedrockChannel.value &&
+      (bedrockPackKind.value === 'all' ||
+        (bedrockPackKind.value === 'gdk' ? v.gdk : !v.gdk)),
+  ),
 )
 
 const bedrockVisible = computed(() => bedrockList.value.slice(0, bedrockLimit.value))
@@ -457,10 +472,28 @@ const bedrockHidden = computed(() => Math.max(0, bedrockList.value.length - bedr
 /** 本机已装的版本号集合：列表上直接标「已安装」，不用点进去才知道。 */
 const bedrockInstalled = computed(() => new Set(store.bedrockPackages.map((p) => p.version)))
 
-function switchBedrockChannel(next: 'release' | 'preview') {
+function switchBedrockChannel(next: BedrockChannel) {
   bedrockChannelTouched = true
   bedrockChannel.value = next
   bedrockLimit.value = 20
+}
+
+function switchBedrockPackKind(next: BedrockPackKind) {
+  bedrockPackKind.value = next
+  bedrockLimit.value = 20
+}
+
+/** 行内包类型：每条都标出来，不用靠猜哪一版开始换格式。 */
+const PACK_KIND_LABEL: Record<BedrockPackKind, string> = {
+  all: '',
+  uwp: 'UWP（appx）',
+  gdk: 'GDK（MSIXVC）',
+}
+
+const CHANNEL_LABEL: Record<string, string> = {
+  release: '正式版',
+  beta: 'Beta 版',
+  preview: '预览版',
 }
 
 function showMoreBedrock() {
@@ -640,22 +673,47 @@ watch(
 
         <div class="bedrock-channel-row">
           <button
+            v-for="c in BEDROCK_CHANNELS"
+            :key="c.key"
             type="button"
             class="bedrock-channel"
-            :class="{ active: bedrockChannel === 'release' }"
-            @click="switchBedrockChannel('release')"
+            :class="{ active: bedrockChannel === c.key }"
+            @click="switchBedrockChannel(c.key)"
           >
-            正式版
-          </button>
-          <button
-            type="button"
-            class="bedrock-channel"
-            :class="{ active: bedrockChannel === 'preview' }"
-            @click="switchBedrockChannel('preview')"
-          >
-            预览版
+            {{ c.label }}
           </button>
           <span class="bedrock-count">共 {{ bedrockList.length }} 个</span>
+        </div>
+
+        <!-- 包类型：同一通道里既有老 UWP 也有新 GDK，分开筛才看得清 -->
+        <div class="bedrock-pack-row">
+          <span class="bedrock-pack-label">包类型</span>
+          <div class="bedrock-channel-row">
+            <button
+              type="button"
+              class="bedrock-channel"
+              :class="{ active: bedrockPackKind === 'all' }"
+              @click="switchBedrockPackKind('all')"
+            >
+              全部
+            </button>
+            <button
+              type="button"
+              class="bedrock-channel"
+              :class="{ active: bedrockPackKind === 'uwp' }"
+              @click="switchBedrockPackKind('uwp')"
+            >
+              UWP
+            </button>
+            <button
+              type="button"
+              class="bedrock-channel"
+              :class="{ active: bedrockPackKind === 'gdk' }"
+              @click="switchBedrockPackKind('gdk')"
+            >
+              GDK
+            </button>
+          </div>
         </div>
       </div>
 
@@ -663,10 +721,19 @@ watch(
         <AlxLoading text="正在读取基岩版版本清单…" />
       </div>
 
-      <div v-else-if="bedrockList.length === 0" class="empty-state">
+      <div v-else-if="store.bedrockVersions.length === 0" class="empty-state">
         <AlxIcon name="alert-circle" :size="32" />
         <div>没有读到基岩版版本清单</div>
         <button type="button" class="btn-download btn-ghost" @click="store.refreshBedrockVersions(true)">重试</button>
+      </div>
+
+      <div v-else-if="bedrockList.length === 0" class="empty-state">
+        <AlxIcon name="info" :size="32" />
+        <div>
+          这一组合下还没有版本（{{ CHANNEL_LABEL[bedrockChannel] }} ·
+          {{ bedrockPackKind === 'all' ? '全部包类型' : PACK_KIND_LABEL[bedrockPackKind] }}）
+        </div>
+        <div class="bedrock-empty-hint">换个通道或包类型看看，点「刷新清单」也能重新读一次</div>
       </div>
 
       <div v-else class="version-card">
@@ -677,14 +744,14 @@ watch(
         >
           <div class="item-left">
             <div class="item-icon">
-              <img :src="versionRowIcon(v.channel === 'preview' ? 'snapshot' : 'release')" width="20" height="20" alt="" />
+              <img :src="versionRowIcon(v.channel === 'release' ? 'release' : 'snapshot')" width="20" height="20" alt="" />
             </div>
             <div class="item-info">
               <div class="item-title">{{ v.version }}</div>
               <div class="item-desc">
-                {{ v.channel === 'preview' ? '预览版' : '正式版' }}
+                {{ CHANNEL_LABEL[v.channel] ?? '正式版' }} · {{ v.gdk ? PACK_KIND_LABEL.gdk : PACK_KIND_LABEL.uwp }}
                 <template v-if="bedrockInstalled.has(v.version)"> · 本机已安装</template>
-                <template v-else-if="v.gdk"> · GDK（MSIXVC）包，走 Microsoft Store 安装</template>
+                <template v-else-if="v.gdk"> · 走 Microsoft Store 安装</template>
               </div>
             </div>
           </div>

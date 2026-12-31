@@ -36,8 +36,8 @@ export type BackgroundMode = 'default' | 'custom'
 /** 启动器当前平台（侧栏账户行的 Java / 基岩版切换） */
 export type PlatformKind = 'java' | 'bedrock'
 
-/** 基岩版默认看的通道（正式 / 预览），下载页进来时按它选中 */
-export type BedrockChannel = 'release' | 'preview'
+/** 基岩版默认看的通道（正式 / Beta / 预览），下载页进来时按它选中 */
+export type BedrockChannel = 'release' | 'beta' | 'preview'
 
 /** 下载缓存目录来源 */
 export type CacheFolderMode = 'default' | 'custom'
@@ -217,7 +217,7 @@ export const GC_MODE_VALUES = ['zgc', 'generational-zgc', 'g1', 'tuned-g1', 'non
 export const UPDATE_CHANNEL_VALUES = ['release', 'dev'] as const
 export const UPDATE_SOURCE_VALUES = ['auto', 'self', 'r2', 'github'] as const
 export const PLATFORM_VALUES = ['java', 'bedrock'] as const
-export const BEDROCK_CHANNEL_VALUES = ['release', 'preview'] as const
+export const BEDROCK_CHANNEL_VALUES = ['release', 'beta', 'preview'] as const
 export const BACKGROUND_MODE_VALUES = ['default', 'custom'] as const
 
 export const CACHE_FOLDER_VALUES = ['default', 'custom'] as const
