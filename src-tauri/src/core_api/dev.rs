@@ -5,7 +5,6 @@
 
 use aelux_core::CoreApi;
 use serde_json::Value;
-use tauri::Emitter;
 
 use crate::dto::{
     Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
@@ -23,24 +22,20 @@ fn core() -> &'static CoreApi {
     CORE.get_or_init(CoreApi::new)
 }
 
-/// 初始化：把内核事件流转发为 Tauri 事件（下载进度 / 日志 / 消息）。
-pub fn init(app: &tauri::AppHandle) {
-    let handle = app.clone();
+/// 初始化：把内核事件流转发到前端 Channel（下载进度 / 日志 / 启动进度）。
+///
+/// 走 `crate::events::push` 而不是 Tauri 事件总线：后者在 Tauri 2 + WebView2 上
+/// 因 JS 侧分发函数缺失而静默失效（详见 `events.rs` 顶部说明）。
+pub fn init(_app: &tauri::AppHandle) {
     let rx = core().events().subscribe();
     tauri::async_runtime::spawn(async move {
         let mut rx = rx;
         loop {
             match rx.recv().await {
-                Ok(event) => {
-                    if let Ok(value) = serde_json::to_value(&event) {
-                        if let Err(e) = handle.emit("core-event", value) {
-                            // 事件总线是「尽力而为」：失败只记日志，进度另有轮询兜底
-                            tracing::warn!("内核事件转发失败: {e}");
-                        }
-                    } else {
-                        tracing::warn!("内核事件序列化失败");
-                    }
-                }
+                Ok(event) => match serde_json::to_value(&event) {
+                    Ok(value) => crate::events::push(value),
+                    Err(e) => tracing::warn!("内核事件序列化失败: {e}"),
+                },
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
                     tracing::warn!("内核事件订阅落后，丢弃 {n} 条");
                 }

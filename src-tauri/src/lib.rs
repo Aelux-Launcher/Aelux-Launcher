@@ -4,6 +4,7 @@ mod commands;
 mod core_api;
 mod dialog;
 mod dto;
+mod events;
 mod frp;
 mod terracotta;
 mod online;
@@ -34,6 +35,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::list_logs,
         commands::read_crash_report,
         commands::get_core_version,
+        events::core_event_subscribe,
         commands::fetch_json,
         commands::curseforge_fetch,
         commands::download_file,

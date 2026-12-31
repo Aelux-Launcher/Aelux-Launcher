@@ -753,9 +753,39 @@ export const useAppStore = defineStore('app', () => {
     if (!isTauri || eventsBound) return
     eventsBound = true
     try {
-      const { listen } = await import('@tauri-apps/api/event')
-      await listen<CoreEvent>('core-event', (event) => {
-        const ev = event.payload
+      // 走 Channel（IPC 回调），不依赖 Tauri 事件总线：后者在本机 Tauri 2.12 + WebView2
+      // 上前端收不到任何事件（JS 侧分发函数缺失，Rust emit 成功但回调不触发）。
+      const { Channel } = await import('@tauri-apps/api/core')
+      const channel = new Channel<string>()
+      channel.onmessage = (raw) => {
+        let ev: CoreEvent
+        try {
+          ev = JSON.parse(raw) as CoreEvent
+        } catch {
+          return
+        }
+        handleCoreEvent(ev)
+      }
+      await call('core_event_subscribe', { channel })
+    } catch {
+      /* 浏览器预览环境没有 Tauri IPC；失败时允许下次 init 重试 */
+      eventsBound = false
+      return
+    }
+
+    // 窗口在后台时系统会把定时器节流到很低的频率，进度条会看起来「卡住」；
+    // 回到前台 / 重新可见时立刻把积压的进度补写一次（下载本身在内核里未停）。
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return
+      flushDownloadProgress()
+      void pollRunningOnce()
+    })
+    window.addEventListener('focus', () => flushDownloadProgress())
+  }
+
+  /** 单条内核事件的分发（与传输方式无关，便于测试与后续替换）。 */
+  function handleCoreEvent(ev: CoreEvent) {
+    {
         if (ev.type === 'DownloadProgress') {
           queueDownloadProgress(ev)
         } else if (ev.type === 'LaunchProgress') {
@@ -788,6 +818,7 @@ export const useAppStore = defineStore('app', () => {
             runningInstances.value = runningInstances.value.filter(
               (r) => r.instanceId !== exit.instanceId,
             )
+            syncRunningPoll()
             // 非 0 退出码 → 弹窗展示崩溃日志（用户主动结束进程时跳过）
             if (exit.code !== 0) {
               if (intentionallyKilled.delete(exit.instanceId)) return
@@ -804,19 +835,9 @@ export const useAppStore = defineStore('app', () => {
           runningInstances.value = runningInstances.value.filter(
             (r) => r.instanceId !== ev.instanceId,
           )
+          syncRunningPoll()
           void applyLauncherVisibility('on-game-exit')
         }
-      })
-
-      // 窗口在后台时系统会把定时器节流到很低的频率，进度条会看起来「卡住」；
-      // 回到前台 / 重新可见时立刻把积压的进度补写一次（下载本身在内核里未停）。
-      document.addEventListener('visibilitychange', () => {
-        if (!document.hidden) flushDownloadProgress()
-      })
-      window.addEventListener('focus', () => flushDownloadProgress())
-    } catch {
-      /* 浏览器预览环境没有 Tauri 事件总线；失败时允许下次 init 重试 */
-      eventsBound = false
     }
   }
 
@@ -840,8 +861,9 @@ export const useAppStore = defineStore('app', () => {
 
     // 内核事件订阅（下载进度 / 启动日志），失败不影响启动
     void subscribeCoreEvents()
-    // 运行状态轮询兜底（事件不可达时仍能拿到运行态与退出）
-    ensureRunningPoll()
+    // 启动时查一次运行态：上一会话遗留的游戏进程仍在跑时要能立刻反映出来。
+    // 没有运行中实例就不会留下常驻定时器（空闲期零轮询）。
+    void refreshRunningInstances()
 
     // 版本信息：启动器版本来自 Tauri 运行时，内核版本来自内核命令
     try {
@@ -1097,6 +1119,8 @@ export const useAppStore = defineStore('app', () => {
         ...runningInstances.value.filter((r) => r.instanceId !== id),
         { instanceId: id, pid: outcome.pid },
       ]
+      // 有游戏在跑了：这时才需要开启运行态兜底轮询
+      syncRunningPoll()
       // 事件丢失时兜底标记完成，避免进度面板一直停在“启动中”
       if (launchProgress.value && !launchProgress.value.done) {
         launchProgress.value = {
@@ -1215,17 +1239,17 @@ export const useAppStore = defineStore('app', () => {
     } catch {
       runningInstances.value = []
     }
+    syncRunningPoll()
   }
 
   /* --------------------------- 运行状态轮询兜底 ---------------------------
-   * 内核事件（LaunchProgress / GameExited）在本机 Tauri 2 + WebView2 组合下
-   * 前端收不到（Rust 侧 emit 成功、JS 监听已注册但回调不触发），
-   * 因此运行态改以 `running_instances` 轮询为准：
-   *   - 启动中 1s 轮询：进程一出现立刻把面板切到「启动完成」，不再干等内核返回；
-   *   - 空闲 4s 轮询：玩家在游戏里自己退出时也能清掉「游戏运行中」并执行可见性策略。
-   * 事件若恢复，两条链路只会重复确认同一状态，不会互相打架。
+   * 事件（LaunchProgress / GameExited）现在走内核 → 壳层 Channel，能实时到达；
+   * 轮询只作为「进程没了但事件丢了」的兜底，并且只在真的有游戏在跑时才开：
+   *   - 空闲（没有运行中实例）时定时器根本不存在，零唤醒、零 IPC；
+   *   - 有游戏在跑时 3s 查一次；窗口在后台就跳过这一拍（没必要唤起进程扫描）。
    */
 
+  const RUNNING_POLL_MS = 3000
   let runningPollTimer: ReturnType<typeof setInterval> | null = null
 
   async function pollRunningOnce(): Promise<void> {
@@ -1266,17 +1290,32 @@ export const useAppStore = defineStore('app', () => {
       pushLaunchLog(`[启动] ${g.instanceId} 已退出`)
       void applyLauncherVisibility('on-game-exit')
     }
+    syncRunningPoll()
   }
 
-  /** 启动轮询（幂等：窗口 focus / init 重复调用不会叠加定时器）。 */
-  function ensureRunningPoll() {
-    if (!isTauri || runningPollTimer !== null) return
+  /** 按「是否有运行中的游戏」开关轮询（幂等，可在任意状态变化后调用）。 */
+  function syncRunningPoll() {
+    if (!isTauri) return
+    if (runningInstances.value.length === 0) {
+      if (runningPollTimer !== null) {
+        clearInterval(runningPollTimer)
+        runningPollTimer = null
+      }
+      return
+    }
+    if (runningPollTimer !== null) return
     runningPollTimer = setInterval(() => {
+      if (runningInstances.value.length === 0) {
+        syncRunningPoll()
+        return
+      }
+      // 后台窗口不查进程：定时器节流得厉害，查了也没人看
+      if (document.hidden) return
       void pollRunningOnce()
-    }, 4000)
+    }, RUNNING_POLL_MS)
   }
 
-  /** 启动期高频轮询（1s）；结束或失败后回到 4s 常态。 */
+  /** 启动期低频确认（1.5s）：内核返回前先让面板显示「进程已拉起」。 */
   let launchPollTimer: ReturnType<typeof setInterval> | null = null
   function startLaunchPoll(id: string) {
     stopLaunchPoll()
@@ -1288,7 +1327,7 @@ export const useAppStore = defineStore('app', () => {
         return
       }
       void pollRunningOnce()
-    }, 1000)
+    }, 1500)
   }
   function stopLaunchPoll() {
     if (launchPollTimer !== null) {
@@ -1836,7 +1875,7 @@ export const useAppStore = defineStore('app', () => {
   /** 导入整合包（.mrpack / 自导出 ZIP）：内核创建实例并落盘内容。 */
   async function importModpack(): Promise<GameInstance | null> {
     if (installing.value) return null
-    let picked: string | null = null
+    let picked: string
     if (isTauri) {
       const selected = await openDialog({
         multiple: false,
@@ -2393,7 +2432,7 @@ export const useAppStore = defineStore('app', () => {
   /** 读取本地房间记录（新字段缺失的旧条目直接丢弃，不再维护假节点/端口）。 */
   async function loadRooms() {
     const raw = await kvGet('multiplayer-rooms')
-    let list: MultiplayerRoom[] = []
+    let list: MultiplayerRoom[]
     try {
       list = raw ? (JSON.parse(raw) as MultiplayerRoom[]) : []
     } catch {
@@ -2579,9 +2618,11 @@ export const useAppStore = defineStore('app', () => {
           searchCurseForge(cfParams),
         ])
         if (token !== resourceSearchToken) return
+        // 「全部」是两源交替分页：每页各取 pageSize 条，所以最后一页由条数更多的那个源决定。
+        // 用两源相加会让页码多出近一倍（翻到后面全是空页），这里取最大值。
         let total = 0
-        if (mr.status === 'fulfilled') total += mr.value.total
-        if (cf.status === 'fulfilled') total += cf.value.total
+        if (mr.status === 'fulfilled') total = Math.max(total, mr.value.total)
+        if (cf.status === 'fulfilled') total = Math.max(total, cf.value.total)
         if (mr.status === 'rejected' && cf.status === 'rejected') {
           throw mr.reason instanceof Error ? mr.reason : new Error(String(mr.reason))
         }

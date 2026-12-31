@@ -27,6 +27,19 @@ type InvokeFn =
     unsafe extern "C" fn(method: *const c_char, payload_json: *const c_char) -> *mut c_char;
 type VersionFn = unsafe extern "C" fn() -> *mut c_char;
 type FreeFn = unsafe extern "C" fn(ptr: *mut c_char);
+type SetEventCallbackFn = unsafe extern "C" fn(Option<extern "C" fn(*const c_char)>) -> i32;
+
+/// 内核事件回调：参数是 JSON 字符串，仅在回调期间有效，必须立即拷贝。
+extern "C" fn on_core_event(json: *const c_char) {
+    if json.is_null() {
+        return;
+    }
+    let raw = unsafe { CStr::from_ptr(json) }.to_string_lossy();
+    match serde_json::from_str::<Value>(raw.as_ref()) {
+        Ok(value) => crate::events::push(value),
+        Err(e) => tracing::warn!("内核事件解析失败: {e}"),
+    }
+}
 
 struct CoreLib {
     invoke: InvokeFn,
@@ -123,6 +136,18 @@ pub fn init(app: &tauri::AppHandle) {
             version,
             free,
         });
+        // 内核事件流（下载进度 / 启动进度 / 游戏日志）：注册回调后由内核线程推送。
+        // 老版本内核没有该符号时降级——只少了实时进度，其余功能不受影响。
+        match lib.get::<SetEventCallbackFn>(b"aelux_set_event_callback") {
+            Ok(set_callback) => {
+                if set_callback(Some(on_core_event)) == 1 {
+                    tracing::info!("内核事件回调已注册");
+                } else {
+                    tracing::warn!("内核事件回调注册失败（可能已注册过）");
+                }
+            }
+            Err(_) => tracing::warn!("内核对动态库不支持事件回调，实时进度不可用"),
+        }
     }
     tracing::info!(path = %path.display(), "aelux-core 动态库已加载");
 }
