@@ -14,6 +14,7 @@ use serde_json::Value;
 use tauri::Manager;
 
 use crate::dto::{
+    BedrockPackage,
     Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
     FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
     LauncherConfig, LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
@@ -533,6 +534,21 @@ pub fn clear_cache() -> Result<u32, CoreError> {
 pub fn scan_java() -> Result<Vec<JavaRuntime>, CoreError> {
     let value = invoke_sync("java.scan", &Value::Null)?;
     serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+/* ------------------------------ 基岩版 ------------------------------ */
+
+pub fn bedrock_list() -> Result<Vec<BedrockPackage>, CoreError> {
+    let value = invoke_sync("bedrock.list", &Value::Null)?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_launch(package_family: String) -> Result<(), CoreError> {
+    invoke_sync(
+        "bedrock.launch",
+        &serde_json::json!({ "packageFamily": package_family }),
+    )?;
+    Ok(())
 }
 
 pub fn required_java(mc_version: String) -> u32 {

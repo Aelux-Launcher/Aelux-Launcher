@@ -7,6 +7,7 @@ use aelux_core::CoreApi;
 use serde_json::Value;
 
 use crate::dto::{
+    BedrockPackage,
     Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
     FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
     LauncherConfig, LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
@@ -360,6 +361,19 @@ pub fn scan_java() -> Result<Vec<JavaRuntime>, CoreError> {
 
 pub fn required_java(mc_version: String) -> u32 {
     core().required_java(&mc_version)
+}
+
+/* ------------------------------ 基岩版 ------------------------------ */
+
+pub fn bedrock_list() -> Result<Vec<BedrockPackage>, CoreError> {
+    let value = serde_json::to_value(core().bedrock_list()).map_err(|e| e.to_string())?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_launch(package_family: String) -> Result<(), CoreError> {
+    core()
+        .bedrock_launch(&package_family)
+        .map_err(|e| e.to_string())
 }
 
 pub fn get_instance_dir(id: String) -> Result<String, CoreError> {

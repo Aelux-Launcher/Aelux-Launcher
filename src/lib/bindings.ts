@@ -139,6 +139,8 @@ export const commands = {
 	 *  期间整个窗口都点不动；改为丢到阻塞线程池，界面保持可交互。
 	 */
 	scanJava: () => typedError<JavaRuntime[], string>(__TAURI_INVOKE("scan_java")),
+	bedrockList: () => typedError<BedrockPackage[], string>(__TAURI_INVOKE("bedrock_list")),
+	bedrockLaunch: (packageFamily: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_launch", { packageFamily })),
 	requiredJava: (mcVersion: string) => __TAURI_INVOKE<number>("required_java", { mcVersion }),
 	getInstanceDir: (id: string) => typedError<string, string>(__TAURI_INVOKE("get_instance_dir", { id })),
 	/**  列出实例里某一类本地内容（目录遍历，模组多时也不阻塞界面）。 */
@@ -223,6 +225,18 @@ export type AuthServer = {
 	id: string,
 	name: string,
 	url: string,
+};
+
+/**  本机已安装的基岩版包（正式 / 预览）。 */
+export type BedrockPackage = {
+	name: string,
+	version: string,
+	installLocation: string,
+	packageFamily: string,
+	/**  release / preview */
+	channel: string,
+	/**  1.21.120 起为 GDK（MSIXVC）包 */
+	gdk: boolean,
 };
 
 /**  清空文件夹的结果。 */

@@ -9,6 +9,7 @@ use crate::online::{self, OnlineRuntime, OnlineStartArgs};
 use crate::frp::{self, FrpRuntime, FrpStartArgs, FrpStatus};
 use crate::terracotta::{self, TcRuntime, TcStatus};
 use crate::dto::{
+    BedrockPackage,
     Account, AccountSession, AuthServer, ClearFolderResult, CrashReport, DeviceCodeSession,
     EasyTierStatus, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
     LaunchOutcome, LauncherConfig, LocalContentItem, LogFile, ModUpdate, ModpackImportResult,
@@ -812,6 +813,24 @@ pub async fn scan_java() -> Result<Vec<JavaRuntime>, String> {
 #[specta::specta]
 pub fn required_java(mc_version: String) -> u32 {
     crate::core_api::required_java(mc_version)
+}
+
+/* -------------------------------- 基岩版 -------------------------------- */
+
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_list() -> Result<Vec<BedrockPackage>, String> {
+    tauri::async_runtime::spawn_blocking(core_api::bedrock_list)
+        .await
+        .map_err(|e| format!("基岩版检测失败：{e}"))?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_launch(package_family: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_launch(package_family))
+        .await
+        .map_err(|e| format!("基岩版启动失败：{e}"))?
 }
 
 #[tauri::command]

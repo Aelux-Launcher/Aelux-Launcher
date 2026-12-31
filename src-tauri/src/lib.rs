@@ -91,6 +91,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::clear_cache,
         commands::set_window_icon,
         commands::scan_java,
+        commands::bedrock_list,
+        commands::bedrock_launch,
         commands::required_java,
         commands::get_instance_dir,
         commands::list_content,
