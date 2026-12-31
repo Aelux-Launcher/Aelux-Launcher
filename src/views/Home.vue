@@ -73,9 +73,8 @@ const modeLabel = computed(() => MODE_LABEL[displayMode.value])
 
 async function handleLaunch() {
   if (!selected.value) {
-    store.pushLaunchLog('没有可启动的实例，请先安装一个游戏版本。')
-    toast.warning('请先安装一个游戏版本')
-    store.setView('download')
+    store.pushLaunchLog('没有可启动的实例，先去下载一个游戏版本。')
+    goDownload()
     return
   }
   store.pushLaunchLog(`准备启动 ${selected.value.name}（${selected.value.version}）…`)
@@ -164,7 +163,17 @@ async function offlineLogin() {
   }
 }
 
+/** 没有游戏版本时所有入口（主按钮 / 实例选择 / 版本设置）统一落到下载页，不再弹提示。 */
+function goDownload() {
+  store.setNav('download', 'original')
+  store.setView('download')
+}
+
 function openSelect() {
+  if (!selected.value) {
+    goDownload()
+    return
+  }
   store.openSubPage({ kind: 'select' })
 }
 
@@ -174,10 +183,8 @@ function openAccounts() {
 }
 
 function openInstanceSetup() {
-  // 还没有游戏版本时，直接带去下载页选版本下载。
   if (!selected.value) {
-    toast.info('还没有游戏版本，先去下载一个吧')
-    store.setView('download')
+    goDownload()
     return
   }
   store.openSubPage({ kind: 'instance', instanceId: selected.value.id, tab: 'overall' })
@@ -400,8 +407,14 @@ onMounted(() => {
         <!-- 动作区 -->
         <div class="action-section">
           <div class="action-group">
-            <!-- 登录按钮（未登录时：没有任何账户 → 添加账户；否则依据当前登录方式） -->
-            <template v-if="!store.session">
+            <!-- 动作区永远只有一个主按钮，按状态三选一：
+                 没版本 → 下载游戏；有版本没登录 → 登录/添加账户；都就绪 → 启动游戏。 -->
+            <button v-if="!selected" type="button" class="btn-launch" @click="goDownload">
+              <span class="main-text">下载游戏</span>
+              <span class="sub-text">还没安装任何版本，先去下载一个</span>
+            </button>
+
+            <template v-else-if="!store.session">
               <button
                 v-if="store.accounts.length === 0"
                 type="button"
@@ -426,20 +439,13 @@ onMounted(() => {
             </template>
 
             <!-- 主按钮永远是启动：同一实例可以反复启动（多开），结束入口在底部动作行 -->
-            <button
-              type="button"
-              class="btn-launch"
-              :disabled="!selected"
-              @click="handleLaunch"
-            >
-              <span class="main-text">{{ selected ? '启动游戏' : '下载游戏' }}</span>
+            <button v-else type="button" class="btn-launch" @click="handleLaunch">
+              <span class="main-text">启动游戏</span>
               <span class="sub-text">
                 {{
-                  selected
-                    ? selected.name === selected.version
-                      ? `[${selectedLoader}] ${selected.version}`
-                      : selected.name
-                    : '未找到可用的游戏版本'
+                  selected.name === selected.version
+                    ? `[${selectedLoader}] ${selected.version}`
+                    : selected.name
                 }}
               </span>
             </button>
