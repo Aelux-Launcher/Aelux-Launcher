@@ -322,6 +322,8 @@ async function handleStopGame() {
 onMounted(() => {
   // 同步运行中列表：停止按钮的显隐依赖它（启动器重启后仍能结束残留进程）
   void store.refreshRunningInstances()
+  // 上次停在基岩版：进页面就把本机已安装的包读出来
+  if (store.platform === 'bedrock' && !store.bedrockPackages.length) void store.refreshBedrock()
 })
 </script>
 
@@ -375,6 +377,44 @@ onMounted(() => {
           </div>
           <!-- 结束按钮不放这里：统一放在底部动作行（与实例选择 / 版本设置同排） -->
         </div>
+      </section>
+
+      <!-- 基岩版：只列本机已安装的商店版本（内核读 Appx 包信息），没装就给安装指引 -->
+      <section v-else-if="store.platform === 'bedrock'" class="bedrock-panel" :class="{ 'is-empty': !store.bedrockPackages.length }">
+        <div class="bedrock-head">
+          <span class="bedrock-title">基岩版</span>
+          <button
+            type="button"
+            class="bedrock-refresh"
+            aria-label="重新检测本机基岩版"
+            title="重新检测本机基岩版"
+            :disabled="store.bedrockLoading"
+            @click="store.refreshBedrock()"
+          >
+            <AlxIcon name="refresh" :size="14" :class="{ spinning: store.bedrockLoading }" />
+          </button>
+        </div>
+        <div v-if="store.bedrockLoading" class="bedrock-hint">正在读取本机安装信息…</div>
+        <div v-else-if="!store.bedrockPackages.length" class="bedrock-hint">
+          未检测到本机安装的基岩版。到 Microsoft Store 安装「Minecraft for Windows」后点右上角刷新。
+        </div>
+        <template v-else>
+          <button
+            v-for="pkg in store.bedrockPackages"
+            :key="pkg.packageFamily"
+            type="button"
+            class="bedrock-launch"
+            :title="pkg.installLocation"
+            @click="store.launchBedrock(pkg.packageFamily)"
+          >
+            <span class="bedrock-launch-main">
+              {{ pkg.channel === 'preview' ? 'Minecraft 预览版' : 'Minecraft' }}
+            </span>
+            <span class="bedrock-launch-sub">
+              {{ pkg.version }}<template v-if="pkg.gdk"> · GDK</template>
+            </span>
+          </button>
+        </template>
       </section>
 
       <div v-else class="launch-side-normal">
@@ -456,7 +496,7 @@ onMounted(() => {
       <!-- 底部动作行：
            启动中 → 只有一行「结束启动」，占满整行（不与实例选择 / 版本设置挤一排）；
            启动成功 / 已运行 → 实例选择 + 版本设置，结束游戏收成右下角圆形图标按钮，与这一排对齐。 -->
-      <div class="launch-actions">
+      <div v-if="store.platform !== 'bedrock'" class="launch-actions">
         <button
           v-if="stopIsLaunch"
           type="button"

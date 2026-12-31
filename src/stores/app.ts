@@ -10,7 +10,7 @@ import { defineStore } from 'pinia'
 import { router } from '../router'
 import { call, kvGet, isTauri } from '../lib/bridge'
 import { openDialog, saveDialog } from '../lib/dialogs'
-import type { Account, DeviceCodeSession, UpdateCheckResult } from '../lib/bindings'
+import type { Account, BedrockPackage, DeviceCodeSession, UpdateCheckResult } from '../lib/bindings'
 import { readExtras } from '../views/SettingsModel'
 import { fetchOnlineSkinUrl } from '../lib/skins'
 import { toast } from '../lib/toast'
@@ -467,6 +467,47 @@ export const useAppStore = defineStore('app', () => {
 
   /** 正在运行的游戏进程（内核 running_instances 的缓存）。 */
   const runningInstances = ref<RunningGame[]>([])
+
+  /* ------------------------------- 平台 ------------------------------- */
+  /** 当前平台（侧栏账户行的 Java / 基岩版切换，持久化在设置扩展字段里）。 */
+  const platform = computed(() => readExtras(settings.value).platform)
+  /** 本机已安装的基岩版包（商店版本，只读系统信息）。 */
+  const bedrockPackages = ref<BedrockPackage[]>([])
+  const bedrockLoading = ref(false)
+
+  /** 切换平台：立即写设置，切到基岩版时顺手刷新一次本机包信息。 */
+  async function setPlatform(next: 'java' | 'bedrock') {
+    try {
+      await saveSettings({ platform: next } as unknown as Partial<Settings>)
+    } catch (e) {
+      // 写设置失败（如浏览器预览无内核）只影响持久化，界面仍按本次选择渲染
+      toast.warning(`平台已切换，但偏好没存住：${(e as Error).message}`)
+    }
+    if (next === 'bedrock') await refreshBedrock()
+  }
+
+  /** 刷新本机已安装的基岩版（正式 / 预览）。 */
+  async function refreshBedrock() {
+    bedrockLoading.value = true
+    try {
+      bedrockPackages.value = await call<BedrockPackage[]>('bedrock_list')
+    } catch (e) {
+      bedrockPackages.value = []
+      toast.warning(`检测基岩版失败：${(e as Error).message}`)
+    } finally {
+      bedrockLoading.value = false
+    }
+  }
+
+  /** 启动一个已安装的基岩版包（AUMID 由内核拼）。 */
+  async function launchBedrock(packageFamily: string) {
+    try {
+      await call('bedrock_launch', { packageFamily })
+      toast.success('已请求启动基岩版')
+    } catch (e) {
+      toast.error(`启动基岩版失败：${(e as Error).message}`)
+    }
+  }
 
   /* --------------------------------- 联机 --------------------------------- */
   /** 联机广场房间（自己的房间排在最前）。 */
@@ -3153,6 +3194,12 @@ export const useAppStore = defineStore('app', () => {
     killInstance,
     stopInstance,
     runningInstances,
+    platform,
+    setPlatform,
+    bedrockPackages,
+    bedrockLoading,
+    refreshBedrock,
+    launchBedrock,
     refreshRunningInstances,
     loadVersions,
     enqueueInstall,

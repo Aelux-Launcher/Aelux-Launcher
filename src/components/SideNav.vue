@@ -1,4 +1,4 @@
-﻿﻿<script setup lang="ts">
+﻿<script setup lang="ts">
 /**
  * 左侧导航栏（220px）：
  *   导航按模块分组切换 —— 启动页显示「基础」组，进入下载 / 设置 / 更多后
@@ -53,6 +53,10 @@ const refreshingAccount = ref(false)
 /** 转圈最短展示时长（ms）：刷新太快时动画不至一闪而过。 */
 const REFRESH_SPIN_MIN_MS = 700
 
+/** 平台切换：侧栏账户行的 Java 版 / 基岩版开关。 */
+async function togglePlatform() {
+  await store.setPlatform(store.platform === 'bedrock' ? 'java' : 'bedrock')
+}
 async function refreshAccountView() {
   if (refreshingAccount.value) return
   refreshingAccount.value = true
@@ -711,6 +715,18 @@ function selectFolder(f: StoredFolder) {
     <div v-else-if="sideModule === 'home' && !store.subPage" class="account-section">
       <div class="account-title">
         <span>账户</span>
+        <!-- 平台切换：Java 版 ↔ 基岩版。切到基岩版后首页只列本机已装好的商店版本 -->
+        <button
+          type="button"
+          class="account-platform-switch"
+          :class="{ 'is-bedrock': store.platform === 'bedrock' }"
+          :aria-label="store.platform === 'bedrock' ? '切换到 Java 版' : '切换到基岩版'"
+          :title="store.platform === 'bedrock' ? '当前：基岩版，点击切回 Java 版' : '当前：Java 版，点击切换到基岩版'"
+          @click="togglePlatform"
+        >
+          <AlxIcon name="minecraft" :size="12" />
+          <span>{{ store.platform === 'bedrock' ? '基岩版' : 'Java 版' }}</span>
+        </button>
         <button
           type="button"
           class="account-title-refresh"
