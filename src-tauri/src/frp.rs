@@ -303,10 +303,10 @@ fn pid_alive(pid: u32) -> bool {
     }
     #[cfg(target_os = "windows")]
     {
-        let out = Command::new("tasklist")
-            .args(["/FI", &format!("PID eq {pid}"), "/NH"])
-            .output();
-        match out {
+        let mut cmd = Command::new("tasklist");
+        cmd.args(["/FI", &format!("PID eq {pid}"), "/NH"]);
+        hidden(&mut cmd);
+        match cmd.output() {
             Ok(o) => String::from_utf8_lossy(&o.stdout).contains(&pid.to_string()),
             Err(_) => false,
         }
@@ -488,9 +488,10 @@ pub fn frp_start(args: FrpStartArgs) -> Result<FrpRuntime, String> {
     // 同一时间只跑一个 frpc：先把上一个收掉
     if let Some(old) = read_state() {
         if pid_alive(old.pid) {
-            let _ = Command::new("taskkill")
-                .args(["/PID", &old.pid.to_string(), "/F"])
-                .output();
+            let mut kill = Command::new("taskkill");
+            kill.args(["/PID", &old.pid.to_string(), "/F"]);
+            hidden(&mut kill);
+            let _ = kill.output();
             std::thread::sleep(Duration::from_millis(300));
         }
     }
@@ -549,9 +550,10 @@ pub fn frp_start(args: FrpStartArgs) -> Result<FrpRuntime, String> {
 pub fn frp_stop() -> Result<FrpRuntime, String> {
     if let Some(state) = read_state() {
         if pid_alive(state.pid) {
-            let _ = Command::new("taskkill")
-                .args(["/PID", &state.pid.to_string(), "/F"])
-                .output();
+            let mut kill = Command::new("taskkill");
+            kill.args(["/PID", &state.pid.to_string(), "/F"]);
+            hidden(&mut kill);
+            let _ = kill.output();
             std::thread::sleep(Duration::from_millis(300));
         }
     }

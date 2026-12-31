@@ -232,11 +232,10 @@ pub async fn install() -> Result<TcStatus, String> {
 /// 用系统自带的 `tar`（Windows 10+ / macOS / Linux 都有）：为解一个包引入
 /// tar + flate2 两个依赖不值得。
 fn unpack_package(archive: &PathBuf, dir: &PathBuf) -> Result<(), String> {
-    let out = Command::new("tar")
-        .arg("-xzf")
-        .arg(archive)
-        .arg("-C")
-        .arg(dir)
+    let mut cmd = Command::new("tar");
+    cmd.arg("-xzf").arg(archive).arg("-C").arg(dir);
+    hidden(&mut cmd);
+    let out = cmd
         .output()
         .map_err(|e| format!("调用系统 tar 失败: {e}"))?;
     if !out.status.success() {
@@ -398,11 +397,11 @@ fn hidden(_cmd: &mut Command) {}
 fn kill_running() {
     #[cfg(target_os = "windows")]
     {
-        let _ = Command::new("taskkill")
-            .args(["/IM", &exe_name(), "/F"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        let mut cmd = Command::new("taskkill");
+        cmd.args(["/IM", &exe_name(), "/F"]);
+        cmd.stdout(Stdio::null()).stderr(Stdio::null());
+        hidden(&mut cmd);
+        let _ = cmd.status();
     }
     #[cfg(not(target_os = "windows"))]
     {

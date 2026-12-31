@@ -159,10 +159,10 @@ fn newest_log() -> Option<PathBuf> {
 fn process_alive() -> bool {
     #[cfg(target_os = "windows")]
     {
-        let out = Command::new("tasklist")
-            .args(["/FI", "IMAGENAME eq easytier-core.exe", "/NH"])
-            .output();
-        match out {
+        let mut cmd = Command::new("tasklist");
+        cmd.args(["/FI", "IMAGENAME eq easytier-core.exe", "/NH"]);
+        hidden(&mut cmd);
+        match cmd.output() {
             Ok(out) => {
                 let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
                 text.contains("easytier-core.exe")
@@ -271,14 +271,14 @@ fn build_args(args: &OnlineStartArgs) -> Vec<String> {
 fn lan_cidr() -> Option<String> {
     #[cfg(target_os = "windows")]
     {
-        let out = Command::new("powershell")
-            .args([
-                "-NoProfile",
-                "-Command",
-                "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.PrefixOrigin -eq 'Dhcp' } | Select-Object -First 1 -ExpandProperty IPAddress)",
-            ])
-            .output()
-            .ok()?;
+        let mut cmd = Command::new("powershell");
+        cmd.args([
+            "-NoProfile",
+            "-Command",
+            "(Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.PrefixOrigin -eq 'Dhcp' } | Select-Object -First 1 -ExpandProperty IPAddress)",
+        ]);
+        hidden(&mut cmd);
+        let out = cmd.output().ok()?;
         let ip = String::from_utf8_lossy(&out.stdout).trim().to_string();
         let parts: Vec<&str> = ip.split('.').collect();
         if parts.len() == 4 {
@@ -313,9 +313,10 @@ pub fn online_status() -> Result<OnlineRuntime, String> {
         };
         if fatal_in(&full) {
             if !state.elevated {
-                let _ = Command::new("taskkill")
-                    .args(["/IM", "easytier-core.exe", "/F"])
-                    .output();
+                let mut cmd = Command::new("taskkill");
+                cmd.args(["/IM", "easytier-core.exe", "/F"]);
+                hidden(&mut cmd);
+                let _ = cmd.output();
                 std::thread::sleep(std::time::Duration::from_millis(300));
             }
             return Ok(snapshot(
@@ -426,9 +427,10 @@ fn monitor_start(room: &str, elevated: bool) -> Result<OnlineRuntime, String> {
         let full = room_logs(room);
         if fatal_in(&full) {
             if !elevated {
-                let _ = Command::new("taskkill")
-                    .args(["/IM", "easytier-core.exe", "/F"])
-                    .output();
+                let mut cmd = Command::new("taskkill");
+                cmd.args(["/IM", "easytier-core.exe", "/F"]);
+                hidden(&mut cmd);
+                let _ = cmd.output();
             }
             return Ok(snapshot(
                 "启动失败",
@@ -569,14 +571,16 @@ pub fn online_stop() -> Result<OnlineRuntime, String> {
     {
         let elevated = read_state().elevated;
         if elevated {
-            let cmd = "Start-Process -FilePath 'taskkill.exe' -ArgumentList '/IM','easytier-core.exe','/F' -Verb RunAs -WindowStyle Hidden";
-            let _ = Command::new("powershell")
-                .args(["-NoProfile", "-Command", cmd])
-                .output();
+            let script = "Start-Process -FilePath 'taskkill.exe' -ArgumentList '/IM','easytier-core.exe','/F' -Verb RunAs -WindowStyle Hidden";
+            let mut cmd = Command::new("powershell");
+            cmd.args(["-NoProfile", "-Command", script]);
+            hidden(&mut cmd);
+            let _ = cmd.output();
         } else {
-            let _ = Command::new("taskkill")
-                .args(["/IM", "easytier-core.exe", "/F"])
-                .output();
+            let mut cmd = Command::new("taskkill");
+            cmd.args(["/IM", "easytier-core.exe", "/F"]);
+            hidden(&mut cmd);
+            let _ = cmd.output();
         }
     }
     #[cfg(not(target_os = "windows"))]
