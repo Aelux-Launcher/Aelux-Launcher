@@ -284,13 +284,16 @@ export async function openTcDir(): Promise<void> {
   }
 }
 
-/** 房间页挂载时开始轮询（500ms，与陶瓦文档一致）。 */
+/** 房间页挂载时开始轮询。陶瓦文档建议 500ms，但那是给「必须秒级」的客户端看的；
+ *  这里只是刷新状态行/成员列表，1s 足够，IPC 少一半，界面感知没有差别。
+ *  只在陶瓦真的在跑时才真正发请求，空闲时定时器空转（一次比较，零 IPC）。 */
 export function startTcPoll() {
   if (timer !== null) return
   timer = window.setInterval(() => {
     if (!runtime.value?.running) return
+    if (document.hidden) return
     void pullTcState()
-  }, 500)
+  }, 1000)
 }
 
 export function stopTcPoll() {
