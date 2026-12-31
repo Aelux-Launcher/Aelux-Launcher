@@ -25,6 +25,8 @@ const HelpDetail = () => import('../views/HelpDetail.vue')
 const VersionDetail = () => import('../views/VersionDetail.vue')
 const Accounts = () => import('../views/Accounts.vue')
 const BedrockInstance = () => import('../views/BedrockInstance.vue')
+const BedrockSelect = () => import('../views/BedrockSelect.vue')
+const BedrockSetup = () => import('../views/BedrockSetup.vue')
 
 const LAST_ROUTE_KEY = 'aelux:last-route'
 
@@ -62,7 +64,9 @@ function restoreLastRoute() {
       path.startsWith('/settings') ||
       path.startsWith('/more/') ||
       path.startsWith('/resource/') ||
-      path.startsWith('/help/')
+      path.startsWith('/help/') ||
+      path === '/bedrock-select' ||
+      path === '/bedrock-setup'
     if (allowed) history.replaceState(null, '', `#${saved}`)
   } catch {
     /* localStorage 不可用时忽略 */
@@ -100,6 +104,9 @@ export const router = createRouter({
     { path: '/help/:entryId', name: 'help', component: HelpDetail, meta: { sub: 'help' } },
     { path: '/version/:versionId', name: 'version', component: VersionDetail, meta: { sub: 'version' } },
     { path: '/accounts', name: 'accounts', component: Accounts, meta: { sub: 'accounts' } },
+    // 基岩版实例选择 / 版本设置：与 Java 版同一套页面级版式（不再是弹窗）
+    { path: '/bedrock-select', name: 'bedrock-select', component: BedrockSelect, meta: { sub: 'bedrockSelect' } },
+    { path: '/bedrock-setup', name: 'bedrock-setup', component: BedrockSetup, meta: { sub: 'bedrockSetup' } },
     // 基岩版实例内容页：世界 / 资源包 / 行为包 / 模组
     {
       path: '/bedrock/:instanceId/:tab?',

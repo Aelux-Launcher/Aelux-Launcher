@@ -52,6 +52,8 @@ const HelpDetail = defineAsyncComponent(() => import('./views/HelpDetail.vue'))
 const VersionDetail = defineAsyncComponent(() => import('./views/VersionDetail.vue'))
 const Accounts = defineAsyncComponent(() => import('./views/Accounts.vue'))
 const BedrockInstance = defineAsyncComponent(() => import('./views/BedrockInstance.vue'))
+const BedrockSelect = defineAsyncComponent(() => import('./views/BedrockSelect.vue'))
+const BedrockSetup = defineAsyncComponent(() => import('./views/BedrockSetup.vue'))
 
 const COMPONENTS: Record<string, Component> = {
   home: Home,
@@ -66,6 +68,8 @@ const COMPONENTS: Record<string, Component> = {
   version: VersionDetail,
   accounts: Accounts,
   bedrock: BedrockInstance,
+  'bedrock-select': BedrockSelect,
+  'bedrock-setup': BedrockSetup,
 }
 
 const store = useAppStore()

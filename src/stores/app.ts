@@ -152,6 +152,8 @@ export const useAppStore = defineStore('app', () => {
         instanceId: String(route.value.params.instanceId ?? ''),
         tab: String(route.value.params.tab ?? 'worlds') as BedrockContentKind,
       }
+    if (meta.sub === 'bedrockSelect') return { kind: 'bedrockSelect' }
+    if (meta.sub === 'bedrockSetup') return { kind: 'bedrockSetup' }
     if (meta.sub === 'resource')
       return {
         kind: 'resource',
@@ -766,7 +768,8 @@ export const useAppStore = defineStore('app', () => {
     pumpBedrockQueue()
   }
 
-  /** 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不重复登录。 */  const bedrockAccount = computed<StoredAccount | null>(
+  /** 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不重复登录。 */
+  const bedrockAccount = computed<StoredAccount | null>(
     () => accounts.value.find((a) => a.type === 'microsoft') ?? null,
   )
 
@@ -3583,6 +3586,10 @@ function subPath(p: SubPage): string {
       return `/instance/${p.instanceId}/${p.tab}`
     case 'bedrock':
       return `/bedrock/${p.instanceId}/${p.tab}`
+    case 'bedrockSelect':
+      return '/bedrock-select'
+    case 'bedrockSetup':
+      return '/bedrock-setup'
     case 'resource': {
       const query = new URLSearchParams({ title: p.title })
       if (p.gameVersion) query.set('version', p.gameVersion)

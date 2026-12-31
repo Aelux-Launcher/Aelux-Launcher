@@ -458,6 +458,10 @@ export type SubPage =
   | { kind: 'instance'; instanceId: string; tab: InstanceTab }
   /** 基岩版实例内容页（世界 / 资源包 / 行为包 / 模组） */
   | { kind: 'bedrock'; instanceId: string; tab: BedrockContentKind }
+  /** 基岩版实例选择页（与 Java 版实例选择同一版式） */
+  | { kind: 'bedrockSelect' }
+  /** 基岩版版本设置页（与 Java 版版本设置同一版式） */
+  | { kind: 'bedrockSetup' }
   | {
       kind: 'resource'
       resourceKind: ResourceKind

@@ -12,10 +12,9 @@ import { toast } from '../lib/toast'
 import { promptDialog, confirmDialog } from '../lib/dialog'
 import { call } from '../lib/bridge'
 import AlxIcon from '../components/AlxIcon.vue'
-import AlxModal from '../components/AlxModal.vue'
 import AccountAvatar from '../components/AccountAvatar.vue'
 import MicrosoftLoginModal from '../components/MicrosoftLoginModal.vue'
-import { extrasPatch, readExtras } from './SettingsModel'
+import { readExtras } from './SettingsModel'
 
 /** 登录方式（与 store 偏好一致） */
 type LoginMode = 'official' | 'third' | 'offline'
@@ -354,13 +353,15 @@ const bedrockOthers = computed(() =>
   bedrockSorted.value.filter((p) => p.packageFamily !== bedrockPrimary.value?.packageFamily),
 )
 
-/** 主按钮副标题：说明启动的是哪个版本 / 哪个实例。 */
+/** 主按钮副标题：说明启动的是哪个版本 / 哪个实例，以及存档此刻指着谁。 */
 const bedrockPrimaryLabel = computed(() => {
   const inst = bedrockActiveInstance.value
   if (inst) {
-    // 实例名默认就带版本（「正式版 1.26.7101.0」），这里只补实例总数，不重复通道
+    // 实例名默认就带版本（「正式版 1.26.7101.0」），这里只补存档状态与实例总数
+    const mount = bedrockActiveMount.value
+    const state = mount ? (mount.active ? '存档已指向该实例' : '启动时挂上该实例') : '存档状态读取中…'
     const total = store.bedrockInstances.length > 1 ? ` · 共 ${store.bedrockInstances.length} 个实例` : ''
-    return `实例 · ${inst.name}${total}`
+    return `实例 · ${inst.name} · ${state}${total}`
   }
   const p = bedrockPrimary.value
   if (!p) return ''
@@ -376,110 +377,11 @@ const bedrockActiveInstance = computed(() => {
   return id ? store.bedrockInstances.find((i) => i.id === id) ?? null : null
 })
 
-/** 当前实例的数据目录挂载状态（进弹窗时读一次，避免每次渲染都查磁盘）。 */
+/** 当前实例的数据目录挂载状态（读一次，避免每次渲染都查磁盘）。 */
 const bedrockActiveMount = computed(() => {
   const id = bedrockActiveInstance.value?.id
   return id ? store.bedrockMounts[id] ?? null : null
 })
-
-/** 用当前选中的版本创建一个实例（名字默认「正式版 1.21.114.1」这种）。 */
-async function createBedrockInstanceFromPrimary() {
-  const pkg = bedrockPrimary.value
-  if (!pkg) return
-  const channel = pkg.channel === 'preview' ? '预览版' : '正式版'
-  const inst = await store.createBedrockInstance(`${channel} ${pkg.version}`, pkg.packageFamily)
-  if (!inst) return
-  const extras = readExtras(store.settings)
-  await store
-    .saveSettings(extrasPatch({ ...extras, bedrockInstanceId: inst.id, bedrockInstance: '' }))
-    .catch((e: unknown) => toast.error(`保存选择失败：${(e as Error).message}`))
-  bedrockPickOpen.value = false
-  void store.refreshBedrockMount(inst.id)
-}
-
-/* 基岩版的「实例选择 / 版本设置」：实例就是本机装的这几个商店包，
- * 选择结果写进界面偏好（bedrockInstance），下次进来还是这个版本。 */
-const bedrockPickOpen = ref(false)
-const bedrockSetupOpen = ref(false)
-
-function openBedrockPick() {
-  if (!store.bedrockPackages.length && !store.bedrockInstances.length) {
-    goDownload()
-    return
-  }
-  bedrockPickOpen.value = true
-}
-
-function openBedrockSetup() {
-  if (!store.bedrockPackages.length && !store.bedrockInstances.length) {
-    goDownload()
-    return
-  }
-  const inst = bedrockActiveInstance.value
-  if (inst) void store.refreshBedrockMount(inst.id)
-  bedrockSetupOpen.value = true
-}
-
-/** 选定一个基岩版实例（独立存档）：主按钮立刻改成启动它，包选择清空。 */
-async function chooseBedrockInstance(id: string) {
-  const extras = readExtras(store.settings)
-  await store
-    .saveSettings(extrasPatch({ ...extras, bedrockInstanceId: id, bedrockInstance: '' }))
-    .catch((e: unknown) => toast.error(`保存选择失败：${(e as Error).message}`))
-  void store.refreshBedrockMount(id)
-  bedrockPickOpen.value = false
-}
-
-/** 选定一个基岩版实例：写进设置，主按钮立刻改成启动它。 */
-function chooseBedrockPackage(packageFamily: string) {
-  const extras = readExtras(store.settings)
-  store
-    .saveSettings(extrasPatch({ ...extras, bedrockInstance: packageFamily, bedrockInstanceId: '' }))
-    .catch((e: unknown) => toast.error(`保存选择失败：${(e as Error).message}`))
-  bedrockPickOpen.value = false
-}
-
-/** 进入实例内容页（世界 / 资源包 / 行为包 / 模组），顺手把这个实例选上。 */
-function manageBedrockInstance(inst: { id: string }) {
-  const extras = readExtras(store.settings)
-  if (extras.bedrockInstanceId !== inst.id) {
-    store
-      .saveSettings(extrasPatch({ ...extras, bedrockInstanceId: inst.id, bedrockInstance: '' }))
-      .catch((e: unknown) => toast.error(`保存选择失败：${(e as Error).message}`))
-  }
-  bedrockPickOpen.value = false
-  void store.routerPush(`/bedrock/${inst.id}/worlds`)
-}
-
-/** 删除实例：它的存档目录会一起删掉，先要一句确认。 */async function removeBedrockInstance(inst: { id: string; name: string }) {
-  const ok = await confirmDialog({
-    title: '删除基岩版实例',
-    message: `「${inst.name}」的实例目录（存档 / 资源包）会一起删除，删掉无法恢复。`,
-    confirmText: '删除',
-    danger: true,
-  })
-  if (!ok) return
-  await store.deleteBedrockInstance(inst.id)
-  const extras = readExtras(store.settings)
-  if (extras.bedrockInstanceId === inst.id) {
-    await store
-      .saveSettings(extrasPatch({ ...extras, bedrockInstanceId: '' }))
-      .catch(() => undefined)
-  }
-  bedrockPickOpen.value = false
-}
-
-/** 打开这个基岩版实例在磁盘上的安装位置（实例优先，没实例就看包的安装位置）。 */
-async function openBedrockInstanceDir() {
-  const inst = bedrockActiveInstance.value
-  const path = inst ? (bedrockActiveMount.value?.instanceDir ?? '') : bedrockPrimary.value?.installLocation ?? ''
-  if (!path) return
-  try {
-    await call('open_folder_in_explorer', { path })
-  } catch (e) {
-    toast.error(`打开目录失败：${(e as Error).message}`)
-  }
-}
 
 /** 主按钮：选中了实例就启动实例（自带存档隔离），否则直接用系统里的包。 */
 function launchPrimaryBedrock() {
@@ -490,6 +392,26 @@ function launchPrimaryBedrock() {
   }
   const pkg = bedrockPrimary.value
   if (pkg) void store.launchBedrock(pkg.packageFamily)
+}
+
+/* 基岩版的「实例选择 / 版本设置」都是独立页面（与 Java 版同一套页面级版式），
+ * 两个入口只负责进页面，选哪个版本由页面里点选后才写回界面偏好。 */
+function openBedrockPick() {
+  if (!store.bedrockPackages.length && !store.bedrockInstances.length) {
+    goDownload()
+    return
+  }
+  store.openSubPage({ kind: 'bedrockSelect' })
+}
+
+function openBedrockSetup() {
+  if (!store.bedrockPackages.length && !store.bedrockInstances.length) {
+    goDownload()
+    return
+  }
+  const inst = bedrockActiveInstance.value
+  if (inst) void store.refreshBedrockMount(inst.id)
+  store.openSubPage({ kind: 'bedrockSetup' })
 }
 
 onMounted(() => {
@@ -741,162 +663,5 @@ watch(
       @close="microsoftModalOpen = false"
       @submit="startMicrosoftLogin"
     />
-
-    <!-- 基岩版实例选择：先列「实例」（独立存档），再列本机装的商店包（共用存档） -->
-    <AlxModal
-      :open="bedrockPickOpen"
-      title="选择基岩版实例"
-      @close="bedrockPickOpen = false"
-    >
-      <template v-if="store.bedrockInstances.length">
-        <div class="bedrock-pick-label">实例（独立存档）</div>
-        <div class="bedrock-pick-list">
-          <div
-            v-for="inst in store.bedrockInstances"
-            :key="inst.id"
-            class="bedrock-pick-row"
-            :class="{ 'is-active': inst.id === bedrockActiveInstance?.id }"
-          >
-            <button
-              type="button"
-              class="bedrock-pick-hit"
-              :title="store.bedrockMounts[inst.id]?.instanceDir ?? inst.name"
-              @click="chooseBedrockInstance(inst.id)"
-            >
-              <span class="bedrock-pick-main">{{ inst.name }}</span>
-              <span class="bedrock-pick-sub">
-                {{ store.bedrockMounts[inst.id]?.active ? '当前生效（存档已指向它）' : '独立存档 · 启动时挂上' }}
-              </span>
-            </button>
-            <button
-              type="button"
-              class="bedrock-pick-del"
-              title="管理内容（世界 / 资源包 / 行为包 / 模组）"
-              @click="manageBedrockInstance(inst)"
-            >
-              <AlxIcon name="folder" :size="14" />
-            </button>
-            <button
-              type="button"
-              class="bedrock-pick-del"
-              title="删除这个实例"
-              @click="removeBedrockInstance(inst)"
-            >
-              <AlxIcon name="trash" :size="14" />
-            </button>
-          </div>
-        </div>
-      </template>
-
-      <div class="bedrock-pick-label">本机版本（共用存档）</div>
-      <div class="bedrock-pick-list">
-        <button
-          v-for="pkg in bedrockSorted"
-          :key="pkg.packageFamily"
-          type="button"
-          class="bedrock-pick-row"
-          :class="{ 'is-active': !bedrockActiveInstance && pkg.packageFamily === bedrockPrimary?.packageFamily }"
-          :title="pkg.installLocation"
-          @click="chooseBedrockPackage(pkg.packageFamily)"
-        >
-          <span class="bedrock-pick-main">
-            {{ pkg.channel === 'preview' ? '预览版' : '正式版' }} {{ pkg.version }}
-          </span>
-          <span class="bedrock-pick-sub">{{ pkg.installLocation }}</span>
-        </button>
-      </div>
-      <template #actions>
-        <button type="button" class="btn-sub" @click="bedrockPickOpen = false">关闭</button>
-        <button
-          v-if="bedrockPrimary"
-          type="button"
-          class="btn-download"
-          @click="createBedrockInstanceFromPrimary"
-        >
-          用当前版本建实例
-        </button>
-      </template>
-    </AlxModal>
-
-    <!-- 基岩版版本设置：实例显示实例目录与挂载状态，没实例就看包的安装信息 -->
-    <AlxModal
-      :open="bedrockSetupOpen"
-      title="基岩版版本设置"
-      @close="bedrockSetupOpen = false"
-    >
-      <template v-if="bedrockActiveInstance">
-        <div class="bedrock-setup-rows">
-          <div class="bedrock-setup-row">
-            <span class="k">实例</span>
-            <span class="v">{{ bedrockActiveInstance.name }}</span>
-          </div>
-          <div class="bedrock-setup-row">
-            <span class="k">版本号</span>
-            <span class="v">{{ bedrockActiveInstance.version }}</span>
-          </div>
-          <div class="bedrock-setup-row">
-            <span class="k">实例目录</span>
-            <span class="v" :title="bedrockActiveMount?.instanceDir">
-              {{ bedrockActiveMount?.instanceDir || '读取中…' }}
-            </span>
-          </div>
-          <div class="bedrock-setup-row">
-            <span class="k">游戏数据目录</span>
-            <span class="v" :title="bedrockActiveMount?.localState">
-              {{ bedrockActiveMount?.localState || '读取中…' }}
-            </span>
-          </div>
-          <div class="bedrock-setup-row">
-            <span class="k">存档隔离</span>
-            <span class="v">
-              {{ bedrockActiveMount?.active ? '已生效（启动即用这个实例）' : '未生效（启动该实例时自动挂上）' }}
-            </span>
-          </div>
-        </div>
-      </template>
-      <template v-else-if="bedrockPrimary">
-        <div class="bedrock-setup-rows">
-          <div class="bedrock-setup-row">
-            <span class="k">通道</span>
-            <span class="v">{{ bedrockPrimary.channel === 'preview' ? '预览版' : '正式版' }}</span>
-          </div>
-          <div class="bedrock-setup-row">
-            <span class="k">版本号</span>
-            <span class="v">{{ bedrockPrimary.version }}</span>
-          </div>
-          <div class="bedrock-setup-row">
-            <span class="k">包类型</span>
-            <span class="v">{{ bedrockPrimary.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）' }}</span>
-          </div>
-          <div class="bedrock-setup-row">
-            <span class="k">安装位置</span>
-            <span class="v" :title="bedrockPrimary.installLocation">
-              {{ bedrockPrimary.installLocation }}
-            </span>
-          </div>
-        </div>
-        <p class="modal-note">
-          现在直接用系统里装好的包启动，存档在系统共用位置。想给存档 / 资源包单独一份，就在「实例选择」里建一个实例。
-        </p>
-      </template>
-      <p v-else class="modal-note">本机还没有可用的基岩版。</p>
-      <template #actions>
-        <button
-          type="button"
-          class="btn-sub"
-          @click="store.refreshBedrock(); bedrockActiveInstance && store.refreshBedrockMount(bedrockActiveInstance.id)"
-        >
-          重新读取
-        </button>
-        <button
-          v-if="bedrockActiveInstance || bedrockPrimary"
-          type="button"
-          class="btn-download"
-          @click="openBedrockInstanceDir"
-        >
-          打开目录
-        </button>
-      </template>
-    </AlxModal>
   </div>
 </template>

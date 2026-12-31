@@ -503,6 +503,9 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 
 /* ---------------- 页面容器 ----------------
    overflow-x 一律 hidden：同侧栏，入场动画的横向位移不产生横向滚动条。 */
+/* 基岩版副页面（实例选择 / 版本设置）：卡片是整块内容，不能被页面 flex 压扁 */
+.page-view.active.bedrock-sub-page > * { flex-shrink: 0; }
+.page-view.active.bedrock-sub-page { padding-bottom: 32px; }
 .page-view {
   display: none;
   width: 100%;
@@ -3827,49 +3830,6 @@ select.filter-control { cursor: pointer; }
 }
 .bedrock-alt-btn:hover { color: var(--text-main); border-color: var(--text-sub); }
 
-/* 基岩版实例选择：一行一个本机商店包，选中项左侧压一条竖线 */
-.bedrock-pick-list { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; max-height: 320px; overflow-y: auto; }
-.bedrock-pick-label { margin: 10px 0 0; font-size: 11.5px; color: var(--text-sub); }
-.bedrock-pick-label:first-child { margin-top: 0; }
-.bedrock-pick-row {
-  display: flex; align-items: center; gap: 8px;
-  padding: 10px 12px; border: 1px solid var(--border-light); border-radius: 10px;
-  background: transparent; text-align: left; font-family: inherit;
-  transition: border-color var(--alx-dur-hover), background var(--alx-dur-hover);
-}
-/* 包列表的整行本身就是按钮：保持上下两行文案的竖排 */
-button.bedrock-pick-row {
-  flex-direction: column; gap: 3px; align-items: flex-start; cursor: pointer;
-}
-.bedrock-pick-row:hover { border-color: var(--text-main); background: var(--icon-bg); }
-.bedrock-pick-row.is-active { border-color: var(--text-main); box-shadow: inset 3px 0 0 var(--text-main); }
-/* 实例行：整行是容器，左侧是可点区域（选中），右侧是删除 */
-.bedrock-pick-hit {
-  flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
-  padding: 0; border: 0; background: transparent; font-family: inherit; text-align: left;
-  color: inherit; cursor: pointer;
-}
-.bedrock-pick-del {
-  flex: 0 0 auto; display: grid; place-items: center; width: 26px; height: 26px;
-  border: 1px solid transparent; border-radius: 8px; background: transparent;
-  color: var(--text-sub); cursor: pointer;
-  transition: border-color var(--alx-dur-hover), color var(--alx-dur-hover), background var(--alx-dur-hover);
-}
-.bedrock-pick-del:hover { border-color: var(--border-light); color: var(--text-main); background: var(--icon-bg); }
-.bedrock-pick-main { font-size: 13px; font-weight: 600; color: var(--text-main); }
-.bedrock-pick-sub {
-  max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11.5px; color: var(--text-sub);
-}
-
-/* 基岩版版本设置：标签左、值右，长路径单行省略 */
-.bedrock-setup-rows { display: flex; flex-direction: column; gap: 10px; }
-.bedrock-setup-row { display: flex; align-items: baseline; gap: 12px; font-size: 12.5px; }
-.bedrock-setup-row .k { flex: 0 0 74px; color: var(--text-sub); white-space: nowrap; }
-.bedrock-setup-row .v {
-  flex: 1; min-width: 0; color: var(--text-main); font-weight: 600;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
 /* 下载页 · 基岩版：通道切换与版本行（与 Java 页的行高、按钮尺寸保持一致） */
 .bedrock-download-card { display: flex; flex-direction: column; gap: 12px; }
 .bedrock-download-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
