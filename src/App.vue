@@ -193,8 +193,19 @@ const hasWallpaper = computed(() => {
   return extras.backgroundMode === 'custom' && !!extras.backgroundPath
 })
 
-/** 自定义背景下的玻璃浓度（薄 / 标准 / 厚），由外观设置里的「玻璃浓度」决定。 */
-const glassTint = computed(() => readExtras(store.settings).glassTint)
+/**
+ * 自定义背景下的玻璃参数：透明度与模糊半径由外观设置里的两条滑条决定，
+ * 这里直接把值注入成 CSS 变量（--glass-alpha / --glass-blur），
+ * theme.css 里所有面板都用这两个变量算底色，改滑条即时生效、无需重渲染组件。
+ */
+const glassVars = computed(() => {
+  const extras = readExtras(store.settings)
+  const alpha = Math.min(1, Math.max(0, 1 - extras.glassTransparency / 100))
+  return {
+    '--glass-alpha': alpha.toFixed(3),
+    '--glass-blur': `${extras.glassBlur}px`,
+  } as Record<string, string>
+})
 
 /** 自定义背景：直接铺在应用根节点上（设置页选择图片后立即生效）。 */
 const appStyle = computed(() => {
@@ -206,6 +217,7 @@ const appStyle = computed(() => {
     backgroundSize: 'cover',
     backgroundPosition: 'center',
     backgroundRepeat: 'no-repeat',
+    ...glassVars.value,
   }
 })
 
@@ -301,7 +313,7 @@ async function openCrashFolder() {
 </script>
 
 <template>
-  <div class="aelux-app" :class="{ 'has-wallpaper': hasWallpaper, [`glass-${glassTint}`]: hasWallpaper }" :style="appStyle">
+  <div class="aelux-app" :class="{ 'has-wallpaper': hasWallpaper }" :style="appStyle">
     <TopHeader />
 
     <div class="main-body">

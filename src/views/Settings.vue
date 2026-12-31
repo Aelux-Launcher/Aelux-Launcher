@@ -30,7 +30,6 @@ import { javaManager } from './instanceMeta'
 import {
   BACKGROUND_MODE_OPTIONS,
   CACHE_FOLDER_OPTIONS,
-  GLASS_TINT_OPTIONS,
   DOWNLOAD_SOURCE_OPTIONS,
   GC_MODE_OPTIONS,
   LAUNCHER_VISIBILITY_OPTIONS,
@@ -88,9 +87,14 @@ function setExtra<K extends keyof SettingsExtras>(key: K, value: SettingsExtras[
   persistExtras()
 }
 
-/** 玻璃浓度切换：只改自定义背景下顶栏 / 侧栏 / 卡片的透明度。 */
-function onGlassTintValue(v: string) {
-  setExtra('glassTint', v as SettingsExtras['glassTint'])
+/** 玻璃透明度（0 = 实色，100 = 完全透明）：只影响自定义背景下的面板。 */
+function onGlassTransparencyChange(e: Event) {
+  setExtra('glassTransparency', Number((e.target as HTMLInputElement).value))
+}
+
+/** 玻璃模糊半径（px）：壁纸在面板后面的磨砂程度，0 即不模糊。 */
+function onGlassBlurChange(e: Event) {
+  setExtra('glassBlur', Number((e.target as HTMLInputElement).value))
 }
 
 /** 文本输入行提交（change 事件，避免每次按键都落盘）。 */function onTextInput(
@@ -1273,15 +1277,38 @@ async function clearDownloadCache() {
             />
           </div>
         </div>
-        <div v-if="extras.backgroundMode === 'custom'" class="setting-row">
+        <div v-if="extras.backgroundMode === 'custom'" class="setting-row stacked">
           <div class="setting-label">
-            玻璃浓度
-            <div class="setting-desc">侧栏、顶栏与卡片的透明程度。越薄壁纸越清楚，越厚文字越清楚</div>
+            玻璃透明度
+            <div class="setting-desc">
+              当前 {{ extras.glassTransparency }}%：0% 是实色面板，100% 完全透明只剩壁纸
+            </div>
           </div>
-          <AlxSelect
-            :model-value="extras.glassTint"
-            :options="GLASS_TINT_OPTIONS"
-            @update:model-value="onGlassTintValue"
+          <input
+            type="range"
+            class="setting-range"
+            min="0"
+            max="100"
+            step="5"
+            :value="extras.glassTransparency"
+            @change="onGlassTransparencyChange"
+          />
+        </div>
+        <div v-if="extras.backgroundMode === 'custom'" class="setting-row stacked">
+          <div class="setting-label">
+            玻璃模糊
+            <div class="setting-desc">
+              当前 {{ extras.glassBlur }}px：壁纸在面板后磨砂的程度，0px 为完全不模糊（着色更干净、切换页面也更跟手）
+            </div>
+          </div>
+          <input
+            type="range"
+            class="setting-range"
+            min="0"
+            max="24"
+            step="2"
+            :value="extras.glassBlur"
+            @change="onGlassBlurChange"
           />
         </div>
       </SettingGroup>
