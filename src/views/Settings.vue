@@ -1,13 +1,17 @@
 <script setup lang="ts">
 /**
- * 设置页（极简黑白版）：按路由参数 sec 切换五节
+ * 设置页（极简黑白版）：按路由参数 sec 切换四节
  *   global 全局设置 / java Java 运行环境管理 / general 通用 / appearance 外观 / download 下载。
  *
  * 状态绑定：
- *   - 核心字段（自动更新、默认 Java）直接读写 store.settings，经 store.saveSettings 落盘；
+ *   - 核心字段（内存、Java 路径、自动更新）直接读写 store.settings，经 store.saveSettings 落盘；
  *   - 界面偏好（窗口标题、执行命令、并发数、下载源等）为本地 ref，
  *     变更时经 store.saveSettings 尽力持久化（整体 JSON 落盘，读取侧按类型回落）；
  *   - 主题模式绑 store.theme / store.setTheme（同步 data-theme 并落盘）。
+ *
+ * 界面上只保留内核真的会执行的设置项：历史版本曾有一批「开关能点、内核不管」的
+ * 装饰项（版本隔离、代理、速度限制、不透明度、主题色、若干开关），已全部移除，
+ * 免得用户改完以为生效。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import type { SettingsSection } from '../lib/types'
@@ -24,38 +28,31 @@ import SettingGroup from '../components/SettingGroup.vue'
 import AlxIcon from '../components/AlxIcon.vue'
 import { javaManager } from './instanceMeta'
 import {
-  ACCENT_COLOR_OPTIONS,
   BACKGROUND_MODE_OPTIONS,
   CACHE_FOLDER_OPTIONS,
   DOWNLOAD_SOURCE_OPTIONS,
   GC_MODE_OPTIONS,
-  JAVA_DISTRIBUTION_OPTIONS,
-  JAVA_MAJOR_OPTIONS,
-  LANGUAGE_OPTIONS,
   LAUNCHER_VISIBILITY_OPTIONS,
-  OPACITY_RANGE,
   PARALLEL_RANGE,
   PARALLEL_WARN_THRESHOLD,
-  PRESET_INHERIT_OPTIONS,
   PROCESS_PRIORITY_OPTIONS,
-  PROXY_MODE_OPTIONS,
   QUICK_PLAY_OPTIONS,
-  SPEED_LIMIT_RANGE,
   THEME_OPTIONS,
   UPDATE_CHANNEL_OPTIONS,
   UPDATE_SOURCE_OPTIONS,
-  VERSION_ISOLATION_OPTIONS,
+  WINDOW_HEIGHT_RANGE,
   WINDOW_SIZE_OPTIONS,
-  clampOpacity,
+  WINDOW_WIDTH_RANGE,
+  autoMemoryMb,
+  clampMemoryMb,
   clampParallel,
-  clampSpeedLimit,
-  clampWindowDimension,
+  clampWindowHeight,
+  clampWindowWidth,
   extrasPatch,
   readExtras,
   type JavaEntry,
   type SettingsExtras,
 } from './SettingsModel'
-import { LAUNCHER_LANGUAGE_OPTIONS, applyLocale, isLocaleSupported, resolveLocale } from '../lib/i18n'
 
 const props = defineProps<{ sec: string }>()
 
@@ -91,25 +88,23 @@ function setExtra<K extends keyof SettingsExtras>(key: K, value: SettingsExtras[
 
 /** 文本输入行提交（change 事件，避免每次按键都落盘）。 */
 function onTextInput(
-  key: 'windowTitle' | 'preLaunchCommand' | 'customInfo' | 'jvmArgs' | 'gameArgs',
+  key: 'windowTitle' | 'preLaunchCommand' | 'customInfo',
   e: Event,
 ) {
   setExtra(key, (e.target as HTMLInputElement).value)
 }
 
+/** 多行参数提交（JVM / 游戏参数：一行一个参数）。 */
+function onArgsInput(key: 'jvmArgs' | 'gameArgs', e: Event) {
+  setExtra(key, (e.target as HTMLTextAreaElement).value)
+}
+
 /** 全局设置里的下拉项。 */
-type ChoiceKey =
-  | 'versionIsolation'
-  | 'launcherVisibility'
-  | 'processPriority'
-  | 'windowSize'
-  | 'quickPlay'
-  | 'presetInherit'
-  | 'presetName'
+type ChoiceKey = 'launcherVisibility' | 'processPriority' | 'windowSize' | 'quickPlay' | 'presetName'
 
 /** 下拉提交：写入对应偏好并落盘；切换预设时套用快照。 */
 function setChoice(key: ChoiceKey, value: string) {
-  if (key === 'presetName' && presetMap.value[value]) {
+  if (key === 'presetName') {
     applyPreset(value)
     return
   }
@@ -117,11 +112,10 @@ function setChoice(key: ChoiceKey, value: string) {
   persistExtras()
 }
 
-/** 自定义窗口尺寸提交（非法输入回落默认 854×480）。 */
+/** 自定义窗口尺寸提交（非法输入回落默认值，宽 320–7680 / 高 240–4320）。 */
 function onWindowDimension(key: 'windowWidth' | 'windowHeight', e: Event) {
   const raw = Number((e.target as HTMLInputElement).value)
-  const fallback = key === 'windowWidth' ? 854 : 480
-  setExtra(key, Number.isFinite(raw) && raw > 0 ? clampWindowDimension(raw) : fallback)
+  setExtra(key, key === 'windowWidth' ? clampWindowWidth(raw) : clampWindowHeight(raw))
 }
 
 /** 快速游玩目标提交（存档名 / host:port / Realms ID）。 */
@@ -148,15 +142,30 @@ const presetOptions = computed(() => {
   return names.map((name) => ({ value: name, label: name }))
 })
 
-/** 读取已保存的预设。 */
+/** 只有一组预设时不允许删除（界面至少要留一个可用的预设）。 */
+const canDeletePreset = computed(
+  () => extras.value.presetName in presetMap.value && Object.keys(presetMap.value).length > 1,
+)
+
+/** 读取已保存的预设；库里还没有任何预设时，把当前设置存成「预设1」。 */
 async function loadPresets() {
   const raw = await kvGet(PRESET_KEY)
-  if (!raw) return
-  try {
-    const parsed = JSON.parse(raw) as unknown
-    if (parsed && typeof parsed === 'object') presetMap.value = parsed as Record<string, PresetSnapshot>
-  } catch {
-    /* 损坏的预设数据直接忽略 */
+  if (raw) {
+    try {
+      const parsed = JSON.parse(raw) as unknown
+      if (parsed && typeof parsed === 'object') presetMap.value = parsed as Record<string, PresetSnapshot>
+    } catch {
+      /* 损坏的预设数据直接忽略 */
+    }
+  }
+  if (Object.keys(presetMap.value).length === 0) {
+    // 界面默认就显示「预设1」，但此前它从未被真正保存过：切走再切回会空转，
+    // 删也删不掉。这里首次进入时把它落盘成一份真预设。
+    const name = extras.value.presetName
+    presetMap.value = {
+      [name]: { extras: { ...extras.value, presetName: name }, memoryMb: store.settings.memoryMb },
+    }
+    await persistPresets().catch(() => {})
   }
 }
 
@@ -168,7 +177,12 @@ async function persistPresets() {
 /** 切换到某个预设：套用快照里的界面偏好与内存。 */
 function applyPreset(name: string) {
   const snap = presetMap.value[name]
-  if (!snap) return
+  if (!snap) {
+    // 没有快照（旧数据 / 未保存过的名字）：只切名字，设置保持当前值
+    extras.value = { ...extras.value, presetName: name }
+    persistExtras()
+    return
+  }
   extras.value = { ...snap.extras, presetName: name }
   void store.saveSettings({
     memoryMb: snap.memoryMb,
@@ -176,61 +190,338 @@ function applyPreset(name: string) {
   })
 }
 
-/** 当前隔离策略的说明文案（放在标题后的感叹号气泡里，避免行内文字过长）。 */
-const isolationDesc = computed(
-  () => VERSION_ISOLATION_OPTIONS.find((o) => o.value === extras.value.versionIsolation)?.desc ?? '',
-)
+/** 新建游戏设置预设：保存当前界面偏好与内存分配。 */
+async function addPreset() {
+  const result = await promptDialog({
+    title: '新建预设',
+    message: '请输入预设名称',
+    fields: [
+      { key: 'name', label: '预设名', value: `预设 ${Object.keys(presetMap.value).length + 1}` },
+    ],
+  })
+  const name = result?.name?.trim()
+  if (!name) return
+  if (presetMap.value[name]) {
+    toast.warning(`已存在同名预设「${name}」`)
+    return
+  }
+  presetMap.value = {
+    ...presetMap.value,
+    [name]: { extras: { ...extras.value, presetName: name }, memoryMb: store.settings.memoryMb },
+  }
+  extras.value = { ...extras.value, presetName: name }
+  persistExtras()
+  try {
+    await persistPresets()
+    toast.success(`已创建预设「${name}」`)
+  } catch (e) {
+    toast.warning(`保存预设失败：${(e as Error).message}`)
+  }
+}
+
+/** 删除当前预设（至少保留一组）。 */
+async function deletePreset() {
+  const name = extras.value.presetName
+  if (!(name in presetMap.value)) return
+  const ok = await confirmDialog({
+    title: '删除预设',
+    message: `将删除预设「${name}」，已套用它的实例仍保留当前游戏设置，确定删除吗？`,
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!ok) return
+  const next = { ...presetMap.value }
+  delete next[name]
+  presetMap.value = next
+  const fallback = Object.keys(next)[0] ?? '预设1'
+  extras.value = { ...extras.value, presetName: fallback }
+  persistExtras()
+  try {
+    await persistPresets()
+    toast.success(`已删除预设「${name}」`)
+  } catch (e) {
+    toast.warning(`删除预设失败：${(e as Error).message}`)
+  }
+}
 
 /** Java 列表的说明文案。 */
 const JAVA_LIST_TIP = [
   '启动游戏时，会优先选择列表中第一个兼容当前 Minecraft 的 Java。',
-  '点击选项右侧的箭头可以调整排序，以控制优先选择哪个 Java。',
+  '扫描会合并指向同一个运行时的多个入口（例如 javapath 软链与其真实安装目录）。',
   '若想无视兼容性强制使用某个 Java，请在版本独立设置中修改。',
 ].join('\n')
 
-/* ----------------------------- 下载设置 ----------------------------- */
+/* ----------------------------- 系统内存 ----------------------------- */
 
-/** 文件下载源提交。 */
-function onFileSourceValue(value: string) {
-  setExtra('fileSource', value as SettingsExtras['fileSource'])
-}
+/** 真实物理内存（内核/壳层读出；拿不到时为 null，界面显示「读取失败」而不是编数字）。 */
+const systemMemory = ref<{ totalMb: number; availableMb: number } | null>(null)
 
-/** 版本下载源提交。 */
-function onVersionSourceValue(value: string) {
-  setExtra('versionSource', value as SettingsExtras['versionSource'])
-}
+/** 系统总内存（MB）。 */
+const totalMemoryMb = computed(() => systemMemory.value?.totalMb ?? 0)
 
-/** 最大线程数滑块提交。 */
-function onParallelChange(e: Event) {
-  setExtra('maxParallel', clampParallel(Number((e.target as HTMLInputElement).value)))
-}
+/** 总内存 GB 显示。 */
+const totalMemoryGb = computed(() => (totalMemoryMb.value > 0 ? formatGb(totalMemoryMb.value / 1024) : '未知'))
 
-/** 速度限制滑块提交（0 表示无限制）。 */
-function onSpeedChange(e: Event) {
-  setExtra('speedLimit', clampSpeedLimit(Number((e.target as HTMLInputElement).value)))
-}
-
-/** 速度限制显示文案。 */
-const speedLimitLabel = computed(() =>
-  extras.value.speedLimit === 0 ? '无限制' : `${extras.value.speedLimit} MB/s`,
+/** 当前可用内存 GB 显示。 */
+const availableMemoryGb = computed(() =>
+  systemMemory.value ? formatGb(systemMemory.value.availableMb / 1024) : '未知',
 )
 
-/** 线程数过高提示（超过阈值时展示）。 */
-const parallelWarning = computed(() => extras.value.maxParallel > PARALLEL_WARN_THRESHOLD)
+/** 自动分配的推荐值（系统总内存的一半，1024–8192 MB）。 */
+const recommendedMemoryMb = computed(() => autoMemoryMb(totalMemoryMb.value))
+
+/** 实际生效的分配内存（自动模式取推荐值并与落盘值同步）。 */
+const effectiveMemoryMb = computed(() =>
+  extras.value.autoMemory ? recommendedMemoryMb.value : store.settings.memoryMb,
+)
+
+/** 分配条占比。 */
+const memoryPercent = computed(() =>
+  totalMemoryMb.value > 0
+    ? Math.min(100, Math.round((effectiveMemoryMb.value / totalMemoryMb.value) * 100))
+    : 0,
+)
+
+/** 分配量超过当前可用内存时的提示（游戏可能因预留不到内存而启动失败）。 */
+const memoryTight = computed(
+  () => !!systemMemory.value && effectiveMemoryMb.value > systemMemory.value.availableMb,
+)
+
+/** GB 显示（保留一位小数）。 */
+function formatGb(gb: number) {
+  return `${Math.round(gb * 10) / 10} GB`
+}
+
+/** 手动分配内存下限 / 上限（上限不超过系统总内存的一半）。 */
+const memoryRange = computed<[number, number]>(() => {
+  const ceiling = totalMemoryMb.value > 1024
+    ? Math.max(1024, Math.floor(totalMemoryMb.value / 2 / 256) * 256)
+    : 8192
+  return [512, ceiling]
+})
+
+/** 读取真实物理内存（壳层 GlobalMemoryStatusEx）。 */
+async function loadSystemMemory() {
+  try {
+    const info = await call<{ totalMb: number; availableMb: number }>('system_memory')
+    if (info && info.totalMb > 0) systemMemory.value = info
+  } catch {
+    systemMemory.value = null
+  }
+}
+
+/** 分配内存提交（自动模式下拖动滑块会先关掉自动，再写入手动值）。 */
+function onMemoryChange(e: Event) {
+  const value = clampMemoryMb(Number((e.target as HTMLInputElement).value), totalMemoryMb.value)
+  extras.value = { ...extras.value, autoMemory: false }
+  void store.saveSettings({ memoryMb: value, ...extrasPatch(extras.value) })
+}
+
+/** 自动配置内存开关：开启时立刻按推荐值写回内核，关闭时保留当前值。 */
+async function toggleAutoMemory(on: boolean) {
+  extras.value = { ...extras.value, autoMemory: on }
+  const memoryMb = on ? recommendedMemoryMb.value : store.settings.memoryMb
+  await store.saveSettings({ memoryMb, ...extrasPatch(extras.value) })
+}
+
+/* ------------------------------- 核心字段 ------------------------------- */
+
+/** 自动检查更新（核心字段，直接落盘）。 */
+const autoUpdate = computed({
+  get: () => store.settings.autoUpdate,
+  set: (v) => {
+    store.saveSettings({ autoUpdate: v }).catch(() => {})
+  },
+})
+
+/** 自动后台下载更新（无痕更新主开关）。 */
+const autoDownloadUpdate = computed({
+  get: () => extras.value.autoDownloadUpdate,
+  set: (v) => {
+    setExtra('autoDownloadUpdate', v)
+  },
+})
+
+/** 更新源地址输入提交（自建 / R2）。 */
+function onUpdateBaseInput(key: 'updateSelfBase' | 'updateR2Base', e: Event) {
+  setExtra(key, (e.target as HTMLInputElement).value)
+}
+
+/* ------------------------------- Java 管理 ------------------------------ */
+
+/** 探测到的 Java 列表（来自内核 `scan_java`，已合并重复入口）。 */
+const javas = ref<JavaEntry[]>([])
+/** 探测中（刷新按钮禁用，避免重复触发）。 */
+const javaScanning = ref(false)
+/** 用户从列表移除的 Java（按路径存本地 KV，重扫后仍然不再出现）。 */
+const HIDDEN_JAVA_KEY = 'hidden-javas'
+const hiddenJavaPaths = ref<string[]>([])
+
+/** 读取被隐藏的 Java 路径。 */
+async function loadHiddenJavas() {
+  try {
+    const raw = await kvGet(HIDDEN_JAVA_KEY)
+    hiddenJavaPaths.value = raw ? (JSON.parse(raw) as string[]) : []
+    if (!Array.isArray(hiddenJavaPaths.value)) hiddenJavaPaths.value = []
+  } catch {
+    hiddenJavaPaths.value = []
+  }
+}
+
+/** 写入被隐藏的 Java 路径。 */
+async function persistHiddenJavas() {
+  await call('kv_set', { key: HIDDEN_JAVA_KEY, value: JSON.stringify(hiddenJavaPaths.value) })
+}
+
+/** 读取 Java 列表：首次进入用缓存，手动刷新才强制重新探测。 */
+async function refreshJavaList(force = false) {
+  if (javaScanning.value) return
+  javaScanning.value = true
+  try {
+    const list = await (force ? javaManager.refresh() : javaManager.allAvailable())
+    javas.value = list
+      .filter((j) => !hiddenJavaPaths.value.includes(j.path))
+      .map((j) => ({
+        major: j.major,
+        version: j.version,
+        vendor: j.vendor,
+        arch: j.arch,
+        path: j.path,
+      }))
+    if (force) {
+      if (javas.value.length > 0) toast.success(`已找到 ${javas.value.length} 个 Java`)
+      else toast.info('未发现已安装的 Java，可手动指定路径')
+    }
+  } finally {
+    javaScanning.value = false
+  }
+}
+
+/** 「重新获取」按钮：绕过缓存强制重扫。 */
+function onRefreshJava() {
+  void refreshJavaList(true)
+}
+
+// 首次进入设置页：拿真实内存 + Java 列表 + 预设表（Java 有缓存时直接复用，不重复探测）
+onMounted(() => {
+  void (async () => {
+    await Promise.all([loadSystemMemory(), loadHiddenJavas()])
+    void refreshJavaList()
+    void loadPresets()
+    // 自动配置内存：把推荐值同步给内核，避免内核里还是旧的手动值
+    if (extras.value.autoMemory && totalMemoryMb.value > 0) {
+      const recommended = recommendedMemoryMb.value
+      if (store.settings.memoryMb !== recommended) {
+        void store.saveSettings({ memoryMb: recommended })
+      }
+    }
+  })()
+  // 已保存的自定义窗口图标：进入设置页时重新应用一次
+  if (isTauri && extras.value.iconPath) {
+    void call('set_window_icon', { path: extras.value.iconPath }).catch(() => {})
+  }
+})
+
+/** 打开 Java 所在文件夹（不修改任何配置）。 */
+function revealJava(j: JavaEntry) {
+  void call('open_folder_in_explorer', { path: j.path }).catch(() => toast.error('无法打开所在文件夹'))
+}
+
+/** 待移除的 Java（删除走弹窗确认）。 */
+const removeTarget = ref<JavaEntry | null>(null)
+
+/** 请求移除：先打开确认弹窗。 */
+function askRemoveJava(j: JavaEntry) {
+  removeTarget.value = j
+}
+
+/** 确认移除：记进隐藏表并从列表移除（不删除磁盘文件，重扫也不会再冒出来）。 */
+async function confirmRemoveJava() {
+  const target = removeTarget.value
+  if (!target) return
+  javas.value = javas.value.filter((item) => item.path !== target.path)
+  removeTarget.value = null
+  if (!hiddenJavaPaths.value.includes(target.path)) {
+    hiddenJavaPaths.value = [...hiddenJavaPaths.value, target.path]
+  }
+  try {
+    await persistHiddenJavas()
+    toast.success(`已从列表移除 Java ${target.major}（未删除本地文件）`)
+  } catch (e) {
+    toast.warning(`保存移除记录失败：${(e as Error).message}`)
+  }
+}
+
+/** 手动指定 Java 路径：选择可执行文件后探测并写回全局设置。 */
+async function pickJavaManually() {
+  try {
+    const picked = await openDialog({
+      multiple: false,
+      directory: false,
+      filters: [{ name: 'Java 可执行文件', extensions: ['exe'] }],
+    })
+    if (typeof picked !== 'string' || !picked) return
+    const found = await call<{
+      path: string
+      version: string
+      major: number
+      vendor: string
+      arch: string
+    }>('probe_java', { path: picked })
+    await store.saveSettings({ javaPath: found.path })
+    // 手动添加的 Java 若之前被移除过，这里解除隐藏
+    if (hiddenJavaPaths.value.includes(found.path)) {
+      hiddenJavaPaths.value = hiddenJavaPaths.value.filter((p) => p !== found.path)
+      await persistHiddenJavas().catch(() => {})
+    }
+    javas.value = [
+      ...javas.value.filter((j) => j.path !== found.path),
+      { major: found.major, version: found.version, vendor: found.vendor, arch: found.arch, path: found.path },
+    ]
+    toast.success(`已指定 Java ${found.major}`)
+  } catch (e) {
+    toast.warning(`选择 Java 失败：${(e as Error).message}`)
+  }
+}
 
 /* --------------------------- Java 在线下载 --------------------------- */
 
 /** 下载 Java 弹窗开关。 */
 const javaDownloadOpen = ref(false)
-/** 选中的发行版。 */
-const javaDistribution = ref(JAVA_DISTRIBUTION_OPTIONS[0].value)
-/** 选中的 Java 大版本。 */
+/** 选中的 Java 大版本（默认取最新可用版本）。 */
 const javaMajor = ref('21')
 /** 是否正在在线安装 Java。 */
 const javaDownloading = ref(false)
+/** 当前可下载的大版本（壳层向 Adoptium 查得；失败时用内置兜底列表）。 */
+const javaReleases = ref<Array<{ value: string; label: string }>>([])
+
+const FALLBACK_JAVA_MAJORS = [8, 11, 17, 21, 25]
+
+/** 拉取「当前可下载的 Java 大版本」，避免列出根本不存在的版本。 */
+async function loadJavaReleases() {
+  try {
+    const list = await call<number[]>('java_available_releases')
+    const majors = (Array.isArray(list) ? list : []).filter((v) => Number.isFinite(v) && v >= 8)
+    if (majors.length > 0) {
+      javaReleases.value = majors
+        .sort((a, b) => a - b)
+        .map((v) => ({ value: String(v), label: `Java ${v}` }))
+    }
+  } catch {
+    /* 网络不可用时用兜底列表 */
+  }
+  if (javaReleases.value.length === 0) {
+    javaReleases.value = FALLBACK_JAVA_MAJORS.map((v) => ({ value: String(v), label: `Java ${v}` }))
+  }
+  // 默认选中最新的 LTS 档（21 / 17 / 21 之类按可用版本就近取）
+  if (!javaReleases.value.some((o) => o.value === javaMajor.value)) {
+    javaMajor.value = javaReleases.value[javaReleases.value.length - 1].value
+  }
+}
 
 function openJavaDownload() {
   javaDownloadOpen.value = true
+  void loadJavaReleases()
 }
 
 /** 在线安装 Temurin JRE（内核下载 + 解压 + 探测），完成后写回 javaPath。 */
@@ -280,188 +571,6 @@ async function pickIcon() {
   }
 }
 
-/** 新建游戏设置预设：保存当前界面偏好与内存分配。 */
-async function addPreset() {
-  const result = await promptDialog({
-    title: '新建预设',
-    message: '请输入预设名称',
-    fields: [
-      { key: 'name', label: '预设名', value: `预设 ${Object.keys(presetMap.value).length + 1}` },
-    ],
-  })
-  const name = result?.name?.trim()
-  if (!name) return
-  presetMap.value = {
-    ...presetMap.value,
-    [name]: { extras: { ...extras.value, presetName: name }, memoryMb: store.settings.memoryMb },
-  }
-  extras.value = { ...extras.value, presetName: name }
-  persistExtras()
-  try {
-    await persistPresets()
-    toast.success(`已创建预设「${name}」`)
-  } catch (e) {
-    toast.warning(`保存预设失败：${(e as Error).message}`)
-  }
-}
-
-/* ------------------------------ 内存分配 ------------------------------ */
-
-/** 系统总内存（浏览器只能拿到近似值，缺失时按 16 GB 估算）。 */
-const SYSTEM_MEMORY_GB = Math.max(
-  4,
-  Math.round((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 16),
-)
-
-/** 游戏分配内存（核心字段 memoryMb）。 */
-const memoryMb = computed({
-  get: () => store.settings.memoryMb,
-  set: (v) => {
-    store.saveSettings({ memoryMb: v }).catch(() => {})
-  },
-})
-
-/** 分配条占比。 */
-const memoryPercent = computed(() =>
-  Math.min(100, Math.round((memoryMb.value / (SYSTEM_MEMORY_GB * 1024)) * 100)),
-)
-
-/** 分配后剩余可用内存（GB）。 */
-const memoryAvailableGb = computed(() => Math.max(0, SYSTEM_MEMORY_GB - memoryMb.value / 1024))
-
-/** GB 显示（保留一位小数）。 */
-function formatGb(gb: number) {
-  return `${Math.round(gb * 10) / 10} GB`
-}
-
-/** 滑块/数值输入提交。 */
-function onMemoryChange(e: Event) {
-  memoryMb.value = Number((e.target as HTMLInputElement).value)
-}
-
-/** 不透明度滑块提交（松手时夹取到合法区间再落盘）。 */
-function onOpacityChange(e: Event) {
-  setExtra('opacity', clampOpacity(Number((e.target as HTMLInputElement).value)))
-}
-
-/* ------------------------------- 核心字段 ------------------------------- */
-
-/** 自动检查更新（核心字段，直接落盘）。 */
-const autoUpdate = computed({
-  get: () => store.settings.autoUpdate,
-  set: (v) => {
-    store.saveSettings({ autoUpdate: v }).catch(() => {})
-  },
-})
-
-/** 自动后台下载更新（无痕更新主开关）。 */
-const autoDownloadUpdate = computed({
-  get: () => extras.value.autoDownloadUpdate,
-  set: (v) => {
-    setExtra('autoDownloadUpdate', v)
-  },
-})
-
-/** 更新源地址输入提交（自建 / R2）。 */
-function onUpdateBaseInput(key: 'updateSelfBase' | 'updateR2Base', e: Event) {
-  setExtra(key, (e.target as HTMLInputElement).value)
-}
-
-/* ------------------------------- Java 管理 ------------------------------ */
-
-/** 探测到的 Java 列表（来自内核 `scan_java`）。 */
-const javas = ref<JavaEntry[]>([])
-/** 探测中（刷新按钮禁用，避免重复触发）。 */
-const javaScanning = ref(false)
-
-/** 读取 Java 列表：首次进入用缓存，手动刷新才强制重新探测。 */
-async function refreshJavaList(force = false) {
-  if (javaScanning.value) return
-  javaScanning.value = true
-  try {
-    const list = await (force ? javaManager.refresh() : javaManager.allAvailable())
-    javas.value = list.map((j) => ({
-      major: j.major,
-      version: j.version,
-      vendor: j.vendor,
-      arch: j.arch,
-      path: j.path,
-    }))
-    if (force) {
-      if (list.length > 0) toast.success(`已找到 ${javas.value.length} 个 Java`)
-      else toast.info('未发现已安装的 Java，可手动指定路径')
-    }
-  } finally {
-    javaScanning.value = false
-  }
-}
-
-/** 「重新获取」按钮：绕过缓存强制重扫。 */
-function onRefreshJava() {
-  void refreshJavaList(true)
-}
-
-// 首次进入设置页读取 Java 列表（有缓存时直接复用，不重复探测）
-onMounted(() => {
-  void refreshJavaList()
-  void loadPresets()
-  // 已保存的自定义窗口图标：进入设置页时重新应用一次
-  if (isTauri && extras.value.iconPath) {
-    void call('set_window_icon', { path: extras.value.iconPath }).catch(() => {})
-  }
-  // 开启「自动检查更新」时静默检查一次：走 store 无痕更新流程
-  if (store.settings.autoUpdate) void store.checkForUpdates(true)
-})
-
-/** 打开 Java 所在文件夹（不修改任何配置）。 */
-function revealJava(j: JavaEntry) {
-  void call('open_folder_in_explorer', { path: j.path }).catch(() => toast.error('无法打开所在文件夹'))
-}
-
-/** 待移除的 Java（删除走弹窗确认）。 */
-const removeTarget = ref<JavaEntry | null>(null)
-
-/** 请求移除：先打开确认弹窗。 */
-function askRemoveJava(j: JavaEntry) {
-  removeTarget.value = j
-}
-
-/** 确认移除：仅从全局列表移除，不删除磁盘上的 Java。 */
-function confirmRemoveJava() {
-  const target = removeTarget.value
-  if (!target) return
-  javas.value = javas.value.filter((item) => item.path !== target.path)
-  removeTarget.value = null
-  toast.success(`已从列表移除 Java ${target.major}（未删除本地文件）`)
-}
-
-/** 手动指定 Java 路径：选择可执行文件后探测并写回全局设置。 */
-async function pickJavaManually() {
-  try {
-    const picked = await openDialog({
-      multiple: false,
-      directory: false,
-      filters: [{ name: 'Java 可执行文件', extensions: ['exe'] }],
-    })
-    if (typeof picked !== 'string' || !picked) return
-    const found = await call<{
-      path: string
-      version: string
-      major: number
-      vendor: string
-      arch: string
-    }>('probe_java', { path: picked })
-    await store.saveSettings({ javaPath: found.path })
-    javas.value = [
-      ...javas.value.filter((j) => j.path !== found.path),
-      { major: found.major, version: found.version, vendor: found.vendor, arch: found.arch, path: found.path },
-    ]
-    toast.success(`已指定 Java ${found.major}`)
-  } catch (e) {
-    toast.warning(`选择 Java 失败：${(e as Error).message}`)
-  }
-}
-
 /* ------------------------------- 主题模式 ------------------------------- */
 
 /** 主题模式下拉提交（store.setTheme 同步 data-theme 并落盘）。 */
@@ -470,13 +579,6 @@ function onThemeValue(value: string) {
 }
 
 /** 启动器语言：保存偏好并应用语言包；未支持的语言回退简体中文并提示。 */
-function onLanguageValue(value: string) {
-  setExtra('launcherLanguage', value)
-  applyLocale(resolveLocale(value))
-  if (value !== 'system' && !isLocaleSupported(value)) {
-    toast.info('该语言暂未支持，界面将继续使用简体中文。')
-  }
-}
 
 /** 更新状态展示：检查中 / 下载中 / 已就绪等文案。 */
 const updateStateText = computed(() => {
@@ -492,19 +594,6 @@ const updateStateText = computed(() => {
   }
 })
 
-/** 自定义主题色取色提交。 */
-function onAccentColorHex(e: Event) {
-  setExtra('accentColorHex', (e.target as HTMLInputElement).value)
-}
-
-/** 代理与缓存目录的文本输入提交。 */
-function onProxyInput(
-  key: 'proxyHost' | 'proxyPort' | 'proxyUser' | 'proxyPassword' | 'cacheFolderPath',
-  e: Event,
-) {
-  setExtra(key, (e.target as HTMLInputElement).value)
-}
-
 /** 选择背景图片：写入路径并切到「自定义」背景，App 根节点会立即应用。 */
 async function pickBackground() {
   try {
@@ -516,6 +605,13 @@ async function pickBackground() {
   } catch (e) {
     toast.warning(`选择背景失败：${(e as Error).message}`)
   }
+}
+
+/** 清除自定义背景：回到默认纯色底。 */
+function clearBackground() {
+  extras.value = { ...extras.value, backgroundMode: 'default', backgroundPath: '' }
+  persistExtras()
+  toast.success('已恢复默认背景')
 }
 
 /** 选择缓存目录：目录由内核 `cache_dir` 使用，切换后新下载落到新位置。 */
@@ -533,6 +629,24 @@ async function pickCacheFolder() {
   } catch (e) {
     toast.warning(`选择缓存目录失败：${(e as Error).message}`)
   }
+}
+
+/** 文件下载源切换（写偏好并落盘；内核下次读取配置时生效）。 */
+function onFileSourceValue(value: string) {
+  setExtra('fileSource', value as SettingsExtras['fileSource'])
+}
+
+/** 版本下载源切换。 */
+function onVersionSourceValue(value: string) {
+  setExtra('versionSource', value as SettingsExtras['versionSource'])
+}
+
+/** 线程数超过阈值时的提示（收益递减 / 更吃 CPU）。 */
+const parallelWarning = computed(() => extras.value.maxParallel > PARALLEL_WARN_THRESHOLD)
+
+/** 最大线程数提交。 */
+function onParallelChange(e: Event) {
+  setExtra('maxParallel', clampParallel(Number((e.target as HTMLInputElement).value)))
 }
 
 /** 清理下载缓存：二次确认后由内核删除缓存目录内容。 */
@@ -559,22 +673,6 @@ async function clearDownloadCache() {
     <template v-if="section === 'global'">
       <!-- 启动选项 -->
       <SettingGroup title="启动选项" :collapsible="false">
-
-        <div class="setting-row">
-          <div class="setting-label">
-            <span class="setting-label-line">
-              默认版本隔离
-              <AlxInfoTip :text="isolationDesc" />
-            </span>
-            <div class="setting-desc">新建实例默认采用的隔离方式</div>
-          </div>
-          <AlxSelect
-            :model-value="extras.versionIsolation"
-            :options="VERSION_ISOLATION_OPTIONS"
-            @update:model-value="(v: string) => setChoice('versionIsolation', v)"
-          />
-        </div>
-
         <div class="setting-row">
           <div class="setting-label">
             游戏窗口标题
@@ -648,8 +746,8 @@ async function clearDownloadCache() {
               <input
                 class="setting-input window-size-input"
                 type="number"
-                min="320"
-                max="7680"
+                :min="WINDOW_WIDTH_RANGE[0]"
+                :max="WINDOW_WIDTH_RANGE[1]"
                 :value="extras.windowWidth"
                 @change="onWindowDimension('windowWidth', $event)"
               />
@@ -657,8 +755,8 @@ async function clearDownloadCache() {
               <input
                 class="setting-input window-size-input"
                 type="number"
-                min="240"
-                max="4320"
+                :min="WINDOW_HEIGHT_RANGE[0]"
+                :max="WINDOW_HEIGHT_RANGE[1]"
                 :value="extras.windowHeight"
                 @change="onWindowDimension('windowHeight', $event)"
               />
@@ -718,8 +816,7 @@ async function clearDownloadCache() {
       <!-- 预设 -->
       <SettingGroup title="预设" :collapsible="false">
         <p class="setting-note">
-          游戏设置预设管理着一组游戏设置，你可以在下方调整这些设置。所有实例默认继承当前预设中的游戏设置，
-          也可以在实例的游戏设置页面中覆盖特定项。
+          预设保存一组游戏设置，所有实例默认继承当前预设中的游戏设置，也可以在实例的游戏设置页面中覆盖特定项。
         </p>
         <div class="setting-row">
           <div class="setting-label">
@@ -733,70 +830,59 @@ async function clearDownloadCache() {
               @update:model-value="(v: string) => setChoice('presetName', v)"
             />
             <button type="button" class="btn-download btn-ghost" @click="addPreset">新建预设</button>
+            <button
+              type="button"
+              class="setting-btn"
+              :disabled="!canDeletePreset"
+              @click="deletePreset"
+            >
+              删除
+            </button>
           </div>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            继承策略
-            <div class="setting-desc">已自带游戏设置文件的整合包不继承预设</div>
-          </div>
-          <AlxSelect
-            :model-value="extras.presetInherit"
-            :options="PRESET_INHERIT_OPTIONS"
-            @update:model-value="(v: string) => setChoice('presetInherit', v)"
-          />
         </div>
       </SettingGroup>
 
       <!-- 内存分配 -->
       <SettingGroup title="内存分配" :collapsible="false">
-
         <div class="setting-row">
           <div class="setting-label">
             自动配置内存
-            <div class="setting-desc">按系统可用内存自动分配；关闭后手动指定</div>
+            <div class="setting-desc">按系统总内存的一半分配（1024–8192 MB）；关闭后手动指定</div>
           </div>
-          <AlxToggle
-            :model-value="extras.autoMemory"
-            @update:model-value="(v: boolean) => setExtra('autoMemory', v)"
-          />
+          <AlxToggle :model-value="extras.autoMemory" @update:model-value="toggleAutoMemory" />
         </div>
 
         <div v-if="!extras.autoMemory" class="setting-row">
           <div class="setting-label">
             分配内存
-            <div class="setting-desc">{{ formatGb(memoryMb / 1024) }}</div>
+            <div class="setting-desc">{{ formatGb(effectiveMemoryMb / 1024) }}</div>
           </div>
           <input
             class="setting-range"
             type="range"
-            min="512"
-            :max="SYSTEM_MEMORY_GB * 1024 - 512"
+            :min="memoryRange[0]"
+            :max="memoryRange[1]"
             step="256"
-            :value="memoryMb"
+            :value="effectiveMemoryMb"
             @change="onMemoryChange"
           />
         </div>
 
         <div class="setting-row">
           <div class="setting-label">
-            启动游戏前进行内存优化
-            <div class="setting-desc">启动前清理系统缓存，尽量为游戏腾出内存</div>
-          </div>
-          <AlxToggle
-            :model-value="extras.memoryOptimize"
-            @update:model-value="(v: boolean) => setExtra('memoryOptimize', v)"
-          />
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-label">
-            已使用的内存
-            <div class="setting-desc">系统总内存约 {{ SYSTEM_MEMORY_GB }} GB</div>
+            内存分配
+            <div class="setting-desc">
+              系统总内存 {{ totalMemoryGb }}<template v-if="systemMemory">，当前可用 {{ availableMemoryGb }}</template>
+            </div>
           </div>
           <div class="setting-label setting-memory-value">
-            游戏分配 {{ formatGb(memoryMb / 1024) }}
-            <div class="setting-desc">可用 {{ formatGb(memoryAvailableGb) }}</div>
+            游戏分配 {{ formatGb(effectiveMemoryMb / 1024) }}
+            <div class="setting-desc">{{ extras.autoMemory ? '自动配置' : '手动指定' }}</div>
+          </div>
+        </div>
+        <div v-if="memoryTight" class="setting-row setting-row-warn">
+          <div class="setting-warning">
+            分配的内存超过当前可用内存（{{ availableMemoryGb }}），游戏可能因预留不到内存而启动失败；建议关闭其他程序或调低分配值
           </div>
         </div>
         <div class="setting-row setting-row-bar">
@@ -808,31 +894,32 @@ async function clearDownloadCache() {
 
       <!-- 高级选项 -->
       <SettingGroup title="高级选项" :default-open="false">
-
-        <div class="setting-row">
+        <div class="setting-row stacked">
           <div class="setting-label">
             Java 虚拟机参数
-            <div class="setting-desc">留空使用默认参数，多个参数用空格分隔</div>
+            <div class="setting-desc">一行一个参数，逐行追加到启动命令；留空使用版本自带参数</div>
           </div>
-          <input
-            class="setting-input wide"
+          <textarea
+            class="setting-input wide setting-textarea"
+            rows="2"
             :value="extras.jvmArgs"
-            placeholder="默认"
-            @change="onTextInput('jvmArgs', $event)"
-          />
+            placeholder="例如：-XX:+UseStringDeduplication"
+            @change="onArgsInput('jvmArgs', $event)"
+          ></textarea>
         </div>
 
-        <div class="setting-row">
+        <div class="setting-row stacked">
           <div class="setting-label">
             游戏启动参数
-            <div class="setting-desc">追加到游戏主类之后的参数</div>
+            <div class="setting-desc">一行一个参数，追加到游戏主类之后的参数</div>
           </div>
-          <input
-            class="setting-input wide"
+          <textarea
+            class="setting-input wide setting-textarea"
+            rows="2"
             :value="extras.gameArgs"
             placeholder="无"
-            @change="onTextInput('gameArgs', $event)"
-          />
+            @change="onArgsInput('gameArgs', $event)"
+          ></textarea>
         </div>
 
         <div class="setting-row">
@@ -869,7 +956,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             内存管理
-            <div class="setting-desc">选择游戏使用的垃圾回收器</div>
+            <div class="setting-desc">选择游戏使用的垃圾回收器（按 Java 版本自动取舍）</div>
           </div>
           <AlxSelect
             :model-value="extras.gcMode"
@@ -877,46 +964,12 @@ async function clearDownloadCache() {
             @update:model-value="(v: string) => setExtra('gcMode', v as SettingsExtras['gcMode'])"
           />
         </div>
-
-        <div class="setting-row">
-          <div class="setting-label">
-            禁用 Java Launch Wrapper
-            <div class="setting-desc">不使用启动包装器，直接拉起 Java 进程</div>
-          </div>
-          <AlxToggle
-            :model-value="extras.disableLaunchWrapper"
-            @update:model-value="(v: boolean) => setExtra('disableLaunchWrapper', v)"
-          />
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-label">
-            禁用 LWJGL Unsafe Agent
-            <div class="setting-desc">关闭 LWJGL 的 Unsafe 代理，兼容部分旧环境</div>
-          </div>
-          <AlxToggle
-            :model-value="extras.disableUnsafeAgent"
-            @update:model-value="(v: boolean) => setExtra('disableUnsafeAgent', v)"
-          />
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-label">
-            使用高性能显卡
-            <div class="setting-desc">双显卡设备优先使用独立显卡</div>
-          </div>
-          <AlxToggle
-            :model-value="extras.preferHighPerfGpu"
-            @update:model-value="(v: boolean) => setExtra('preferHighPerfGpu', v)"
-          />
-        </div>
       </SettingGroup>
     </template>
 
     <!-- ==================== Java 运行环境管理 ==================== -->
     <template v-else-if="section === 'java'">
-
-      <SettingGroup title="已安装的 Java" :collapsible="false">
+      <SettingGroup title="已安装的 Java" :collapsible="false" class="java-group">
         <!-- Java 列表：版本徽标 + 版本名 / 架构 / 供应商 + 路径，右侧打开文件夹与移除 -->
         <template v-if="javas.length > 0">
           <div v-for="j in javas" :key="j.path" class="list-item java-row">
@@ -928,7 +981,7 @@ async function clearDownloadCache() {
                   <span v-if="j.arch" class="java-chip">架构: {{ j.arch }}</span>
                   <span v-if="j.vendor" class="java-chip">供应商: {{ j.vendor }}</span>
                 </div>
-                <div class="item-desc">{{ j.path }}</div>
+                <div class="item-desc" :title="j.path">{{ j.path }}</div>
               </div>
             </div>
             <div class="item-right java-actions">
@@ -961,7 +1014,7 @@ async function clearDownloadCache() {
         </div>
       </SettingGroup>
 
-      <!-- 底部动作：固定在页面底部居中，列表有数据时也常驻 -->
+      <!-- 底部动作：列表下方常驻，不遮挡最后一行 -->
       <div class="setting-actions">
         <button type="button" class="btn-download" :disabled="javaScanning" @click="onRefreshJava">
           自动获取
@@ -970,21 +1023,19 @@ async function clearDownloadCache() {
         <button type="button" class="btn-download" @click="pickJavaManually">添加 Java</button>
       </div>
 
-      <!-- 在线下载 Java：发行版 + 自动获取的大版本（统一 JDK） -->
+      <!-- 在线下载 Java：由 Adoptium 提供 Temurin JDK（唯一内置发行版） -->
       <AlxModal :open="javaDownloadOpen" title="下载 Java" @close="javaDownloadOpen = false">
         <div class="modal-field">
           <span class="modal-field-label">发行版</span>
-          <AlxSelect v-model="javaDistribution" :options="JAVA_DISTRIBUTION_OPTIONS" />
+          <span class="modal-field-value">Eclipse Temurin（Adoptium，JDK 含完整 JRE）</span>
         </div>
         <div class="modal-field">
           <span class="modal-field-label">版本</span>
-          <AlxSelect v-model="javaMajor" :options="JAVA_MAJOR_OPTIONS" />
+          <AlxSelect v-model="javaMajor" :options="javaReleases" />
         </div>
-        <div class="modal-field">
-          <span class="modal-field-label">包类型</span>
-          <span class="modal-field-value">JDK（内含完整 JRE，可直接运行 Minecraft）</span>
-        </div>
-        <p class="modal-note">大版本列表会自动获取当前可下载的 Java 版本。</p>
+        <p class="modal-note">
+          大版本列表取自 Adoptium 当前可下载的版本；下载为 x64 Windows 安装包，解压到 .aelux/java 后自动探测并记入列表。
+        </p>
         <template #actions>
           <button type="button" class="btn-sub" @click="javaDownloadOpen = false">取消</button>
           <button type="button" class="btn-download" :disabled="javaDownloading" @click="downloadJava">
@@ -998,7 +1049,7 @@ async function clearDownloadCache() {
         <p class="modal-note">
           将从全局 Java 列表中移除
           <strong>{{ removeTarget?.version ?? `Java ${removeTarget?.major ?? ''}` }}</strong>，
-          不会删除磁盘上的 Java 文件，之后仍可重新添加。
+          不会删除磁盘上的 Java 文件，之后仍可用「添加 Java」重新加回。
         </p>
         <template #actions>
           <button type="button" class="btn-sub" @click="removeTarget = null">取消</button>
@@ -1009,29 +1060,13 @@ async function clearDownloadCache() {
 
     <!-- ==================== 启动器通用设置 ==================== -->
     <template v-else-if="section === 'general'">
-
       <SettingGroup title="基础" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
-            启动器语言
-            <div class="setting-desc">默认跟随系统语言，目前仅提供简体中文</div>
+            界面语言
+            <div class="setting-desc">简体中文（跟随系统区域）；其余语言尚未提供，等语言包补齐后这里才会出现选择项</div>
           </div>
-          <AlxSelect
-            :model-value="extras.launcherLanguage"
-            :options="LAUNCHER_LANGUAGE_OPTIONS"
-            @update:model-value="onLanguageValue"
-          />
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            游戏语言
-            <div class="setting-desc">以启动参数传入游戏进程</div>
-          </div>
-          <AlxSelect
-            :model-value="extras.gameLanguage"
-            :options="LANGUAGE_OPTIONS"
-            @update:model-value="(v: string) => setExtra('gameLanguage', v as SettingsExtras['gameLanguage'])"
-          />
+          <span class="setting-desc">简体中文</span>
         </div>
       </SettingGroup>
 
@@ -1039,7 +1074,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             更新源
-            <div class="setting-desc">自动模式并发测速择优：自建源与 R2 均衡时优先自建，GitHub 兜底</div>
+            <div class="setting-desc">自动模式并发测速择优：自建源与 R2 接近时优先自建，GitHub 兜底；某个源没有该渠道的版本时自动换下一个源</div>
           </div>
           <AlxSelect
             :model-value="extras.updateSource"
@@ -1047,15 +1082,15 @@ async function clearDownloadCache() {
             @update:model-value="(v: string) => setExtra('updateSource', v as SettingsExtras['updateSource'])"
           />
         </div>
-        <div v-if="extras.updateSource === 'self'" class="setting-row">
+        <div v-if="extras.updateSource === 'self' || extras.updateSource === 'auto'" class="setting-row">
           <div class="setting-label">
             自建源地址
-            <div class="setting-desc">如 https://updates.blocktavern.cn（根目录含 launcher-update.json）</div>
+            <div class="setting-desc">根目录存放 launcher-update.json 的地址；留空则自动模式跳过该源</div>
           </div>
           <input
             class="setting-input"
             type="text"
-            placeholder="https://updates.blocktavern.cn"
+            placeholder="https://updates.example.com"
             :value="extras.updateSelfBase"
             @change="onUpdateBaseInput('updateSelfBase', $event)"
           />
@@ -1063,12 +1098,12 @@ async function clearDownloadCache() {
         <div v-if="extras.updateSource === 'r2' || extras.updateSource === 'auto'" class="setting-row">
           <div class="setting-label">
             Cloudflare 镜像地址
-            <div class="setting-desc">Pages / R2 等静态托管的根地址，如 https://cdn.blocktavern.cn；留空则不参与测速</div>
+            <div class="setting-desc">Pages / R2 等静态托管的根地址；留空则不参与测速</div>
           </div>
           <input
             class="setting-input"
             type="text"
-            placeholder="https://cdn.blocktavern.cn"
+            placeholder="https://cdn.example.com"
             :value="extras.updateR2Base"
             @change="onUpdateBaseInput('updateR2Base', $event)"
           />
@@ -1093,18 +1128,8 @@ async function clearDownloadCache() {
         </div>
         <div class="setting-row">
           <div class="setting-label">
-            提前预览更新版本
-            <div class="setting-desc">接收下一个正式版之前的预览版；正式版发布后会自动升级为正式版</div>
-          </div>
-          <AlxToggle
-            :model-value="extras.previewUpdates"
-            @update:model-value="(v: boolean) => setExtra('previewUpdates', v)"
-          />
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
             自动显示更新弹窗
-            <div class="setting-desc">关闭自动下载时，发现新版本弹出更新提示</div>
+            <div class="setting-desc">未开启自动下载时，发现新版本直接弹出更新提示</div>
           </div>
           <AlxToggle
             :model-value="extras.showUpdateDialog"
@@ -1165,7 +1190,6 @@ async function clearDownloadCache() {
 
     <!-- ==================== 启动器外观设置 ==================== -->
     <template v-else-if="section === 'appearance'">
-
       <SettingGroup title="外观" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
@@ -1180,28 +1204,8 @@ async function clearDownloadCache() {
         </div>
         <div class="setting-row">
           <div class="setting-label">
-            主题色
-            <div class="setting-desc">自定义时可选任意颜色</div>
-          </div>
-          <div class="setting-controls">
-            <input
-              v-if="extras.accentColor === 'custom'"
-              type="color"
-              class="setting-color"
-              :value="extras.accentColorHex"
-              @change="onAccentColorHex"
-            />
-            <AlxSelect
-              :model-value="extras.accentColor"
-              :options="ACCENT_COLOR_OPTIONS"
-              @update:model-value="(v: string) => setExtra('accentColor', v as SettingsExtras['accentColor'])"
-            />
-          </div>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
             背景图片
-            <div class="setting-desc">内置 / 自定义 / 纯色等来源</div>
+            <div class="setting-desc">{{ extras.backgroundPath || '默认纯色背景' }}</div>
           </div>
           <div class="setting-controls">
             <button
@@ -1212,49 +1216,34 @@ async function clearDownloadCache() {
             >
               选择图片
             </button>
+            <button
+              v-if="extras.backgroundMode === 'custom'"
+              type="button"
+              class="setting-btn"
+              @click="clearBackground"
+            >
+              恢复默认
+            </button>
             <AlxSelect
               :model-value="extras.backgroundMode"
               :options="BACKGROUND_MODE_OPTIONS"
-              @update:model-value="(v: string) => setExtra('backgroundMode', v as SettingsExtras['backgroundMode'])"
+              @update:model-value="(v: string) => {
+                if (v === 'custom') pickBackground()
+                else clearBackground()
+              }"
             />
           </div>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            不透明度
-            <div class="setting-desc">窗口整体不透明度（{{ extras.opacity }}%）</div>
-          </div>
-          <input
-            type="range"
-            class="setting-range"
-            :min="OPACITY_RANGE[0]"
-            :max="OPACITY_RANGE[1]"
-            step="1"
-            :value="extras.opacity"
-            @change="onOpacityChange"
-          />
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            显示启动器图标
-            <div class="setting-desc">在启动页展示 Aelux 图标</div>
-          </div>
-          <AlxToggle
-            :model-value="extras.showLauncherIcon"
-            @update:model-value="(v: boolean) => setExtra('showLauncherIcon', v)"
-          />
         </div>
       </SettingGroup>
     </template>
 
     <!-- ==================== 下载设置 ==================== -->
     <template v-else-if="section === 'download'">
-
       <SettingGroup title="下载源" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
             文件下载源
-            <div class="setting-desc">游戏文件、依赖库与资源的下载来源；自动模式走 BMCLAPI + Buggcraft 双镜像，失败再回退官方</div>
+            <div class="setting-desc">游戏文件、依赖库与资源的下载来源；自动模式对资源 / 依赖库 / 大文件走 BMCLAPI + Buggcraft 镜像，其余官方优先、失败自动回退镜像</div>
           </div>
           <AlxSelect
             :model-value="extras.fileSource"
@@ -1265,7 +1254,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             版本下载源
-            <div class="setting-desc">版本清单与版本 JSON 的下载来源；自动模式镜像优先，官方留作回退</div>
+            <div class="setting-desc">版本清单与版本 JSON 的下载来源；自动模式官方优先，失败后自动切镜像</div>
           </div>
           <AlxSelect
             :model-value="extras.versionSource"
@@ -1294,7 +1283,7 @@ async function clearDownloadCache() {
         <div class="setting-row stacked">
           <div class="setting-label">
             最大线程数
-            <div class="setting-desc">当前 {{ extras.maxParallel }} 线程（内核按失败率自动收放）</div>
+            <div class="setting-desc">当前 {{ extras.maxParallel }} 线程：同时下载的文件数上限</div>
             <div v-if="parallelWarning" class="setting-warning">
               超过 {{ PARALLEL_WARN_THRESHOLD }} 线程收益递减，下载时可能更吃 CPU 与连接数
             </div>
@@ -1306,24 +1295,8 @@ async function clearDownloadCache() {
             :max="PARALLEL_RANGE[1]"
             step="1"
             :value="extras.maxParallel"
-            title="镜像对单连接限速时，线程越多小文件下得越快；失败率升高时内核会自动降并发再逐步恢复"
+            title="镜像对单连接限速时，线程越多小文件下得越快；机器与带宽一般时 64–128 足够"
             @change="onParallelChange"
-          />
-        </div>
-        <div class="setting-row stacked">
-          <div class="setting-label">
-            速度限制
-            <div class="setting-desc">{{ speedLimitLabel }}</div>
-          </div>
-          <input
-            type="range"
-            class="setting-range"
-            :min="SPEED_LIMIT_RANGE[0]"
-            :max="SPEED_LIMIT_RANGE[1]"
-            step="1"
-            :value="extras.speedLimit"
-            title="0 表示无限制；可设置 1–128 MB/s，限制过高会拖慢下载"
-            @change="onSpeedChange"
           />
         </div>
         <div class="setting-row">
@@ -1332,7 +1305,7 @@ async function clearDownloadCache() {
             <div class="setting-desc">
               {{
                 extras.cacheFolderMode === 'default'
-                  ? 'aelux/cache（启动器数据目录），存放下载中的临时文件'
+                  ? '.aelux/cache（启动器数据目录），存放下载中的临时文件'
                   : extras.cacheFolderPath || '未选择目录'
               }}
             </div>
@@ -1355,86 +1328,6 @@ async function clearDownloadCache() {
           </div>
         </div>
       </SettingGroup>
-
-      <SettingGroup title="代理" :collapsible="false">
-        <div class="setting-row">
-          <div class="setting-label">
-            代理方式
-            <div class="setting-desc">HTTP / SOCKS 需要填写主机与端口</div>
-          </div>
-          <AlxSelect
-            :model-value="extras.proxyMode"
-            :options="PROXY_MODE_OPTIONS"
-            @update:model-value="(v: string) => setExtra('proxyMode', v as SettingsExtras['proxyMode'])"
-          />
-        </div>
-
-        <template v-if="extras.proxyMode === 'http' || extras.proxyMode === 'socks'">
-          <div class="setting-row">
-            <div class="setting-label">
-              主机
-              <div class="setting-desc">代理服务器地址，例如 127.0.0.1</div>
-            </div>
-            <input
-              class="setting-input"
-              :value="extras.proxyHost"
-              placeholder="127.0.0.1"
-              @change="onProxyInput('proxyHost', $event)"
-            />
-          </div>
-          <div class="setting-row">
-            <div class="setting-label">
-              端口
-              <div class="setting-desc">代理服务器端口</div>
-            </div>
-            <input
-              class="setting-input setting-input-sm"
-              :value="extras.proxyPort"
-              placeholder="0"
-              inputmode="numeric"
-              @change="onProxyInput('proxyPort', $event)"
-            />
-          </div>
-          <div class="setting-row">
-            <div class="setting-label">
-              身份验证
-              <div class="setting-desc">代理需要账号密码时开启</div>
-            </div>
-            <AlxToggle
-              :model-value="extras.proxyAuth"
-              @update:model-value="(v: boolean) => setExtra('proxyAuth', v)"
-            />
-          </div>
-          <div class="setting-row">
-            <div class="setting-label">
-              账户
-              <div class="setting-desc">未开启身份验证时不可填写</div>
-            </div>
-            <input
-              class="setting-input"
-              :value="extras.proxyUser"
-              placeholder="用户名"
-              :disabled="!extras.proxyAuth"
-              @change="onProxyInput('proxyUser', $event)"
-            />
-          </div>
-          <div class="setting-row">
-            <div class="setting-label">
-              密码
-              <div class="setting-desc">未开启身份验证时不可填写</div>
-            </div>
-            <input
-              type="password"
-              class="setting-input"
-              :value="extras.proxyPassword"
-              placeholder="密码"
-              :disabled="!extras.proxyAuth"
-              @change="onProxyInput('proxyPassword', $event)"
-            />
-          </div>
-        </template>
-      </SettingGroup>
-
     </template>
   </div>
 </template>

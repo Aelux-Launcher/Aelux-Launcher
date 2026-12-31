@@ -268,9 +268,37 @@ export function requiredJavaMajor(version: string): number {
   return 21
 }
 
+/**
+ * 合并指向同一个 Java 运行时的多个入口。
+ *
+ * Windows 上同一份 JDK 常被登记多次：Oracle 的 `javapath` / `java8path` 软链、
+ * `jdk-1.8` 安装目录、`jre1.8.0_431` 运行时目录都会各报一条，列表里就出现
+ * 多个版本号完全相同的假重复项。按「大版本 + 完整版本号 + 供应商」去重，
+ * 同一组里优先保留真实安装目录（排除 shim 路径），其次保留更短的路径。
+ */
+export function dedupeJavaRuntimes(list: JavaRuntime[]): JavaRuntime[] {
+  /** 软链 / shim 路径：只是指针，不是真正的运行时目录。 */
+  const isShim = (path: string) =>
+    /[\\/](javapath|java8path|java11path|java17path|java21path)[\\/]/i.test(path) ||
+    /common files[\\/]oracle[\\/]java/i.test(path)
+  const groups = new Map<string, JavaRuntime>()
+  for (const item of list) {
+    const key = `${item.major}|${item.version ?? ''}|${item.vendor ?? ''}`
+    const current = groups.get(key)
+    if (!current) {
+      groups.set(key, item)
+      continue
+    }
+    const better =
+      (isShim(current.path) && !isShim(item.path)) ||
+      (isShim(current.path) === isShim(item.path) && item.path.length < current.path.length)
+    if (better) groups.set(key, item)
+  }
+  return [...groups.values()].sort((a, b) => a.major - b.major || a.path.localeCompare(b.path))
+}
+
 /** Java 运行时扫描与解析。 */
-export class JavaManager {
-  /** 扫描结果缓存（整个会话复用，避免每次进入页面都重新起进程探测）。 */
+export class JavaManager {  /** 扫描结果缓存（整个会话复用，避免每次进入页面都重新起进程探测）。 */
   private cache: JavaRuntime[] | null = null
 
   /** 读取可用 Java 列表；已扫描过时直接返回缓存。 */
@@ -283,7 +311,7 @@ export class JavaManager {
   async refresh(): Promise<JavaRuntime[]> {
     try {
       const list = await call<JavaRuntime[] | null>('scan_java')
-      this.cache = Array.isArray(list) ? list : []
+      this.cache = Array.isArray(list) ? dedupeJavaRuntimes(list) : []
     } catch {
       this.cache = []
     }
