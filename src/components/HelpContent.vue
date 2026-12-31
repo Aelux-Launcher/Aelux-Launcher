@@ -193,9 +193,10 @@ function noteIcon(tone?: string) {
   font-size: 13px;
   line-height: 1.75;
 }
+/* 图标按「文字首行中轴」对齐：13px × 1.75 行高，首行中线约 4px 处 */
 .help-note-icon {
   flex: none;
-  margin-top: 3px;
+  margin-top: 4px;
   color: var(--text-sub);
 }
 .help-note-tip .help-note-icon {
@@ -210,7 +211,7 @@ function noteIcon(tone?: string) {
   margin-bottom: 2px;
 }
 .help-note-text {
-  color: var(--text-sub);
+  color: var(--text-main);
 }
 .help-kv {
   display: flex;
@@ -266,8 +267,12 @@ function noteIcon(tone?: string) {
 .help-details-summary::-webkit-details-marker {
   display: none;
 }
+/* 折叠箭头用字形「›」：行高压到 1 再微调 1px，才不会比标题文字掉下去 */
 .help-details-summary::before {
   content: '›';
+  font-size: 15px;
+  line-height: 1;
+  margin-top: -1px;
   color: var(--text-sub);
   transition: transform var(--alx-dur-hover) ease;
 }

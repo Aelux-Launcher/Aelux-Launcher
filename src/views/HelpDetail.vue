@@ -50,11 +50,11 @@ const entry = computed(() => findHelpEntry(props.entryId))
   flex-direction: column;
   gap: 18px;
 }
-/* 导语：比正文大一号、浅一档，起「摘要」的作用，不做任何框 */
+/* 导语：比正文大一号，颜色跟正文同级（浅灰在浅底上几乎看不清），不做任何框 */
 .help-lead {
   margin: 0;
   font-size: 15px;
   line-height: 1.8;
-  color: var(--text-sub);
+  color: var(--text-main);
 }
 </style>
