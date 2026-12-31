@@ -132,20 +132,6 @@ function manageContent() {
   void store.routerPush(`/bedrock/${inst.id}/worlds`)
 }
 
-/** 重新读本机包与实例状态（点一次真的重新查系统包信息）。 */
-const refreshing = ref(false)
-async function refreshAll() {
-  if (refreshing.value) return
-  refreshing.value = true
-  try {
-    await store.refreshBedrock()
-    await store.refreshBedrockInstances()
-    if (activeInstance.value) await store.refreshBedrockMount(activeInstance.value.id)
-  } finally {
-    refreshing.value = false
-  }
-}
-
 onMounted(() => {
   void store.refreshBedrock()
   void store.refreshBedrockInstances()
@@ -180,31 +166,9 @@ onMounted(() => {
             @update:model-value="pickTarget"
           />
         </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            {{ t('bc.launchMode') }}
-            <div class="setting-desc">
-              {{
-                activeInstance
-                  ? t('bc.launchModeInstanceDesc')
-                  : t('bc.launchModePackageDesc')
-              }}
-            </div>
-          </div>
-          <span class="item-meta">{{ activeInstance ? t('bc.modeInstance') : t('bc.modePackage') }}</span>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            {{ t('bc.reload') }}
-            <div class="setting-desc">{{ t('bc.reloadDesc') }}</div>
-          </div>
-          <button type="button" class="btn-sub" :disabled="refreshing" @click="refreshAll">
-            {{ refreshing ? t('bc.loading') : t('bc.reload') }}
-          </button>
-        </div>
       </SettingGroup>
 
-      <!-- 当前实例 -->
+      <!-- 当前实例（只有启动目标选了实例才有这一组） -->
       <SettingGroup v-if="activeInstance" :title="t('bc.currentInstance')" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
