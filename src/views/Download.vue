@@ -316,7 +316,8 @@ function applyInstancePrefill(kind: string) {
 watch(
   () => props.cat,
   (c) => {
-    if (c === 'original') return
+    // 基岩版分类（bc-all / bc-*）走基岩自己的检索，不能触发 Java 资源的搜索
+    if (c === 'original' || c.startsWith('bc-')) return
     store.setResourceKind(c as ResourceKind)
     // 世界只有 CurseForge 提供，若当前停在 Modrinth 则自动切回全部
     if (c === 'world' && store.resourceQuery.source === 'modrinth') {
@@ -424,10 +425,7 @@ function retrySearch() {
 
 /* --------------------------- 基岩版（商店包） --------------------------- */
 
-/** 当前看哪个通道：正式 / Beta / 预览（面板参考 Java 页的分组，不混在一起）。 */
-const bedrockChannel = ref<BedrockChannel>(readExtras(store.settings).bedrockChannel)
-
-/** 通道按钮：版本库里的通道标记 0 / 1 / 2 一一对应。 */
+/** 通道：正式 / Beta / 预览（和 Java 版一样按通道分组折叠，不再用一个下拉切通道）。 */
 const BEDROCK_CHANNELS: Array<{ key: BedrockChannel; label: string }> = [
   { key: 'release', label: '正式版' },
   { key: 'beta', label: 'Beta 版' },
@@ -438,47 +436,80 @@ const BEDROCK_CHANNELS: Array<{ key: BedrockChannel; label: string }> = [
 type BedrockPackKind = 'all' | 'uwp' | 'gdk'
 const bedrockPackKind = ref<BedrockPackKind>('all')
 
-// 设置是异步加载的：拿不到落盘偏好前先按正式版，拿到后再对齐一次默认通道。
-let bedrockChannelTouched = false
-watch(
-  () => readExtras(store.settings).bedrockChannel,
-  (ch) => {
-    if (!bedrockChannelTouched && ch !== bedrockChannel.value) {
-      bedrockChannel.value = ch
-      bedrockLimit.value = 20
-    }
-  },
-)
+/** 包类型下拉项：默认「全部」。 */
+const BEDROCK_PACK_OPTIONS = [
+  { value: 'all', label: '全部' },
+  { value: 'uwp', label: 'UWP（appx）' },
+  { value: 'gdk', label: 'GDK（MSIXVC）' },
+]
 
 /** 一次最多渲染多少条：基岩版有 400+ 版本，全量渲染会卡列表。 */
-const bedrockLimit = ref(20)
+const BEDROCK_PAGE_STEP = 20
 
-const bedrockList = computed(() =>
+/** 每个通道展开后先给 20 条，「显示更多」一次再加 20。 */
+const bedrockLimits = ref<Record<string, number>>({})
+
+/** 包类型过滤后的全部版本（版本库本身已按版本号降序）。 */
+const bedrockFiltered = computed(() =>
   store.bedrockVersions.filter(
-    (v) =>
-      v.channel === bedrockChannel.value &&
-      (bedrockPackKind.value === 'all' ||
-        (bedrockPackKind.value === 'gdk' ? v.gdk : !v.gdk)),
+    (v) => bedrockPackKind.value === 'all' || (bedrockPackKind.value === 'gdk' ? v.gdk : !v.gdk),
   ),
 )
 
-const bedrockVisible = computed(() => bedrockList.value.slice(0, bedrockLimit.value))
+/** 按通道分组的折叠卡：组头带计数，展开才是版本行（与 Java 版游戏下载同一结构）。 */
+const bedrockGroups = computed(() =>
+  BEDROCK_CHANNELS.map((c) => ({
+    key: c.key,
+    title: c.label,
+    items: bedrockFiltered.value.filter((v) => v.channel === c.key),
+  })),
+)
 
-const bedrockHidden = computed(() => Math.max(0, bedrockList.value.length - bedrockLimit.value))
+/** 每个通道的最新一条：放「最新版本」卡里，一眼就能装。 */
+const bedrockLatest = computed(() =>
+  bedrockGroups.value
+    .map((g) => ({ group: g, item: g.items[0] }))
+    .filter((x): x is { group: (typeof bedrockGroups.value)[number]; item: (typeof store.bedrockVersions)[number] } =>
+      Boolean(x.item),
+    ),
+)
+
+/** 默认展开哪个通道：跟随设置里的「默认通道」，用户手动开合后不再干预。 */
+const bedrockOpenGroups = ref<string[]>([])
+let bedrockGroupTouched = false
+watch(
+  () => readExtras(store.settings).bedrockChannel,
+  (ch) => {
+    if (!bedrockGroupTouched && ch) bedrockOpenGroups.value = [ch]
+  },
+  { immediate: true },
+)
+
+function isBedrockGroupOpen(key: string): boolean {
+  return bedrockOpenGroups.value.includes(key)
+}
+
+function toggleBedrockGroup(key: string) {
+  bedrockGroupTouched = true
+  bedrockOpenGroups.value = isBedrockGroupOpen(key)
+    ? bedrockOpenGroups.value.filter((k) => k !== key)
+    : [...bedrockOpenGroups.value, key]
+}
+
+function bedrockVisible(key: string, items: BedrockVersion[]): BedrockVersion[] {
+  return items.slice(0, bedrockLimits.value[key] ?? BEDROCK_PAGE_STEP)
+}
+
+function bedrockHidden(key: string, total: number): number {
+  return Math.max(0, total - (bedrockLimits.value[key] ?? BEDROCK_PAGE_STEP))
+}
+
+function showMoreBedrock(key: string) {
+  bedrockLimits.value = { ...bedrockLimits.value, [key]: (bedrockLimits.value[key] ?? BEDROCK_PAGE_STEP) + BEDROCK_PAGE_STEP }
+}
 
 /** 本机已装的版本号集合：列表上直接标「已安装」，不用点进去才知道。 */
 const bedrockInstalled = computed(() => new Set(store.bedrockPackages.map((p) => p.version)))
-
-function switchBedrockChannel(next: BedrockChannel) {
-  bedrockChannelTouched = true
-  bedrockChannel.value = next
-  bedrockLimit.value = 20
-}
-
-function switchBedrockPackKind(next: BedrockPackKind) {
-  bedrockPackKind.value = next
-  bedrockLimit.value = 20
-}
 
 /** 行内包类型：每条都标出来，不用靠猜哪一版开始换格式。 */
 const PACK_KIND_LABEL: Record<BedrockPackKind, string> = {
@@ -487,14 +518,18 @@ const PACK_KIND_LABEL: Record<BedrockPackKind, string> = {
   gdk: 'GDK（MSIXVC）',
 }
 
-const CHANNEL_LABEL: Record<string, string> = {
-  release: '正式版',
-  beta: 'Beta 版',
-  preview: '预览版',
+/** 行内安装按钮文字：下载 / 排队 / 商店授权，同一个按钮换三种说法。 */
+function bedrockRowLabel(v: BedrockVersion): string {
+  if (store.bedrockActive.includes(v.version)) return '安装中…'
+  if (store.bedrockQueued.includes(v.version)) return '排队中…'
+  if (v.gdk) return store.bedrockStoreWaiting ? '等待商店授权…' : '商店安装'
+  return '下载并安装'
 }
 
-function showMoreBedrock() {
-  bedrockLimit.value += 40
+/** 同一条正在装或等着商店授权时按钮置灰，避免重复点。 */
+function bedrockRowDisabled(v: BedrockVersion): boolean {
+  if (v.gdk) return store.bedrockStoreWaiting
+  return store.bedrockActive.includes(v.version) || store.bedrockQueued.includes(v.version)
 }
 
 /* ------------------- 基岩版社区内容（CurseForge 基岩版游戏 78022） -------------------
@@ -502,12 +537,20 @@ function showMoreBedrock() {
  * 世界 6913 / 资源包 6929 / 行为包 4984 / 皮肤包 6925。
  * 文件是 .mcworld / .mcpack / .mcaddon，下载后直接导入当前选中实例的内容目录。 */
 
-/** 路由分类 → 内容类型：侧栏「资源」下的四个入口各落一类，类型不在页内重复切换。 */
+/** 路由分类 → 内容类型：侧栏「资源」下的入口各落一类，另给一个「全部资源」跨类合并。 */
 const BC_ROUTE_CAT: Record<string, BedrockCat> = {
   'bc-world': 'world',
   'bc-resourcepack': 'resourcepack',
   'bc-behaviorpack': 'behavior',
   'bc-skin': 'skin',
+}
+/** 「全部资源」页：四类各拉一页合并（CurseForge 只能按 classId 查，没法一次查全）。 */
+const BC_ALL_ROUTE = 'bc-all'
+const BC_CAT_ROUTE: Record<BedrockCat, string> = {
+  world: 'bc-world',
+  resourcepack: 'bc-resourcepack',
+  behavior: 'bc-behaviorpack',
+  skin: 'bc-skin',
 }
 
 const bcCat = ref<BedrockCat>('world')
@@ -520,8 +563,32 @@ const BC_PAGE_SIZE = 20
 const bcLoading = ref(false)
 const bcError = ref('')
 const failedBcIcons = ref(new Set<string>())
+/** 合并列表里每一条来自哪一类（进详情页时要用对的 kind）。 */
+const bcItemCat = ref(new Map<number, BedrockCat>())
+
+/** 当前分类路由：original 只放商店包版本清单，bc-* 各放一类社区内容，bc-all 是合并页。 */
+const bcRoute = computed(() => String(store.route.params.cat ?? 'original'))
+const bcShowResources = computed(
+  () => bcRoute.value === BC_ALL_ROUTE || bcRoute.value in BC_ROUTE_CAT,
+)
+const bcShowVersions = computed(() => !bcShowResources.value)
+
+/** 当前筛选的类型：跟随路由；「全部资源」页为 all。 */
+const bcType = computed<BedrockCat | 'all'>(() => {
+  if (bcRoute.value === BC_ALL_ROUTE) return 'all'
+  return BC_ROUTE_CAT[bcRoute.value] ?? bcCat.value
+})
+
+/** 类型下拉：始终带「全部」，默认按当前路由落一项。 */
+const bcTypeOptions = computed(() => [
+  { value: 'all', label: '全部' },
+  ...BEDROCK_CATS.map((c) => ({ value: c.key, label: c.label })),
+])
 
 const bcMeta = computed(() => BEDROCK_CATS.find((c) => c.key === bcCat.value) ?? BEDROCK_CATS[0])
+
+/** 类型显示名：全部模式下不落具体某一类。 */
+const bcTypeLabel = computed(() => (bcType.value === 'all' ? '全部资源' : bcMeta.value.label))
 
 /** 分类 → 行内图标（世界用地球，资源包用图片，行为包用拼图，皮肤用衣服）。 */
 const BC_ICON: Record<BedrockCat, string> = {
@@ -534,22 +601,51 @@ const bcPages = computed(() => Math.max(1, Math.ceil(bcTotal.value / BC_PAGE_SIZ
 const bcCanPrev = computed(() => bcPage.value > 0 && !bcLoading.value)
 const bcCanNext = computed(() => bcPage.value + 1 < bcPages.value && !bcLoading.value)
 
-/** 当前分类路由：original 只放商店包版本清单，bc-* 各放一类社区内容。 */
-const bcRoute = computed(() => String(store.route.params.cat ?? 'original'))
-const bcShowResources = computed(() => bcRoute.value in BC_ROUTE_CAT)
-const bcShowVersions = computed(() => !bcShowResources.value)
-
 /** 内容装进谁：必须是已经选中的基岩版实例（本机版本没有独立内容目录）。 */
 const bedrockContentInstance = computed(() => {
   const id = readExtras(store.settings).bedrockInstanceId
   return id ? store.bedrockInstances.find((i) => i.id === id) ?? null : null
 })
 
+/** 类型下拉切换：具体类型直接换路由（侧栏高亮跟着走），全部走 bc-all。 */
+function pickBcType(value: string) {
+  if (value !== 'all' && value === bcType.value) return
+  bcPage.value = 0
+  bcItems.value = []
+  void store.routerPush(`/download/${value === 'all' ? BC_ALL_ROUTE : BC_CAT_ROUTE[value as BedrockCat]}`)
+}
+
 async function loadBedrockContent() {
   if (bcLoading.value) return
   bcLoading.value = true
   bcError.value = ''
   try {
+    if (bcType.value === 'all') {
+      // 四类各拉一页，按下载量合并排序（只给第一页，分页器在这种情况下不出现）
+      const pages = await Promise.all(
+        BEDROCK_CATS.map((c) =>
+          searchBedrockContent({
+            cat: c.key,
+            name: bcKeyword.value,
+            page: 0,
+            pageSize: BC_PAGE_SIZE,
+          }).catch(() => ({ total: 0, projects: [] as BedrockProject[] })),
+        ),
+      )
+      const catMap = new Map<number, BedrockCat>()
+      const merged: BedrockProject[] = []
+      pages.forEach((res, i) => {
+        for (const p of res.projects) {
+          catMap.set(p.id, BEDROCK_CATS[i].key)
+          merged.push(p)
+        }
+      })
+      merged.sort((a, b) => b.downloads - a.downloads)
+      bcItems.value = merged.slice(0, BC_PAGE_SIZE)
+      bcItemCat.value = catMap
+      bcTotal.value = pages.reduce((sum, r) => sum + r.total, 0)
+      return
+    }
     const result = await searchBedrockContent({
       cat: bcCat.value,
       name: bcKeyword.value,
@@ -557,6 +653,7 @@ async function loadBedrockContent() {
       pageSize: BC_PAGE_SIZE,
     })
     bcItems.value = result.projects
+    bcItemCat.value = new Map(result.projects.map((p) => [p.id, bcCat.value]))
     bcTotal.value = result.total
   } catch (e) {
     bcItems.value = []
@@ -576,8 +673,9 @@ function syncBcCatFromRoute() {
 }
 
 watch(bcRoute, (cat) => {
-  if (!(cat in BC_ROUTE_CAT)) return
+  if (cat !== BC_ALL_ROUTE && !(cat in BC_ROUTE_CAT)) return
   syncBcCatFromRoute()
+  bcPage.value = 0
   void loadBedrockContent()
 })
 
@@ -617,9 +715,10 @@ const BC_DETAIL_KIND: Record<BedrockCat, string> = {
 }
 
 function openBedrockDetail(p: BedrockProject) {
+  const cat = bcItemCat.value.get(p.id) ?? bcCat.value
   store.openSubPage({
     kind: 'resource',
-    resourceKind: BC_DETAIL_KIND[bcCat.value] as ResourceKind,
+    resourceKind: BC_DETAIL_KIND[cat] as ResourceKind,
     projectId: `cf:${p.id}`,
     title: p.title,
   })
@@ -637,7 +736,9 @@ watch(
   (p) => {
     if (p !== 'bedrock') {
       // 切回 Java 版时别把 bc-* 这类基岩专用分类带回去（Java 那边没有这些页）
-      if (bcRoute.value in BC_ROUTE_CAT) void store.routerPush('/download/original')
+      if (bcRoute.value === BC_ALL_ROUTE || bcRoute.value in BC_ROUTE_CAT) {
+        void store.routerPush('/download/original')
+      }
       return
     }
     syncBcCatFromRoute()
@@ -656,69 +757,27 @@ watch(
     <template v-if="store.platform === 'bedrock'">
       <!-- 游戏：商店包版本清单（侧栏「基岩版」） -->
       <template v-if="bcShowVersions">
-      <div class="version-card bedrock-download-card">
-        <div class="bedrock-download-head">
-          <div>
-            <div class="version-card-title">基岩版</div>
-            <div class="bedrock-download-desc">
-              UWP 包直接装进本机；GDK 包要在 Microsoft Store 里完成授权安装，点了会拉起商店并自动接管。
-            </div>
+      <!-- 包类型筛选 + 刷新：通道改成折叠组，这里只留必要的一项（老 UWP / 新 GDK） -->
+      <section class="resource-search-card">
+        <div class="resource-filter-row">
+          <div class="filter-field filter-field-type">
+            <span class="filter-label">包类型</span>
+            <AlxSelect
+              :model-value="bedrockPackKind"
+              :options="BEDROCK_PACK_OPTIONS"
+              @update:model-value="(v: string) => (bedrockPackKind = v as BedrockPackKind)"
+            />
           </div>
           <button
             type="button"
-            class="btn-download btn-ghost"
+            class="btn-download search-submit"
             :disabled="store.bedrockVersionsLoading"
             @click="store.refreshBedrockVersions(true)"
           >
             {{ store.bedrockVersionsLoading ? '正在读取…' : '刷新清单' }}
           </button>
         </div>
-
-        <div class="bedrock-channel-row">
-          <button
-            v-for="c in BEDROCK_CHANNELS"
-            :key="c.key"
-            type="button"
-            class="bedrock-channel"
-            :class="{ active: bedrockChannel === c.key }"
-            @click="switchBedrockChannel(c.key)"
-          >
-            {{ c.label }}
-          </button>
-          <span class="bedrock-count">共 {{ bedrockList.length }} 个</span>
-        </div>
-
-        <!-- 包类型：同一通道里既有老 UWP 也有新 GDK，分开筛才看得清 -->
-        <div class="bedrock-pack-row">
-          <span class="bedrock-pack-label">包类型</span>
-          <div class="bedrock-channel-row">
-            <button
-              type="button"
-              class="bedrock-channel"
-              :class="{ active: bedrockPackKind === 'all' }"
-              @click="switchBedrockPackKind('all')"
-            >
-              全部
-            </button>
-            <button
-              type="button"
-              class="bedrock-channel"
-              :class="{ active: bedrockPackKind === 'uwp' }"
-              @click="switchBedrockPackKind('uwp')"
-            >
-              UWP
-            </button>
-            <button
-              type="button"
-              class="bedrock-channel"
-              :class="{ active: bedrockPackKind === 'gdk' }"
-              @click="switchBedrockPackKind('gdk')"
-            >
-              GDK
-            </button>
-          </div>
-        </div>
-      </div>
+      </section>
 
       <div v-if="store.bedrockVersionsLoading && store.bedrockVersions.length === 0" class="download-page-loading">
         <AlxLoading text="正在读取基岩版版本清单…" />
@@ -730,63 +789,102 @@ watch(
         <button type="button" class="btn-download btn-ghost" @click="store.refreshBedrockVersions(true)">重试</button>
       </div>
 
-      <div v-else-if="bedrockList.length === 0" class="empty-state">
+      <div v-else-if="bedrockFiltered.length === 0" class="empty-state">
         <AlxIcon name="info" :size="32" />
-        <div>这一组合下还没有版本</div>
+        <div>这个包类型下还没有版本</div>
       </div>
 
-      <div v-else class="version-card">
-        <div
-          v-for="v in bedrockVisible"
-          :key="`${v.version}-${v.channel}`"
-          class="list-item version-row bedrock-version-row"
-        >
-          <div class="item-left">
-            <div class="item-icon">
-              <img :src="versionRowIcon(v.channel === 'release' ? 'release' : 'snapshot')" width="20" height="20" alt="" />
-            </div>
-            <div class="item-info">
-              <div class="item-title">{{ v.version }}</div>
-              <div class="item-desc">
-                {{ CHANNEL_LABEL[v.channel] ?? '正式版' }} · {{ v.gdk ? PACK_KIND_LABEL.gdk : PACK_KIND_LABEL.uwp }}
-                <template v-if="bedrockInstalled.has(v.version)"> · 本机已安装</template>
+      <template v-else>
+        <!-- 最新版本：每个通道最新的一条，一眼能装（与 Java 版游戏下载首卡一致） -->
+        <div v-if="bedrockLatest.length" class="version-card">
+          <div class="version-card-title">最新版本</div>
+          <div
+            v-for="x in bedrockLatest"
+            :key="`latest-${x.group.key}`"
+            class="list-item version-row bedrock-version-row"
+          >
+            <div class="item-left">
+              <div class="item-icon">
+                <AlxIcon name="bedrock-block" :size="20" />
+              </div>
+              <div class="item-info">
+                <div class="item-title">{{ x.item.version }}</div>
+                <div class="item-desc">
+                  {{ x.group.title }} · {{ x.item.gdk ? PACK_KIND_LABEL.gdk : PACK_KIND_LABEL.uwp }}
+                  <template v-if="bedrockInstalled.has(x.item.version)"> · 本机已安装</template>
+                </div>
               </div>
             </div>
+            <button
+              v-if="!bedrockInstalled.has(x.item.version)"
+              type="button"
+              class="btn-sub"
+              :disabled="bedrockRowDisabled(x.item)"
+              @click="installBedrockRow(x.item)"
+            >
+              {{ bedrockRowLabel(x.item) }}
+            </button>
+            <span v-else class="bedrock-installed-tag">已安装</span>
           </div>
-          <button
-            v-if="!bedrockInstalled.has(v.version)"
-            type="button"
-            class="btn-download"
-            :disabled="
-              (!v.gdk && (store.bedrockActive.includes(v.version) || store.bedrockQueued.includes(v.version))) ||
-              (v.gdk && store.bedrockStoreWaiting)
-            "
-            @click="installBedrockRow(v)"
-          >
-            {{
-              store.bedrockActive.includes(v.version)
-                ? '安装中…'
-                : store.bedrockQueued.includes(v.version)
-                  ? '排队中…'
-                  : v.gdk
-                    ? store.bedrockStoreWaiting
-                      ? '等待商店安装…'
-                      : '通过商店安装'
-                    : '下载并安装'
-            }}
-          </button>
-          <span v-else class="bedrock-installed-tag">已安装</span>
         </div>
 
-        <button
-          v-if="bedrockHidden > 0"
-          type="button"
-          class="version-group-more"
-          @click="showMoreBedrock"
+        <!-- 按通道折叠的完整清单：正式版 / Beta 版 / 预览版 -->
+        <div
+          v-for="g in bedrockGroups"
+          :key="g.key"
+          class="version-card version-group"
+          :class="{ open: isBedrockGroupOpen(g.key) }"
         >
-          显示更多（还剩 {{ bedrockHidden }} 个）
-        </button>
-      </div>
+          <button type="button" class="version-group-header" @click="toggleBedrockGroup(g.key)">
+            <span class="version-group-title">
+              {{ g.title }}
+              <span class="version-group-count">{{ g.items.length }}</span>
+            </span>
+            <AlxIcon name="chevron-down" :size="18" class="version-group-chevron" />
+          </button>
+          <div class="version-group-body">
+            <div class="version-group-inner" :inert="isBedrockGroupOpen(g.key) ? undefined : true">
+              <div
+                v-for="v in bedrockVisible(g.key, g.items)"
+                :key="`${v.version}-${v.channel}`"
+                class="list-item version-row bedrock-version-row"
+              >
+                <div class="item-left">
+                  <div class="item-icon">
+                    <AlxIcon name="bedrock-block" :size="20" />
+                  </div>
+                  <div class="item-info">
+                    <div class="item-title">{{ v.version }}</div>
+                    <div class="item-desc">
+                      {{ v.gdk ? PACK_KIND_LABEL.gdk : PACK_KIND_LABEL.uwp }}
+                      <template v-if="bedrockInstalled.has(v.version)"> · 本机已安装</template>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  v-if="!bedrockInstalled.has(v.version)"
+                  type="button"
+                  class="btn-sub"
+                  :disabled="bedrockRowDisabled(v)"
+                  @click="installBedrockRow(v)"
+                >
+                  {{ bedrockRowLabel(v) }}
+                </button>
+                <span v-else class="bedrock-installed-tag">已安装</span>
+              </div>
+              <div v-if="g.items.length === 0" class="version-group-empty">这个包类型下还没有版本</div>
+              <button
+                v-else-if="bedrockHidden(g.key, g.items.length) > 0"
+                type="button"
+                class="version-group-more"
+                @click.stop="showMoreBedrock(g.key)"
+              >
+                显示更多（还剩 {{ bedrockHidden(g.key, g.items.length) }} 个）
+              </button>
+            </div>
+          </div>
+        </div>
+      </template>
       </template>
 
       <!-- 资源：世界 / 资源包 / 行为包 / 皮肤包（CurseForge 基岩版游戏 78022，侧栏各给一个入口） -->
@@ -800,14 +898,18 @@ watch(
               <input
                 v-model="bcKeyword"
                 type="text"
-                :placeholder="`搜索${bcMeta.label}...`"
+                :placeholder="`搜索${bcTypeLabel}...`"
                 @keydown.enter="bcSearch"
               />
             </div>
           </div>
           <div class="filter-field filter-field-type">
             <span class="filter-label">类型</span>
-            <span class="filter-static">{{ bcMeta.label }}</span>
+            <AlxSelect
+              :model-value="bcType"
+              :options="bcTypeOptions"
+              @update:model-value="pickBcType"
+            />
           </div>
         </div>
 
@@ -820,7 +922,7 @@ watch(
       </section>
 
       <div v-if="bcLoading && bcItems.length === 0" class="download-page-loading">
-        <AlxLoading :text="`正在读取${bcMeta.label}…`" />
+        <AlxLoading :text="`正在读取${bcTypeLabel}…`" />
       </div>
 
       <div v-else-if="bcError" class="resource-state-card">
@@ -831,9 +933,9 @@ watch(
       </div>
 
       <div v-else-if="bcItems.length === 0" class="resource-state-card">
-        <AlxIcon :name="BC_ICON[bcCat]" :size="28" />
-        <div class="resource-state-title">没有找到{{ bcMeta.label }}</div>
-        <div class="resource-state-desc">{{ bcMeta.empty }}</div>
+        <AlxIcon :name="bcType === 'all' ? 'grid' : BC_ICON[bcCat]" :size="28" />
+        <div class="resource-state-title">没有找到{{ bcTypeLabel }}</div>
+        <div class="resource-state-desc">换个关键词再搜一次。</div>
       </div>
 
       <template v-else>
@@ -876,7 +978,7 @@ watch(
           </article>
         </div>
 
-        <div v-if="bcTotal > BC_PAGE_SIZE" class="resource-pager">
+        <div v-if="bcTotal > BC_PAGE_SIZE && bcType !== 'all'" class="resource-pager">
           <button type="button" class="icon-btn" title="第一页" :disabled="!bcCanPrev" @click="bcGoPage(0)">
             <AlxIcon name="chevrons-left" :size="16" />
           </button>
@@ -1247,6 +1349,22 @@ watch(
 .filter-note {
   font-size: 12px;
   line-height: 1.6;
+  color: var(--text-sub);
+}
+
+/* 版本行右侧的安装按钮：只占内容宽，别被 .btn-sub 的 flex:1 拉满整行 */
+.bedrock-version-row .btn-sub {
+  flex: 0 0 auto;
+  min-width: 92px;
+  padding: 0 16px;
+  white-space: nowrap;
+}
+
+/* 基岩版本行图标：线性岩块和实例列表一致，不用 Java 版草方块贴图 */
+.bedrock-version-row .item-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
   color: var(--text-sub);
 }
 </style>

@@ -43,6 +43,7 @@ export default {
     shader: 'Shaders',
     behaviorpack: 'Behavior packs',
     skin: 'Skins',
+    allResources: 'All resources',
     launchSettings: 'Launch settings',
     javaManager: 'Java runtime',
     bedrockInstall: 'Install',

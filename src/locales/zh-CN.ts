@@ -43,6 +43,7 @@ export default {
     shader: '光影包',
     behaviorpack: '行为包',
     skin: '皮肤包',
+    allResources: '全部资源',
     launchSettings: '启动设置',
     javaManager: 'Java 管理',
     bedrockInstall: '下载与安装',
