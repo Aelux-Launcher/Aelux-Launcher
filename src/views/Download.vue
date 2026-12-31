@@ -21,9 +21,6 @@ import { readExtras } from './SettingsModel'
 import type { BedrockChannel } from './SettingsModel'
 import {
   BEDROCK_CATS,
-  bedrockProjectUrl,
-  loadBedrockFiles,
-  pickInstallable,
   searchBedrockContent,
   type BedrockCat,
   type BedrockProject,
@@ -522,8 +519,6 @@ const bcPage = ref(0)
 const BC_PAGE_SIZE = 20
 const bcLoading = ref(false)
 const bcError = ref('')
-/** 正在安装的项目 id（同一时刻只装一个）。 */
-const bcInstalling = ref('')
 const failedBcIcons = ref(new Set<string>())
 
 const bcMeta = computed(() => BEDROCK_CATS.find((c) => c.key === bcCat.value) ?? BEDROCK_CATS[0])
@@ -613,45 +608,6 @@ function bcMarkIconFailed(id: string) {
   failedBcIcons.value = next
 }
 
-/** 下载并导入到当前实例（下载走内核任务，进度在任务页看得到）。 */
-async function installBedrockProject(p: BedrockProject) {
-  const inst = bedrockContentInstance.value
-  if (!inst) {
-    toast.error('先在「实例选择」里建一个实例，社区内容要装进实例目录')
-    return
-  }
-  if (bcInstalling.value) return
-  bcInstalling.value = String(p.id)
-  try {
-    const files = await loadBedrockFiles(p.id)
-    const file = pickInstallable(files, bcCat.value)
-    if (!file) throw new Error('这个项目没有可直接下载的内容包')
-    const path = await call<string>('download_file', {
-      url: file.downloadUrl,
-      dest: `cache/bedrock/${file.fileName}`,
-      sha1: null,
-      taskId: null,
-      name: `${p.title} · ${file.name}`,
-      versionId: null,
-    })
-    const imported = await store.importBedrockContent(inst.id, path)
-    toast.success(`已导入 ${imported.length} 项到「${inst.name}」`)
-  } catch (e) {
-    toast.error(`安装失败：${(e as Error).message}`)
-  } finally {
-    bcInstalling.value = ''
-  }
-}
-
-/** 在浏览器打开 CurseForge 项目页（详情页看不够时给个真出口）。 */
-async function openBedrockProject(p: BedrockProject) {
-  try {
-    await call('open_external', { url: bedrockProjectUrl(bcCat.value, p.slug) })
-  } catch (e) {
-    toast.error(`打开失败：${(e as Error).message}`)
-  }
-}
-
 /** 基岩资源：点击整行进详情页（与 Java 版模组同一个页面，只是类型用 bc* 区分）。 */
 const BC_DETAIL_KIND: Record<BedrockCat, string> = {
   world: 'bcworld',
@@ -705,7 +661,7 @@ watch(
           <div>
             <div class="version-card-title">基岩版</div>
             <div class="bedrock-download-desc">
-              老 UWP 版本直接下商店包装进本机（同时最多两个，其余排队）；1.21.120 起的 GDK（MSIXVC）包要在 Microsoft Store 里由已购买基岩版的账户完成授权安装，这里点了会拉起商店产品页，装完自动检测接管。
+              UWP 包直接装进本机；GDK 包要在 Microsoft Store 里完成授权安装，点了会拉起商店并自动接管。
             </div>
           </div>
           <button
@@ -776,11 +732,7 @@ watch(
 
       <div v-else-if="bedrockList.length === 0" class="empty-state">
         <AlxIcon name="info" :size="32" />
-        <div>
-          这一组合下还没有版本（{{ CHANNEL_LABEL[bedrockChannel] }} ·
-          {{ bedrockPackKind === 'all' ? '全部包类型' : PACK_KIND_LABEL[bedrockPackKind] }}）
-        </div>
-        <div class="bedrock-empty-hint">换个通道或包类型看看，点「刷新清单」也能重新读一次</div>
+        <div>这一组合下还没有版本</div>
       </div>
 
       <div v-else class="version-card">
@@ -798,7 +750,6 @@ watch(
               <div class="item-desc">
                 {{ CHANNEL_LABEL[v.channel] ?? '正式版' }} · {{ v.gdk ? PACK_KIND_LABEL.gdk : PACK_KIND_LABEL.uwp }}
                 <template v-if="bedrockInstalled.has(v.version)"> · 本机已安装</template>
-                <template v-else-if="v.gdk"> · 走 Microsoft Store 安装</template>
               </div>
             </div>
           </div>
@@ -921,29 +872,7 @@ watch(
                 </span>
               </div>
             </div>
-            <div class="bc-row-actions">
-              <button
-                type="button"
-                class="icon-btn"
-                title="在浏览器打开 CurseForge 项目页"
-                @click.stop="openBedrockProject(p)"
-              >
-                <AlxIcon name="external" :size="15" />
-              </button>
-              <button
-                type="button"
-                class="btn-sub"
-                :disabled="!!bcInstalling || !bedrockContentInstance"
-                :title="
-                  bedrockContentInstance
-                    ? `下载并导入到「${bedrockContentInstance.name}」`
-                    : '先建一个基岩版实例，内容才有地方放'
-                "
-                @click.stop="installBedrockProject(p)"
-              >
-                {{ bcInstalling === String(p.id) ? '安装中…' : '安装' }}
-              </button>
-            </div>
+            <AlxIcon name="chevron-right" :size="18" class="resource-item-chevron" />
           </article>
         </div>
 
@@ -1314,17 +1243,6 @@ watch(
 </template>
 
 <style scoped>
-/* 基岩版社区内容：右侧两个动作（外链 + 安装）同一行，不抢主体宽度 */
-.bc-row-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-}
-.bc-row-actions .btn-sub {
-  white-space: nowrap;
-  padding: 0 12px;
-}
 /* 筛选卡片里的说明文字：跟在按钮后面，弱于按钮 */
 .filter-note {
   font-size: 12px;

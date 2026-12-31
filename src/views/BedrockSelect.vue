@@ -71,18 +71,17 @@ function toggleGroup(key: string) {
 
 /* ------------------------------ 行内文案 ------------------------------ */
 
-/** 实例行副文本：`独立存档, 当前生效`（版本已在标题里，不重复）。 */
+/** 实例行副文本：`独立存档 · 启动时挂上`；已是当前项时不再重复「当前生效」。 */
 function instanceDesc(inst: GameInstance): string {
   const mount = store.bedrockMounts[inst.id]
-  return [
-    t('bc.soloSave'),
-    mount ? (mount.active ? t('bc.mountNowActive') : t('bc.mountOnLaunch')) : t('bc.loading'),
-  ].join(', ')
+  const state = mount ? (mount.active ? t('bc.mountNowActive') : t('bc.mountOnLaunch')) : t('bc.loading')
+  if (activeInstanceId.value === inst.id && mount?.active) return t('bc.soloSave')
+  return [t('bc.soloSave'), state].join(' · ')
 }
 
-/** 本机版本行副文本：`GDK, 共用存档`（通道与版本号已在标题里）。 */
+/** 本机版本行副文本：`GDK · 共用存档`（通道与版本号已在标题里）。 */
 function packageDesc(pkg: BedrockPackage): string {
-  return [pkg.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）', t('bc.sharedSave')].join(', ')
+  return [pkg.gdk ? 'GDK' : 'UWP', t('bc.sharedSave')].join(' · ')
 }
 
 /* ------------------------------ 选中 ------------------------------ */
