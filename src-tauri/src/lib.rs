@@ -5,6 +5,7 @@ mod core_api;
 mod dialog;
 mod dto;
 mod frp;
+mod terracotta;
 mod online;
 mod updater;
 
@@ -41,6 +42,17 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::frp_stop,
         commands::frp_log,
         commands::frp_open_dir,
+        commands::terracotta_status,
+        commands::terracotta_install,
+        commands::terracotta_start,
+        commands::terracotta_runtime,
+        commands::terracotta_state,
+        commands::terracotta_host,
+        commands::terracotta_guest,
+        commands::terracotta_idle,
+        commands::terracotta_stop,
+        commands::terracotta_log,
+        commands::terracotta_open_dir,
         commands::loader_versions,
         commands::mod_api_versions,
         commands::auth_start_device_flow,

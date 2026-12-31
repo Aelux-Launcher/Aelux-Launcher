@@ -7,6 +7,7 @@
 use crate::core_api;
 use crate::online::{self, OnlineRuntime, OnlineStartArgs};
 use crate::frp::{self, FrpRuntime, FrpStartArgs, FrpStatus};
+use crate::terracotta::{self, TcRuntime, TcStatus};
 use crate::dto::{
     Account, AccountSession, AuthServer, ClearFolderResult, CrashReport, DeviceCodeSession,
     EasyTierStatus, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
@@ -370,27 +371,27 @@ pub async fn online_log(lines: Option<u32>, room: Option<String>) -> Result<Vec<
         .map_err(|e| format!("日志读取失败：{e}"))?
 }
 
-/// FRP 客户端是否就位（自建 / SakuraFrp / OpenFrp）。
+/// FRP 客户端是否就位（自建 frps / 官方节点共用官方 frpc）。
 #[tauri::command]
 #[specta::specta]
-pub async fn frp_status(provider: String) -> Result<FrpStatus, String> {
-    tauri::async_runtime::spawn_blocking(move || frp::frp_status(&provider))
+pub async fn frp_status() -> Result<FrpStatus, String> {
+    tauri::async_runtime::spawn_blocking(frp::frp_status)
         .await
         .map_err(|e| format!("FRP 状态查询失败：{e}"))?
 }
 
-/// 下载官方 frpc（只有自建模式会真正联网下载）。
+/// 下载官方 frpc。
 #[tauri::command]
 #[specta::specta]
-pub async fn frp_install(provider: String) -> Result<FrpStatus, String> {
-    frp::install(&provider).await
+pub async fn frp_install() -> Result<FrpStatus, String> {
+    frp::install().await
 }
 
 /// FRP 运行态轮询。
 #[tauri::command]
 #[specta::specta]
-pub async fn frp_runtime(provider: String) -> Result<FrpRuntime, String> {
-    tauri::async_runtime::spawn_blocking(move || frp::frp_runtime(&provider))
+pub async fn frp_runtime() -> Result<FrpRuntime, String> {
+    tauri::async_runtime::spawn_blocking(frp::frp_runtime)
         .await
         .map_err(|e| format!("FRP 状态查询失败：{e}"))?
 }
@@ -414,32 +415,112 @@ pub async fn frp_stop() -> Result<FrpRuntime, String> {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn frp_log(lines: Option<u32>, provider: Option<String>) -> Result<Vec<String>, String> {
-    tauri::async_runtime::spawn_blocking(move || frp::frp_log(lines, provider))
+pub async fn frp_log(lines: Option<u32>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || frp::frp_log(lines))
         .await
         .map_err(|e| format!("日志读取失败：{e}"))?
 }
 
-/// 打开 frpc 存放目录（让用户把面板下载的 exe 丢进去）。
+/// 打开 frpc 存放目录。
 #[tauri::command]
 #[specta::specta]
-pub async fn frp_open_dir(provider: String) -> Result<(), String> {
-    let dir = frp::status(&provider).dir;
-    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败：{e}"))?;
-    let mut cmd = if cfg!(windows) {
-        let mut c = std::process::Command::new("explorer");
-        c.arg(&dir);
-        c
-    } else if cfg!(target_os = "macos") {
-        let mut c = std::process::Command::new("open");
-        c.arg(&dir);
-        c
-    } else {
-        let mut c = std::process::Command::new("xdg-open");
-        c.arg(&dir);
-        c
-    };
-    cmd.spawn().map(|_| ()).map_err(|e| format!("打开目录失败：{e}"))
+pub async fn frp_open_dir() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(frp::frp_open_dir)
+        .await
+        .map_err(|e| format!("打开目录任务失败：{e}"))?
+}
+
+/* --------------------------- 陶瓦联机（Terracotta） --------------------------- */
+
+/// 陶瓦组件是否就位。
+#[tauri::command]
+#[specta::specta]
+pub async fn terracotta_status() -> Result<TcStatus, String> {
+    tauri::async_runtime::spawn_blocking(terracotta::terracotta_status)
+        .await
+        .map_err(|e| format!("陶瓦状态查询失败：{e}"))?
+}
+
+/// 下载官方陶瓦组件。
+#[tauri::command]
+#[specta::specta]
+pub async fn terracotta_install() -> Result<TcStatus, String> {
+    terracotta::install().await
+}
+
+/// 拉起陶瓦（等它把本机 HTTP 端口写进文件）。
+#[tauri::command]
+#[specta::specta]
+pub async fn terracotta_start() -> Result<TcRuntime, String> {
+    tauri::async_runtime::spawn_blocking(terracotta::terracotta_start)
+        .await
+        .map_err(|e| format!("陶瓦启动任务失败：{e}"))?
+}
+
+/// 陶瓦运行态（端口 + /meta 可达性）。
+#[tauri::command]
+#[specta::specta]
+pub async fn terracotta_runtime() -> Result<TcRuntime, String> {
+    terracotta::terracotta_runtime().await
+}
+
+/// 房间状态机（/state 原样 JSON）。
+#[tauri::command]
+#[specta::specta]
+pub async fn terracotta_state() -> Result<String, String> {
+    terracotta::terracotta_state().await
+}
+
+/// 开房。
+#[tauri::command]
+#[specta::specta]
+pub async fn terracotta_host(
+    room: Option<String>,
+    player: Option<String>,
+    nodes: Vec<String>,
+) -> Result<String, String> {
+    terracotta::terracotta_host(room, player, nodes).await
+}
+
+/// 加入房间。
+#[tauri::command]
+#[specta::specta]
+pub async fn terracotta_guest(
+    room: String,
+    player: Option<String>,
+    nodes: Vec<String>,
+) -> Result<String, String> {
+    terracotta::terracotta_guest(room, player, nodes).await
+}
+
+/// 回到待机。
+#[tauri::command]
+#[specta::specta]
+pub async fn terracotta_idle() -> Result<String, String> {
+    terracotta::terracotta_ide().await
+}
+
+/// 退出陶瓦。
+#[tauri::command]
+#[specta::specta]
+pub async fn terracotta_stop() -> Result<TcRuntime, String> {
+    terracotta::terracotta_stop().await
+}
+
+/// 陶瓦日志尾部。
+#[tauri::command]
+#[specta::specta]
+pub async fn terracotta_log(lines: Option<u32>) -> Result<String, String> {
+    terracotta::terracotta_log(lines).await
+}
+
+/// 打开陶瓦组件目录。
+#[tauri::command]
+#[specta::specta]
+pub async fn terracotta_open_dir() -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(terracotta::terracotta_open_dir)
+        .await
+        .map_err(|e| format!("打开目录任务失败：{e}"))?
 }
 
 #[tauri::command]

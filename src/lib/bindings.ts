@@ -55,18 +55,40 @@ export const commands = {
 	onlineStop: () => typedError<OnlineRuntime, string>(__TAURI_INVOKE("online_stop")),
 	/**  组网日志尾部（排障用）。 */
 	onlineLog: (lines: number | null, room: string | null) => typedError<string[], string>(__TAURI_INVOKE("online_log", { lines, room })),
-	/**  FRP 客户端是否就位（自建 / SakuraFrp / OpenFrp）。 */
-	frpStatus: (provider: string) => typedError<FrpStatus, string>(__TAURI_INVOKE("frp_status", { provider })),
-	/**  下载官方 frpc（只有自建模式会真正联网下载）。 */
-	frpInstall: (provider: string) => typedError<FrpStatus, string>(__TAURI_INVOKE("frp_install", { provider })),
+	/**  FRP 客户端是否就位（自建 frps / 官方节点共用官方 frpc）。 */
+	frpStatus: () => typedError<FrpStatus, string>(__TAURI_INVOKE("frp_status")),
+	/**  下载官方 frpc。 */
+	frpInstall: () => typedError<FrpStatus, string>(__TAURI_INVOKE("frp_install")),
 	/**  FRP 运行态轮询。 */
-	frpRuntime: (provider: string) => typedError<FrpRuntime, string>(__TAURI_INVOKE("frp_runtime", { provider })),
+	frpRuntime: () => typedError<FrpRuntime, string>(__TAURI_INVOKE("frp_runtime")),
 	/**  拉起 frpc（内部会先收掉上一个实例）。 */
 	frpStart: (args: FrpStartArgs_Deserialize) => typedError<FrpRuntime, string>(__TAURI_INVOKE("frp_start", { args })),
 	frpStop: () => typedError<FrpRuntime, string>(__TAURI_INVOKE("frp_stop")),
-	frpLog: (lines: number | null, provider: string | null) => typedError<string[], string>(__TAURI_INVOKE("frp_log", { lines, provider })),
-	/**  打开 frpc 存放目录（让用户把面板下载的 exe 丢进去）。 */
-	frpOpenDir: (provider: string) => typedError<null, string>(__TAURI_INVOKE("frp_open_dir", { provider })),
+	frpLog: (lines: number | null) => typedError<string[], string>(__TAURI_INVOKE("frp_log", { lines })),
+	/**  打开 frpc 存放目录。 */
+	frpOpenDir: () => typedError<null, string>(__TAURI_INVOKE("frp_open_dir")),
+	/**  陶瓦组件是否就位。 */
+	terracottaStatus: () => typedError<TcStatus, string>(__TAURI_INVOKE("terracotta_status")),
+	/**  下载官方陶瓦组件。 */
+	terracottaInstall: () => typedError<TcStatus, string>(__TAURI_INVOKE("terracotta_install")),
+	/**  拉起陶瓦（等它把本机 HTTP 端口写进文件）。 */
+	terracottaStart: () => typedError<TcRuntime, string>(__TAURI_INVOKE("terracotta_start")),
+	/**  陶瓦运行态（端口 + /meta 可达性）。 */
+	terracottaRuntime: () => typedError<TcRuntime, string>(__TAURI_INVOKE("terracotta_runtime")),
+	/**  房间状态机（/state 原样 JSON）。 */
+	terracottaState: () => typedError<string, string>(__TAURI_INVOKE("terracotta_state")),
+	/**  开房。 */
+	terracottaHost: (room: string | null, player: string | null, nodes: string[]) => typedError<string, string>(__TAURI_INVOKE("terracotta_host", { room, player, nodes })),
+	/**  加入房间。 */
+	terracottaGuest: (room: string, player: string | null, nodes: string[]) => typedError<string, string>(__TAURI_INVOKE("terracotta_guest", { room, player, nodes })),
+	/**  回到待机。 */
+	terracottaIdle: () => typedError<string, string>(__TAURI_INVOKE("terracotta_idle")),
+	/**  退出陶瓦。 */
+	terracottaStop: () => typedError<TcRuntime, string>(__TAURI_INVOKE("terracotta_stop")),
+	/**  陶瓦日志尾部。 */
+	terracottaLog: (lines: number | null) => typedError<string, string>(__TAURI_INVOKE("terracotta_log", { lines })),
+	/**  打开陶瓦组件目录。 */
+	terracottaOpenDir: () => typedError<null, string>(__TAURI_INVOKE("terracotta_open_dir")),
 	loaderVersions: (loader: string, mcVersion: string) => typedError<string[], string>(__TAURI_INVOKE("loader_versions", { loader, mcVersion })),
 	modApiVersions: (api: string, mcVersion: string) => typedError<string[], string>(__TAURI_INVOKE("mod_api_versions", { api, mcVersion })),
 	authStartDeviceFlow: () => typedError<DeviceCodeSession, string>(__TAURI_INVOKE("auth_start_device_flow")),
@@ -245,62 +267,55 @@ export type FolderScan_Serialize = {
 
 /**  运行态。 */
 export type FrpRuntime = {
-	provider: string,
 	installed: boolean,
 	running: boolean,
-	/**  展示用的「隧道/节点」摘要。 */
+	/**  展示用的「地址:端口」摘要。 */
 	target: string,
 	logPath: string,
 	hint: string,
 	error: string,
 };
 
-/**  启动参数。 */
+/**  启动参数：一个标准 frps 连接。 */
 export type FrpStartArgs = FrpStartArgs_Serialize | FrpStartArgs_Deserialize;
 
-/**  启动参数。 */
+/**  启动参数：一个标准 frps 连接。 */
 export type FrpStartArgs_Deserialize = {
-	provider: string,
-	/**  SakuraFrp 访问密钥 / OpenFrp 用户密钥 / 自建 frps 的 auth.token。 */
-	key: string,
-	/**  隧道 ID（第三方平台）；自建时留空。 */
-	tunnel: string,
-	/**  自建：服务器地址。 */
+	/**  frps 地址（域名或 IP）。 */
 	server: string,
-	/**  自建：服务器端口（默认 7000）。 */
+	/**  frps 控制端口，默认 7000。 */
 	serverPort?: number | null,
-	/**  自建：远程端口（玩家用「服务器地址:这个端口」连进来）。 */
+	/**  服务端暴露给玩家的端口（玩家用「server:remotePort」进来）。 */
 	remotePort?: number | null,
-	/**  本地端口（Minecraft 局域网端口，默认 25565）。 */
+	/**  本地 Minecraft 端口，默认 25565。 */
 	localPort?: number | null,
+	/**  frps 的 auth.token；服务端没设就留空。 */
+	token: string,
 };
 
-/**  启动参数。 */
+/**  启动参数：一个标准 frps 连接。 */
 export type FrpStartArgs_Serialize = {
-	provider: string,
-	/**  SakuraFrp 访问密钥 / OpenFrp 用户密钥 / 自建 frps 的 auth.token。 */
-	key: string,
-	/**  隧道 ID（第三方平台）；自建时留空。 */
-	tunnel: string,
-	/**  自建：服务器地址。 */
+	/**  frps 地址（域名或 IP）。 */
 	server: string,
-	/**  自建：服务器端口（默认 7000）。 */
+	/**  frps 控制端口，默认 7000。 */
 	serverPort: number | null,
-	/**  自建：远程端口（玩家用「服务器地址:这个端口」连进来）。 */
+	/**  服务端暴露给玩家的端口（玩家用「server:remotePort」进来）。 */
 	remotePort: number | null,
-	/**  本地端口（Minecraft 局域网端口，默认 25565）。 */
+	/**  本地 Minecraft 端口，默认 25565。 */
 	localPort: number | null,
+	/**  frps 的 auth.token；服务端没设就留空。 */
+	token: string,
 };
 
-/**  frpc 客户端是否就位。 */
+/**  frpc 是否就位。 */
 export type FrpStatus = {
-	provider: string,
-	/**  找到可执行的 frpc。 */
 	installed: boolean,
 	/**  客户端所在目录（给界面展示与「打开文件夹」）。 */
 	dir: string,
 	/**  实际用到的可执行文件路径（未就位时为空串）。 */
 	frpcPath: string,
+	/**  客户端版本（读 version.txt，未就位为空串）。 */
+	version: string,
 	/**  没就位时告诉用户该做什么。 */
 	hint: string,
 };
@@ -741,6 +756,34 @@ export type StoredAccount = {
 	uuid: string,
 	/**  登录时间（Unix 秒，仅展示） */
 	loggedInAt: string,
+};
+
+/**  运行态。 */
+export type TcRuntime = {
+	installed: boolean,
+	/**  进程/HTTP 服务是否可达。 */
+	running: boolean,
+	/**  本机 HTTP 端口（0 = 没拿到）。 */
+	port: number,
+	/**  陶瓦版本（来自 /meta）。 */
+	version: string,
+	/**  内置 EasyTier 版本（来自 /meta）。 */
+	easytierVersion: string,
+	hint: string,
+	error: string,
+};
+
+/**  陶瓦组件是否就位。 */
+export type TcStatus = {
+	installed: boolean,
+	/**  组件目录。 */
+	dir: string,
+	/**  可执行文件路径（未就位为空串）。 */
+	exePath: string,
+	/**  已下载的版本（未就位为空串）。 */
+	version: string,
+	/**  未就位时该怎么做。 */
+	hint: string,
 };
 
 /**  更新清单里的一个渠道条目（GitHub 单渠道清单直接使用；镜像聚合清单按渠道取键）。 */
