@@ -93,18 +93,16 @@ async function openSavesFolder() {
   }
 }
 
-/** 导入存档：目录或 .zip（内核负责解压与同名冲突检查）。 */
-async function importWorld() {
+/** 导入存档：zip 或文件夹（内核负责解压、拷入与同名冲突检查）。 */
+async function importWorld(mode: 'file' | 'folder') {
   try {
     const picked = await openDialog({
       multiple: false,
-      directory: false,
-      filters: [{ name: '存档（zip）或任意文件夹', extensions: ['zip'] }],
+      directory: mode === 'folder',
+      // 选文件夹时不带过滤器，否则系统对话框会只显示 zip
+      filters: mode === 'file' ? [{ name: '存档压缩包', extensions: ['zip'] }] : [],
     })
-    if (typeof picked !== 'string' || !picked) {
-      // 用户可能想选文件夹（zip 过滤器下无法直接选目录）
-      return
-    }
+    if (typeof picked !== 'string' || !picked) return
     await call('import_content', {
       instanceId: props.instance.id,
       kind: 'saves',
@@ -156,7 +154,8 @@ async function confirmRemove() {
     <AlxSearchBar v-model="query" placeholder="搜索存档" />
     <div class="panel-actions">
       <button type="button" class="btn-sub" @click="openSavesFolder">打开文件夹</button>
-      <button type="button" class="btn-sub" @click="importWorld">导入存档</button>
+      <button type="button" class="btn-sub" @click="importWorld('file')">导入存档</button>
+      <button type="button" class="btn-sub" @click="importWorld('folder')">导入存档文件夹</button>
       <button type="button" class="btn-sub" @click="store.routerPush('/download/world')">
         下载世界
       </button>
