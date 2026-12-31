@@ -499,13 +499,20 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 启动一个已安装的基岩版包（AUMID 由内核拼）。 */
+  /** 正在请求启动的基岩版包族名（空串＝空闲），用于把按钮切成「启动中…」。 */
+  const bedrockLaunching = ref('')
+
+  /** 启动一个已安装的基岩版包（AUMID 由内核拼）。
+   *  成功不弹提示：游戏窗口自己会起来，弹「已请求启动」属于状态回声。 */
   async function launchBedrock(packageFamily: string) {
+    if (bedrockLaunching.value) return
+    bedrockLaunching.value = packageFamily
     try {
       await call('bedrock_launch', { packageFamily })
-      toast.success('已请求启动基岩版')
     } catch (e) {
       toast.error(`启动基岩版失败：${(e as Error).message}`)
+    } finally {
+      bedrockLaunching.value = ''
     }
   }
 
@@ -3302,6 +3309,7 @@ export const useAppStore = defineStore('app', () => {
     bedrockLoading,
     refreshBedrock,
     launchBedrock,
+    bedrockLaunching,
     bedrockVersions,
     bedrockVersionsLoading,
     refreshBedrockVersions,

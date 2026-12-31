@@ -517,9 +517,12 @@ watch(
               type="button"
               class="btn-launch"
               :title="bedrockPrimary?.installLocation"
+              :disabled="!!store.bedrockLaunching"
               @click="launchPrimaryBedrock"
             >
-              <span class="main-text">启动游戏</span>
+              <span class="main-text">
+                {{ store.bedrockLaunching ? '启动中…' : '启动游戏' }}
+              </span>
               <span class="sub-text">{{ bedrockPrimaryLabel }}</span>
             </button>
           </div>
