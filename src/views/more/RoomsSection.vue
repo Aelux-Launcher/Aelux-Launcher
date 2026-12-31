@@ -40,6 +40,7 @@ import {
   hostTerracotta,
   idleTerracotta,
   loadTerracotta,
+  installTerracotta,
   startTcPoll,
   startTerracotta,
   stopTcPoll,
@@ -52,8 +53,14 @@ const { runtime: p2pRuntime, busy: p2pBusy, logs: p2pLogs, statusError: p2pStatu
   useOnline()
 const { status: frpStatus, runtime: frpRuntime, installing: frpInstalling, busy: frpBusy, logs: frpLogs } =
   useFrp()
-const { status: tcStatus, runtime: tcRuntime, state: tcState, busy: tcBusy, statusError: tcError } =
-  useTerracotta()
+const {
+  status: tcStatus,
+  runtime: tcRuntime,
+  state: tcState,
+  busy: tcBusy,
+  installing: tcInstalling,
+  statusError: tcError,
+} = useTerracotta()
 
 /* ------------------------------- 方式切换 ------------------------------- */
 
@@ -166,6 +173,22 @@ function reuseCode(code: string) {
 
 /* -------------------------------- 陶瓦 -------------------------------- */
 
+async function downloadTerracotta() {
+  try {
+    const st = await installTerracotta()
+    if (st?.installed) toast.success(`陶瓦 ${st.version || ''} 已就位`)
+    else toast.error('陶瓦下载没成功，看下方提示')
+  } catch (e) {
+    toast.error(String(e))
+  }
+}
+
+/** 缺节点/缺组件时直接切到「联机」页对应分节，不再让人自己找。 */
+function gotoOnline() {
+  store.setNav('more', 'online')
+  void store.routerPush('/more/online')
+}
+
 const tcPlayer = ref('')
 const tcNodes = ref<string[]>([])
 /** 自定义邀请码来自「联机 → 陶瓦设置」，这一页不重复让人填。 */
@@ -207,9 +230,7 @@ async function doTcHost() {
   if (!(await ensureTc())) return
   const st = await hostTerracotta(tcRoomCustom.value.trim() || undefined, tcPlayer.value, tcNodes.value)
   if (!st) toast.error('开房失败，看下方状态')
-}
-
-async function doTcJoin() {
+}async function doTcJoin() {
   if (!(await ensureTc())) return
   const code = guestCode.value.trim().toUpperCase()
   if (!code) {
@@ -445,22 +466,31 @@ const rooms = computed(() => store.rooms ?? [])
     <div class="state-line">
       <span :class="['dot', tcRuntime?.running ? (tcState?.state === 'exception' ? 'bad' : 'ok') : 'idle']" />
       <span class="state-text">{{ tcStateLabel }}</span>
-      <span v-if="tcRoomCode" class="state-code">{{ tcRoomCode }}</span>
+      <button v-if="tcRoomCode" type="button" class="code-chip" title="复制邀请码" @click="copy(tcRoomCode, '邀请码')">
+        {{ tcRoomCode }}
+        <AlxIcon name="copy" :size="12" />
+      </button>
     </div>
     <p v-if="tcRuntime?.error" class="err-line">{{ tcRuntime.error }}</p>
     <p v-if="tcError" class="err-line">{{ tcError }}</p>
 
     <template v-if="!tcStatus?.installed">
-      <p class="empty-line">陶瓦组件还没下载，去「联机」页的「联机组件」下载后再回来。</p>
+      <div class="room-acts">
+        <button type="button" class="btn-download" :disabled="tcInstalling" @click="downloadTerracotta">
+          {{ tcInstalling ? '下载中…' : '下载陶瓦组件' }}
+        </button>
+      </div>
+      <p class="setting-note">陶瓦是独立程序，下载约 9 MB，内含 EasyTier，开房和加入都用它。</p>
     </template>
 
     <template v-else-if="tcState && tcState.state !== 'waiting'">
-      <div v-if="tcUrl" class="room-acts">
-        <button type="button" class="btn-download btn-ghost" @click="copy(tcUrl, '联机地址')">
-          <AlxIcon name="copy" :size="14" /> 复制 {{ tcUrl }}
+      <div v-if="tcUrl" class="addr-line">
+        <span class="addr-text">{{ tcUrl }}</span>
+        <button type="button" class="icon-btn" title="复制这个地址" @click="copy(tcUrl, '联机地址')">
+          <AlxIcon name="copy" :size="14" />
         </button>
-        <button v-if="tcRoomCode" type="button" class="btn-download btn-ghost" @click="copy(tcRoomCode, '邀请码')">
-          <AlxIcon name="copy" :size="14" /> 复制邀请码
+        <button v-if="tcRoomCode" type="button" class="icon-btn" title="复制邀请码" @click="copy(tcRoomCode, '邀请码')">
+          <AlxIcon name="key" :size="14" />
         </button>
       </div>
 
@@ -489,7 +519,13 @@ const rooms = computed(() => store.rooms ?? [])
       <div class="room-acts">
         <button type="button" class="btn-download" :disabled="tcBusy" @click="doTcHost">开房</button>
         <button type="button" class="btn-download btn-ghost" :disabled="tcBusy" @click="doTcJoin">加入</button>
-        <button v-if="tcRuntime?.running" type="button" class="btn-download btn-ghost" :disabled="tcBusy" @click="doTcStop">
+        <button
+          v-if="tcRuntime?.running"
+          type="button"
+          class="btn-download btn-ghost acts-end"
+          :disabled="tcBusy"
+          @click="doTcStop"
+        >
           关闭陶瓦
         </button>
       </div>
@@ -515,14 +551,13 @@ const rooms = computed(() => store.rooms ?? [])
     </template>
 
     <template v-else-if="!frpRuntime?.running">
-      <div v-if="!frpNode" class="empty-line">还没有节点，先去「联机」页的「隧道设置」加一台 frps。</div>
+      <div v-if="!frpNode" class="room-acts">
+        <button type="button" class="btn-download btn-ghost" @click="gotoOnline">
+          去「联机」添加节点
+        </button>
+      </div>
+      <p v-if="!frpNode" class="setting-note">隧道要先有一台标准 frps：自建填自己的地址，或填官方节点的地址与令牌。</p>
       <template v-else>
-        <div class="node-summary">
-          <div class="node-title">{{ frpNode.name }}</div>
-          <div class="node-sub">
-            {{ frpNode.server }}:{{ frpNode.serverPort }} → 远程 {{ frpNode.remotePort }}
-          </div>
-        </div>
         <div class="form-grid">
           <label class="form-cell">
             <span>节点</span>
@@ -540,7 +575,10 @@ const rooms = computed(() => store.rooms ?? [])
             {{ frpBusy ? '启动中…' : '启动隧道' }}
           </button>
         </div>
-        <p class="setting-note">启动后玩家用「{{ frpNode.server }}:{{ frpNode.remotePort }}」进服。</p>
+        <p class="setting-note">
+          {{ frpNode.name }}：{{ frpNode.server }}:{{ frpNode.serverPort }} → 玩家用
+          <span class="mono">{{ frpNode.server }}:{{ frpNode.remotePort }}</span> 进服。
+        </p>
       </template>
     </template>
 
@@ -580,11 +618,28 @@ const rooms = computed(() => store.rooms ?? [])
   box-shadow: inset 0 0 0 1px var(--text-main);
 }
 
+/* 卡片内统一由相邻间距控制行距：各块不再各自写 margin，避免疏密不一。 */
+:deep(.setting-group-body) {
+  padding-bottom: 14px;
+}
+:deep(.setting-group-body > * + *) {
+  margin-top: 10px;
+}
+/* 行列表（成员、记录、日志）本身自带分隔线，不再叠加行间空隙 */
+:deep(.member-row + .member-row),
+:deep(.history-row + .history-row) {
+  margin-top: 0;
+}
+:deep(.setting-group-body > .setting-note) {
+  padding-bottom: 0;
+  line-height: 1.55;
+}
+
 .state-line {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 16px 10px;
+  padding: 0 16px;
   font-size: 12.5px;
 }
 .dot {
@@ -611,8 +666,25 @@ const rooms = computed(() => store.rooms ?? [])
   font-size: 12px;
   color: var(--text-sub);
 }
+.code-chip {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-main);
+  font-family: var(--aelux-font-mono, monospace);
+  font-size: 12px;
+  cursor: pointer;
+}
+.code-chip:hover {
+  border-color: var(--text-main);
+}
 .err-line {
-  margin: 0 16px 8px;
+  margin: 0 16px;
   padding: 7px 10px;
   border-radius: 6px;
   background: rgba(209, 36, 47, 0.08);
@@ -625,9 +697,10 @@ const rooms = computed(() => store.rooms ?? [])
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 4px;
-  margin-bottom: 10px;
   padding: 0 16px;
+}
+.acts-end {
+  margin-left: auto;
 }
 
 .form-grid {
@@ -673,15 +746,14 @@ select.setting-input {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 12px;
   padding: 0 16px;
 }
 .icon-btn {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--border-light);
+  width: 32px;
+  height: 32px;
+  border: none;
   border-radius: 6px;
   background: transparent;
   color: var(--text-sub);
@@ -692,8 +764,12 @@ select.setting-input {
   color: var(--text-main);
   background: var(--icon-bg);
 }
+.icon-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .node-summary {
-  padding: 2px 16px 0;
+  padding: 0 16px;
 }
 .node-title {
   font-size: 12.5px;
@@ -708,7 +784,7 @@ select.setting-input {
   white-space: nowrap;
 }
 .sub-title {
-  margin: 14px 0 6px;
+  margin: 2px 0 0;
   padding: 0 16px;
   font-size: 12.5px;
   font-weight: 500;
@@ -716,7 +792,6 @@ select.setting-input {
 }
 
 .member-list {
-  margin-top: 4px;
   padding: 0 16px;
 }
 .member-row {
@@ -736,7 +811,6 @@ select.setting-input {
 }
 
 .history {
-  margin-top: 6px;
   padding: 0 16px;
 }
 .history-row {
@@ -760,7 +834,7 @@ select.setting-input {
 }
 
 .log-box {
-  margin: 10px 16px 0;
+  margin: 0 16px;
   border-top: 1px solid var(--border-light);
   padding-top: 8px;
 }
@@ -782,8 +856,26 @@ select.setting-input {
   word-break: break-all;
 }
 .empty-line {
-  padding: 8px 16px;
+  padding: 0 16px;
   font-size: 12px;
   color: var(--text-sub);
+}
+.addr-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px;
+}
+.addr-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--aelux-font-mono, monospace);
+  font-size: 12px;
+}
+.mono {
+  font-family: var(--aelux-font-mono, monospace);
 }
 </style>

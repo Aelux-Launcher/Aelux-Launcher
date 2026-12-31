@@ -310,8 +310,14 @@ onMounted(async () => {
         >
           {{ easyTierBusy ? '下载中…' : easyTier?.installed ? '重新下载' : '下载' }}
         </button>
-        <button type="button" class="btn-download btn-ghost" :disabled="!easyTier?.installed" @click="openEasyTierDir">
-          打开目录
+        <button
+          type="button"
+          class="icon-btn"
+          title="打开所在目录"
+          :disabled="!easyTier?.installed"
+          @click="openEasyTierDir"
+        >
+          <AlxIcon name="folder" :size="16" />
         </button>
       </div>
     </div>
@@ -335,7 +341,9 @@ onMounted(async () => {
         >
           {{ tcInstalling ? '下载中…' : tcStatus?.installed ? '重新下载' : '下载' }}
         </button>
-        <button type="button" class="btn-download btn-ghost" @click="openTcDir">打开目录</button>
+        <button type="button" class="icon-btn" title="打开所在目录" @click="openTcDir">
+          <AlxIcon name="folder" :size="16" />
+        </button>
       </div>
     </div>
 
@@ -358,7 +366,9 @@ onMounted(async () => {
         >
           {{ frpInstalling ? '下载中…' : frpStatus?.installed ? '重新下载' : '下载' }}
         </button>
-        <button type="button" class="btn-download btn-ghost" @click="openFrpcDir">打开目录</button>
+        <button type="button" class="icon-btn" title="打开所在目录" @click="openFrpcDir">
+          <AlxIcon name="folder" :size="16" />
+        </button>
       </div>
     </div>
   </SettingGroup>
@@ -441,7 +451,7 @@ onMounted(async () => {
       <button type="button" class="btn-download btn-ghost" @click="addTcNode">添加</button>
     </div>
     <p class="setting-note dim">
-      Powered by Terracotta（AGPL-3.0，作者 burningtnt）
+      陶瓦自带的节点表里有一台已失效（返回 302 空地址，会报 Invalid Url），开房时这里的内置节点会排在前面。
     </p>
   </SettingGroup>
 
@@ -503,6 +513,23 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* 卡片内统一由相邻间距控制行距：各块不再各自写 margin，避免疏密不一。 */
+:deep(.setting-group-body) {
+  padding-bottom: 14px;
+}
+:deep(.setting-group-body > * + *) {
+  margin-top: 10px;
+}
+/* 行列表自带分隔线，不再叠加行间空隙 */
+:deep(.comp-row + .comp-row),
+:deep(.node-row + .node-row) {
+  margin-top: 0;
+}
+:deep(.setting-group-body > .setting-note) {
+  padding-bottom: 0;
+  line-height: 1.55;
+}
+
 .comp-row {
   display: flex;
   align-items: center;
@@ -584,7 +611,6 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 8px;
   padding: 0 16px;
 }
 .setting-input {
@@ -598,7 +624,7 @@ onMounted(async () => {
   letter-spacing: 0.5px;
 }
 .sub-title {
-  margin: 12px 0 6px;
+  margin: 4px 0 0;
   padding: 0 16px;
   font-size: 12.5px;
   font-weight: 500;
@@ -607,7 +633,6 @@ onMounted(async () => {
 .setting-note.dim {
   color: var(--text-sub);
   font-size: 11.5px;
-  margin-top: 8px;
 }
 
 .node-row {
@@ -681,18 +706,19 @@ onMounted(async () => {
   color: var(--text-main);
 }
 .add-node {
-  margin: 10px 0 0 16px;
+  margin: 0 0 0 16px;
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
 .empty-line {
-  padding: 10px 16px;
+  padding: 0 16px;
   font-size: 12px;
   color: var(--text-sub);
 }
 .node-form {
-  margin: 12px 16px 0;
+  margin: 0 16px;
   padding: 12px;
   border: 1px solid var(--border-light);
   border-radius: 8px;
@@ -704,7 +730,7 @@ onMounted(async () => {
   gap: 10px;
 }
 .form-grid.pad {
-  padding: 0 16px 4px;
+  padding: 0 16px;
 }
 .form-cell {
   display: flex;
@@ -720,7 +746,6 @@ onMounted(async () => {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 12px;
 }
 
 </style>
