@@ -85,7 +85,7 @@ export default {
     addInstance: 'Add instance',
     addInstanceSub: 'Install a version from Downloads',
     importPackage: 'Import',
-    importPackageSub: 'Import .mcaddon / .mcpack into the current instance',
+    importPackageSub: 'Put a content package into the current instance',
     pickInstanceFirst: 'Pick an instance in Instance select first, then import',
     packageFiles: 'Bedrock content package',
     openDir: 'Open instance folder',

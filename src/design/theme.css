@@ -2554,6 +2554,35 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   max-height: calc(2 * 1.5em);
 }
 
+/* 基岩版实例根目录这种超长路径：单行省略，别再按字符断成两行 */
+.folder-path.bc-root-path {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  word-break: normal;
+  -webkit-line-clamp: unset;
+  line-clamp: unset;
+  max-height: none;
+}
+
+/* 路径本身吃掉剩余宽度并省略，数量固定在右边不被挤掉 */
+.bc-root-dir {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 实例数量：跟在路径后面，弱化显示 */
+.bc-folder-count {
+  font-size: 11px;
+  color: var(--text-sub);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
 /* 文件夹列表的空态：只在列表位放一行说明，不占卡片高度 */
 .folder-empty {
   padding: 12px 14px;

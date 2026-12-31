@@ -950,11 +950,11 @@ function selectFolder(f: StoredFolder) {
               <AlxIcon name="settings" :size="15" />
             </button>
           </div>
-          <div class="folder-path">
-            {{ bedrockInstancesRoot || t('bedrock.dirLoading') }}
-            <template v-if="store.bedrockInstances.length">
-              · {{ t('bedrock.instanceCount', { n: store.bedrockInstances.length }) }}
-            </template>
+          <div class="folder-path bc-root-path" :title="bedrockInstancesRoot">
+            <span class="bc-root-dir">{{ bedrockInstancesRoot || t('bedrock.dirLoading') }}</span>
+            <span v-if="store.bedrockInstances.length" class="bc-folder-count">
+              {{ t('bedrock.instanceCount', { n: store.bedrockInstances.length }) }}
+            </span>
           </div>
 
           <!-- 文件夹菜单（点击别处自动收起） -->
