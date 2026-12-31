@@ -34,6 +34,7 @@ import {
   GC_MODE_OPTIONS,
   LAUNCHER_VISIBILITY_OPTIONS,
   PARALLEL_RANGE,
+  PARALLEL_KERNEL_CAP,
   PARALLEL_WARN_THRESHOLD,
   PROCESS_PRIORITY_OPTIONS,
   QUICK_PLAY_OPTIONS,
@@ -1319,9 +1320,12 @@ async function clearDownloadCache() {
         <div class="setting-row stacked">
           <div class="setting-label">
             最大线程数
-            <div class="setting-desc">当前 {{ extras.maxParallel }} 线程：同时下载的文件数上限</div>
+            <div class="setting-desc">
+              当前 {{ extras.maxParallel }} 线程：同时下载的文件数上限。内核会从 16 线程起步、
+              按失败率自动加减，最多爬到 {{ PARALLEL_KERNEL_CAP }} 线程
+            </div>
             <div v-if="parallelWarning" class="setting-warning">
-              超过 {{ PARALLEL_WARN_THRESHOLD }} 线程收益递减，下载时可能更吃 CPU 与连接数
+              超过 {{ PARALLEL_WARN_THRESHOLD }} 线程镜像容易限速，实际不会更快
             </div>
           </div>
           <input
@@ -1331,7 +1335,7 @@ async function clearDownloadCache() {
             :max="PARALLEL_RANGE[1]"
             step="1"
             :value="extras.maxParallel"
-            title="镜像对单连接限速时，线程越多小文件下得越快；机器与带宽一般时 64–128 足够"
+            title="镜像对单连接限速时，线程越多小文件下得越快；默认 64，超过 96 只会更容易被限速"
             @change="onParallelChange"
           />
         </div>

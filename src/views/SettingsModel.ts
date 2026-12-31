@@ -67,7 +67,7 @@ export interface SettingsExtras {
   cacheFolderMode: CacheFolderMode
   /** 自定义缓存目录（cacheFolderMode 为 custom 时生效） */
   cacheFolderPath: string
-  /** 最大并行下载线程数（1–256，默认 128） */
+  /** 最大并行下载线程数（1–256，默认 64，内核窗口上限 96） */
   maxParallel: number
   /** 文件下载源（游戏文件、资源等） */
   fileSource: DownloadSourcePref
@@ -124,7 +124,7 @@ const DEFAULT_EXTRAS: SettingsExtras = {
   backgroundPath: '',
   cacheFolderMode: 'default',
   cacheFolderPath: '',
-  maxParallel: 128,
+  maxParallel: 64,
   fileSource: 'auto',
   versionSource: 'auto',
   autoFilterDownload: false,
@@ -212,7 +212,10 @@ function clamp(n: number, min: number, max: number) {
 export const PARALLEL_RANGE: readonly [number, number] = [1, 256]
 
 /** 线程数超过该值会明显加剧下载期间的卡顿，需要提示用户。 */
-export const PARALLEL_WARN_THRESHOLD = 128
+export const PARALLEL_WARN_THRESHOLD = 96
+
+/** 内核自适应窗口的硬上限（超过这个值的设置只会影响失败重试阶段）。 */
+export const PARALLEL_KERNEL_CAP = 96
 
 /** 游戏窗口尺寸合法区间（与内核一致：宽 320–7680、高 240–4320）。 */
 export const WINDOW_WIDTH_RANGE: readonly [number, number] = [320, 7680]
