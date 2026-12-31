@@ -4,7 +4,7 @@
  *   展示 userCode + 打开验证页 + 轮询等待 / 成功 / 失败态。
  * open 与状态全部来自 store.deviceFlow，关闭统一走 cancelMicrosoftLogin。
  */
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import { toast } from '../lib/toast'
 import { call } from '../lib/bridge'
@@ -15,6 +15,28 @@ import AlxIcon from './AlxIcon.vue'
 const store = useAppStore()
 
 const open = computed(() => store.deviceFlow.status !== 'idle')
+
+/** 设备码是否已在剪贴板（自动复制成功，或用户点了代码块）。 */
+const copied = ref(false)
+
+// 设备码一拿到就自动写进剪贴板：用户切到浏览器后直接粘贴，
+// 不用再切回启动器点一次（代码块仍可点击手动复制）。
+watch(
+  () => store.deviceFlow.userCode,
+  async (code) => {
+    if (!code) {
+      copied.value = false
+      return
+    }
+    try {
+      await copyText(code)
+      copied.value = true
+    } catch {
+      copied.value = false
+    }
+  },
+  { immediate: true },
+)
 
 // 登录成功：弹窗自身会显示「登录成功」并自动关闭，不再额外弹 toast。
 watch(
@@ -37,8 +59,10 @@ const STATUS_TITLE: Record<string, string> = {
 async function copyCode() {
   try {
     await copyText(store.deviceFlow.userCode)
+    copied.value = true
     toast.success('设备码已复制')
   } catch {
+    copied.value = false
     toast.error('复制失败，请手动选择设备码复制')
   }
 }
@@ -65,6 +89,7 @@ function close() {
       <button type="button" class="device-code" title="点击复制" @click="copyCode">
         {{ store.deviceFlow.userCode }}
       </button>
+      <p v-if="copied" class="device-copied">设备码已自动复制，到网页里直接粘贴即可</p>
       <p class="device-sub">没有弹出浏览器？
         <button type="button" class="device-link" @click="reopenVerification">重新打开验证页</button>
       </p>

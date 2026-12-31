@@ -2623,6 +2623,8 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .device-code:hover { background: var(--icon-bg); }
 .device-code:active { transform: scale(0.99); }
 .device-sub { margin: 12px 0 0; font-size: 13px; color: var(--text-sub); }
+/* 设备码自动复制提示：只说明「已复制」，不复述代码本身 */
+.device-copied { margin: 8px 0 0; font-size: 12px; color: var(--text-sub); }
 .device-link {
   background: none;
   border: none;
@@ -2659,7 +2661,10 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 }
 .device-success svg { color: var(--text-main); }
 .device-error { margin: 0 0 16px; font-size: 13px; color: var(--danger); }
-.device-retry { display: flex; justify-content: flex-end; gap: 10px; }
+/* 失败态两个动作等宽等高：一个「关闭」一个「重试」，靠 flex 均分，
+   避免右侧实心按钮按内容宽度收缩成一长一短。 */
+.device-retry { display: flex; gap: 10px; }
+.device-retry > button { flex: 1 1 0; min-width: 0; height: 40px; padding: 0 16px; }
 
 /* ============================================================================
  * 下载页：社区资源检索（筛选卡 / 列表 / 翻页）
