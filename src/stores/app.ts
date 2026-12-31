@@ -1241,9 +1241,10 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
-   * 结束游戏（首页右下角停止按钮）：
-   * 启动中点击 → 取消启动流程并结束已拉起的进程（进程还没拉起则中止后续阶段）；
-   * 运行中点击 → 直接结束游戏进程。
+   * 结束游戏（首页右下角停止按钮）：用户点它就是要把游戏停掉，不给「无法取消」这种推脱。
+   * 两道都走：先 `cancel_launch`（让启动代数失效 + 杀掉已拉起进程），
+   * 返回 false 说明内核运行表里已经没有这一条（进程刚退出 / 代数已被清理），
+   * 再补一刀 `kill_instance` 双保险；两刀都空手才如实提示「没有正在运行的游戏」。
    */
   async function stopInstance(id: string): Promise<boolean> {
     const launching = !!launchStates.value[id] && !launchStates.value[id].done
@@ -1254,18 +1255,24 @@ export const useAppStore = defineStore('app', () => {
       pushLaunchLog('已请求结束游戏进程')
     }
     try {
-      const ok = await call<boolean>('cancel_launch', { id })
+      let ok = await call<boolean>('cancel_launch', { id }).catch(() => false)
+      if (!ok) {
+        ok = await call<boolean>('kill_instance', { id }).catch(() => false)
+        if (ok) pushLaunchLog('启动已结束，直接结束残留进程')
+      }
       if (ok) {
         intentionallyKilled.add(id)
         runningInstances.value = runningInstances.value.filter((r) => r.instanceId !== id)
         // 取消启动与结束运行中的游戏是两件事，提示文案不能混（否则「还没进去就提示结束游戏」）
         toast.success(launching ? '已取消启动' : '已结束游戏进程')
+        void refreshRunningInstances()
       } else if (launching) {
-        // 进程已经拉起、取消窗口已过：如实提示并同步一次运行列表，别让界面停在假状态
-        toast.warning('游戏进程已拉起，无法取消启动')
+        // 进程在取消前就自己退出了：如实提示，不能再报「已拉起」
+        toast.info('游戏已退出')
         void refreshRunningInstances()
       } else {
         toast.info('当前没有正在运行的游戏')
+        void refreshRunningInstances()
       }
       return ok || launching
     } catch (e) {
