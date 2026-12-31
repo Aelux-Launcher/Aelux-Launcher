@@ -187,6 +187,12 @@ function recoverFromStageError() {
   store.setView('home')
 }
 
+/** 是否正在用自定义背景图（决定是否切到琉璃玻璃外观）。 */
+const hasWallpaper = computed(() => {
+  const extras = readExtras(store.settings)
+  return extras.backgroundMode === 'custom' && !!extras.backgroundPath
+})
+
 /** 自定义背景：直接铺在应用根节点上（设置页选择图片后立即生效）。 */
 const appStyle = computed(() => {
   const extras = readExtras(store.settings)
@@ -292,7 +298,7 @@ async function openCrashFolder() {
 </script>
 
 <template>
-  <div class="aelux-app" :style="appStyle">
+  <div class="aelux-app" :class="{ 'has-wallpaper': hasWallpaper }" :style="appStyle">
     <TopHeader />
 
     <div class="main-body">
