@@ -4,6 +4,7 @@ mod commands;
 mod core_api;
 mod dialog;
 mod dto;
+mod online;
 mod updater;
 
 use tauri_specta::{collect_commands, Builder};
@@ -28,6 +29,10 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::fetch_minecraft_manifest,
         commands::easytier_status,
         commands::install_easytier,
+        commands::online_status,
+        commands::online_start,
+        commands::online_stop,
+        commands::online_log,
         commands::loader_versions,
         commands::mod_api_versions,
         commands::auth_start_device_flow,

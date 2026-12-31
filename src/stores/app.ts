@@ -89,33 +89,18 @@ const DEFAULT_SETTINGS: Settings = {
   aiFixMod: false,
 }
 
-/** 联机广场里的服务器房间。 */
+/** 联机房间（本地记录：真实联机靠房间码对网，条目只是方便复用）。 */
 export interface MultiplayerRoom {
   id: string
   /** 房间名 */
   name: string
-  /** 节点标识 */
-  nodeId: string
-  /** 节点显示名 */
-  nodeLabel: string
-  /** 节点地址（展示用） */
-  host: string
-  /** 随机分配端口 */
-  port: number
-  /** 密码房密码（空 = 公开房） */
-  password: string
+  /** 房间码：虚拟网络名与密钥都由它派生，双方填同一个码就进同一个网 */
+  code: string
   /** 是否为当前用户创建（只会有一个） */
   mine: boolean
-  /** 退出启动器后是否保留（保留 3 天，再次启动刷新计时） */
-  persist: boolean
   /** 创建时间（Unix 毫秒） */
   createdAt: number
-  /** 保留到期时间（Unix 毫秒，0 = 不保留） */
-  expiresAt: number
 }
-
-/** 房间保留时长：3 天。 */
-const ROOM_TTL_MS = 3 * 24 * 60 * 60 * 1000
 
 /** 游戏非正常退出时展示的崩溃信息。 */
 export interface CrashInfo {
@@ -448,7 +433,7 @@ export const useAppStore = defineStore('app', () => {
   /** EasyTier 运行环境状态（未安装时为 { installed:false }）。 */
   const easyTier = ref<EasyTierStatus | null>(null)
 
-  /** 自建房间服务地址；空串表示走官方公共 Terracotta 服务（KV：terracotta-server）。 */
+  /** 联机中继 / 对等节点地址；空串表示只在局域网内互找（KV：online-relay）。 */
   const roomServer = ref('')
 
   /** 读取 EasyTier 状态（纯本地查询，不联网，可反复调用）。 */
@@ -475,20 +460,21 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 读取房间服务地址设置。 */
+  /** 读取联机中继 / 对等节点地址（旧键 `terracotta-server` 一并兼容）。 */
   async function loadRoomServer() {
     try {
-      roomServer.value = (await kvGet('terracotta-server')) ?? ''
+      const current = await kvGet('online-relay')
+      roomServer.value = current ?? (await kvGet('terracotta-server')) ?? ''
     } catch {
       roomServer.value = ''
     }
     return roomServer.value
   }
 
-  /** 保存房间服务地址（空串 = 公共默认）。 */
+  /** 保存中继地址（空串 = 只在同一局域网内互找）。 */
   async function saveRoomServer(value: string) {
     const v = value.trim()
-    await call('kv_set', { key: 'terracotta-server', value: v })
+    await call('kv_set', { key: 'online-relay', value: v })
     roomServer.value = v
   }
 
@@ -2285,28 +2271,25 @@ export const useAppStore = defineStore('app', () => {
 
   /* --------------------------------- 联机 --------------------------------- */
 
-  /** 读取联机广场房间，并按规则清理过期房间。 */
+  /** 读取本地房间记录（新字段缺失的旧条目直接丢弃，不再维护假节点/端口）。 */
   async function loadRooms() {
     const raw = await kvGet('multiplayer-rooms')
-    const list: MultiplayerRoom[] = raw ? (JSON.parse(raw) as MultiplayerRoom[]) : []
-    const now = Date.now()
+    let list: MultiplayerRoom[] = []
+    try {
+      list = raw ? (JSON.parse(raw) as MultiplayerRoom[]) : []
+    } catch {
+      list = []
+    }
     const kept: MultiplayerRoom[] = []
     let mineSeen = false
     for (const r of list) {
-      // 其他用户的房间（未来由服务端同步）直接保留
-      if (!r.mine) {
-        kept.push(r)
-        continue
-      }
+      if (!r || !r.id || !r.code) continue
       // 只允许一个自己的房间
-      if (mineSeen) continue
-      // 未开启「退出不消失」：重启启动器即销毁
-      if (!r.persist) continue
-      // 超过 3 天未启动：销毁
-      if (!r.expiresAt || r.expiresAt <= now) continue
-      mineSeen = true
-      // 仍在保留期内：重新从头计算 3 天
-      kept.push({ ...r, expiresAt: now + ROOM_TTL_MS })
+      if (r.mine) {
+        if (mineSeen) continue
+        mineSeen = true
+      }
+      kept.push(r)
     }
     rooms.value = kept
     if (kept.length !== list.length) await saveRooms()
@@ -2317,48 +2300,24 @@ export const useAppStore = defineStore('app', () => {
     await call('kv_set', { key: 'multiplayer-rooms', value: JSON.stringify(rooms.value) })
   }
 
-  /** 创建自己的房间（只能有一个，保存后进入广场最前面）。 */
-  async function createRoom(input: {
-    name: string
-    nodeId: string
-    nodeLabel: string
-    host: string
-    port: number
-    password: string
-    persist: boolean
-  }) {
-    if (rooms.value.some((r) => r.mine)) throw new Error('只能创建一个服务器')
+  /** 记录一个自己的房间（只能有一个，保存后进入列表最前面）。 */
+  async function createRoom(input: { name: string; code: string }) {
+    if (rooms.value.some((r) => r.mine)) throw new Error('只能创建一个房间')
     const now = Date.now()
     const room: MultiplayerRoom = {
       id: `room-${now}`,
       name: input.name,
-      nodeId: input.nodeId,
-      nodeLabel: input.nodeLabel,
-      host: input.host,
-      port: input.port,
-      password: input.password,
+      code: input.code,
       mine: true,
-      persist: input.persist,
       createdAt: now,
-      expiresAt: input.persist ? now + ROOM_TTL_MS : 0,
     }
     rooms.value = [room, ...rooms.value.filter((r) => !r.mine)]
     await saveRooms()
   }
 
-  /** 删除房间。 */
+  /** 删除房间记录。 */
   async function removeRoom(id: string) {
     rooms.value = rooms.value.filter((r) => r.id !== id)
-    await saveRooms()
-  }
-
-  /** 设置自己的房间是否在退出启动器后保留（3 天）。 */
-  async function setRoomPersist(id: string, persist: boolean) {
-    rooms.value = rooms.value.map((r) =>
-      r.id === id && r.mine
-        ? { ...r, persist, expiresAt: persist ? Date.now() + ROOM_TTL_MS : 0 }
-        : r,
-    )
     await saveRooms()
   }
 
@@ -3015,7 +2974,6 @@ export const useAppStore = defineStore('app', () => {
     easyTier,
     roomServer,
     removeRoom,
-    setRoomPersist,
     setResourceKind,
     setResourceQuery,
     resetResourceFilters,

@@ -5,6 +5,7 @@
 //! 生成类型化 TS 绑定（`src/lib/bindings.ts`，纳入 git）。
 
 use crate::core_api;
+use crate::online::{self, OnlineRuntime, OnlineStartArgs};
 use crate::dto::{
     Account, AccountSession, AuthServer, ClearFolderResult, CrashReport, DeviceCodeSession,
     EasyTierStatus, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
@@ -329,6 +330,43 @@ pub fn easytier_status() -> Result<EasyTierStatus, String> {
 #[specta::specta]
 pub async fn install_easytier(task_id: Option<String>) -> Result<EasyTierStatus, String> {
     core_api::install_easytier(task_id).await
+}
+
+/// 联机运行态：EasyTier 是否在跑、用的哪个房间、日志在哪。
+#[tauri::command]
+#[specta::specta]
+pub async fn online_status() -> Result<OnlineRuntime, String> {
+    tauri::async_runtime::spawn_blocking(online::online_status)
+        .await
+        .map_err(|e| format!("联机状态查询失败：{e}"))?
+}
+
+/// 按房间参数拉起 EasyTier（默认走 UAC 提权，建虚拟网卡必需）。
+/// 启动判定要盯十几秒日志，放阻塞线程池执行，不拖住其他命令。
+#[tauri::command]
+#[specta::specta]
+pub async fn online_start(args: OnlineStartArgs) -> Result<OnlineRuntime, String> {
+    tauri::async_runtime::spawn_blocking(move || online::online_start(args))
+        .await
+        .map_err(|e| format!("联机启动任务失败：{e}"))?
+}
+
+/// 停止 EasyTier 组网进程。
+#[tauri::command]
+#[specta::specta]
+pub async fn online_stop() -> Result<OnlineRuntime, String> {
+    tauri::async_runtime::spawn_blocking(online::online_stop)
+        .await
+        .map_err(|e| format!("联机停止任务失败：{e}"))?
+}
+
+/// 组网日志尾部（排障用）。
+#[tauri::command]
+#[specta::specta]
+pub async fn online_log(lines: Option<u32>, room: Option<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || online::online_log(lines, room))
+        .await
+        .map_err(|e| format!("日志读取失败：{e}"))?
 }
 
 #[tauri::command]

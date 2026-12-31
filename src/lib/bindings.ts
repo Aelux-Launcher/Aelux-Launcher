@@ -44,6 +44,17 @@ export const commands = {
 	easytierStatus: () => typedError<EasyTierStatus, string>(__TAURI_INVOKE("easytier_status")),
 	/**  按需下载并安装 EasyTier（`task_id` 用于任务页进度）。 */
 	installEasytier: (taskId: string | null) => typedError<EasyTierStatus, string>(__TAURI_INVOKE("install_easytier", { taskId })),
+	/**  联机运行态：EasyTier 是否在跑、用的哪个房间、日志在哪。 */
+	onlineStatus: () => typedError<OnlineRuntime, string>(__TAURI_INVOKE("online_status")),
+	/**
+	 *  按房间参数拉起 EasyTier（默认走 UAC 提权，建虚拟网卡必需）。
+	 *  启动判定要盯十几秒日志，放阻塞线程池执行，不拖住其他命令。
+	 */
+	onlineStart: (args: OnlineStartArgs_Deserialize) => typedError<OnlineRuntime, string>(__TAURI_INVOKE("online_start", { args })),
+	/**  停止 EasyTier 组网进程。 */
+	onlineStop: () => typedError<OnlineRuntime, string>(__TAURI_INVOKE("online_stop")),
+	/**  组网日志尾部（排障用）。 */
+	onlineLog: (lines: number | null, room: string | null) => typedError<string[], string>(__TAURI_INVOKE("online_log", { lines, room })),
 	loaderVersions: (loader: string, mcVersion: string) => typedError<string[], string>(__TAURI_INVOKE("loader_versions", { loader, mcVersion })),
 	modApiVersions: (api: string, mcVersion: string) => typedError<string[], string>(__TAURI_INVOKE("mod_api_versions", { api, mcVersion })),
 	authStartDeviceFlow: () => typedError<DeviceCodeSession, string>(__TAURI_INVOKE("auth_start_device_flow")),
@@ -494,6 +505,65 @@ export type ModpackImportResult_Deserialize = {
 export type ModpackImportResult_Serialize = {
 	instance: GameInstance_Serialize,
 	files: number,
+};
+
+/**  联机运行态（前端轮询用）。 */
+export type OnlineRuntime = {
+	/**  组网内核是否已就绪。 */
+	installed: boolean,
+	/**  内核版本（未安装为空）。 */
+	version: string,
+	/**  内核安装目录。 */
+	dir: string,
+	/**  当前是否有 EasyTier 进程在跑。 */
+	running: boolean,
+	/**  本次是否以管理员身份拉起。 */
+	elevated: boolean,
+	/**  正在使用的虚拟网络名（房间码派生）。 */
+	networkName: string,
+	/**  对应房间 id（空 = 没在联机）。 */
+	roomId: string,
+	/**  日志文件路径（不存在为空）。 */
+	logPath: string,
+	/**  一行可读状态，直接显示给用户。 */
+	hint: string,
+	/**  失败原因（空 = 没失败）。 */
+	error: string,
+};
+
+/**  启动参数：由前端按房间配置组装。 */
+export type OnlineStartArgs = OnlineStartArgs_Serialize | OnlineStartArgs_Deserialize;
+
+/**  启动参数：由前端按房间配置组装。 */
+export type OnlineStartArgs_Deserialize = {
+	/**  房间 id（写进 state.json，用于回显）。 */
+	roomId: string,
+	/**  房间码：虚拟网络名与密钥都由它派生，双方填同一个码就进同一个网。 */
+	roomCode: string,
+	/**  中继 / 对等节点，如 `tcp://1.2.3.4:11010`；留空则只用局域网发现。 */
+	relay?: string | null,
+	/**  `host` = 开服方（把本机局域网开放出去），`guest` = 加入方。 */
+	role: string,
+	/**  加入方专用：`主机虚拟IP:端口`，如 `10.126.126.1:25565`。 */
+	target?: string | null,
+	/**  是否提权启动；默认 true。 */
+	elevate?: boolean | null,
+};
+
+/**  启动参数：由前端按房间配置组装。 */
+export type OnlineStartArgs_Serialize = {
+	/**  房间 id（写进 state.json，用于回显）。 */
+	roomId: string,
+	/**  房间码：虚拟网络名与密钥都由它派生，双方填同一个码就进同一个网。 */
+	roomCode: string,
+	/**  中继 / 对等节点，如 `tcp://1.2.3.4:11010`；留空则只用局域网发现。 */
+	relay: string | null,
+	/**  `host` = 开服方（把本机局域网开放出去），`guest` = 加入方。 */
+	role: string,
+	/**  加入方专用：`主机虚拟IP:端口`，如 `10.126.126.1:25565`。 */
+	target: string | null,
+	/**  是否提权启动；默认 true。 */
+	elevate: boolean | null,
 };
 
 /**  打开文件 / 文件夹选项。 */
