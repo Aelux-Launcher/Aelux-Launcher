@@ -2546,13 +2546,6 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   margin: 4px 0 8px;
 }
 .folder-section-title:not(:first-child) { margin-top: 20px; }
-/* 分组下方的短说明（如基岩版只能登录微软账户） */
-.folder-section-hint {
-  margin: 10px 2px 0;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-sub);
-}
 .folder-card {
   position: relative;
   border: 1px solid var(--border-light);

@@ -829,9 +829,6 @@ function selectFolder(f: StoredFolder) {
             <AlxIcon name="x" :size="15" />
           </button>
         </div>
-        <div v-if="isBedrock" class="folder-section-hint">
-          基岩版由系统 Xbox 身份启动，只能登录微软账户；离线与外置账户仅 Java 版可用。
-        </div>
       </div>
 
       <!-- 版本设置页：侧栏切换为六个版本管理面板（子页侧栏） -->
