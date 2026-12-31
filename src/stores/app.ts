@@ -757,6 +757,7 @@ export const useAppStore = defineStore('app', () => {
           taskId,
           name: fileName,
           versionId: null,
+          mirrors: info.mirrors ?? [],
         })
         settleDownloadTask(taskId, 'done')
         await queueBedrockInstall(path)

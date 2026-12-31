@@ -55,7 +55,7 @@ export const commands = {
 	fetchJson: (url: string) => typedError<string, string>(__TAURI_INVOKE("fetch_json", { url })),
 	/**  CurseForge API 代理（内核读取本机配置的 API Key 后转发）。 */
 	curseforgeFetch: (path: string) => typedError<string, string>(__TAURI_INVOKE("curseforge_fetch", { path })),
-	downloadFile: (url: string, dest: string, sha1: string | null, taskId: string | null, name: string | null, versionId: string | null) => typedError<string, string>(__TAURI_INVOKE("download_file", { url, dest, sha1, taskId, name, versionId })),
+	downloadFile: (url: string, dest: string, sha1: string | null, taskId: string | null, name: string | null, versionId: string | null, mirrors: string[] | null) => typedError<string, string>(__TAURI_INVOKE("download_file", { url, dest, sha1, taskId, name, versionId, mirrors })),
 	fetchMinecraftManifest: (force: boolean | null) => typedError<VersionManifest_Serialize, string>(__TAURI_INVOKE("fetch_minecraft_manifest", { force })),
 	/**  联机运行环境状态：EasyTier 是否已就绪、版本、安装目录。 */
 	easytierStatus: () => typedError<EasyTierStatus, string>(__TAURI_INVOKE("easytier_status")),
@@ -310,6 +310,8 @@ export type BedrockDownload = BedrockDownload_Serialize | BedrockDownload_Deseri
 /**  基岩版安装包直链（CDN 带签名，会过期，每次下载前现取）。 */
 export type BedrockDownload_Deserialize = {
 	url: string,
+	/**  同一份文件的其它 CDN 入口（按实测速度排好，首条失败时按序回退） */
+	mirrors?: string[],
 	/**  sha1（十六进制）；投递接口给 sha256 时为空 */
 	sha1?: string | null,
 };
@@ -317,6 +319,8 @@ export type BedrockDownload_Deserialize = {
 /**  基岩版安装包直链（CDN 带签名，会过期，每次下载前现取）。 */
 export type BedrockDownload_Serialize = {
 	url: string,
+	/**  同一份文件的其它 CDN 入口（按实测速度排好，首条失败时按序回退） */
+	mirrors: string[],
 	/**  sha1（十六进制）；投递接口给 sha256 时为空 */
 	sha1: string | null,
 };

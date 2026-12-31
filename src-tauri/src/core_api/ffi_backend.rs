@@ -350,6 +350,7 @@ pub async fn download_file(
     task_id: Option<String>,
     name: Option<String>,
     version_id: Option<String>,
+    mirrors: Option<Vec<String>>,
 ) -> Result<String, CoreError> {
     let value = invoke(
         "download.file",
@@ -360,6 +361,7 @@ pub async fn download_file(
             "taskId": task_id,
             "name": name,
             "versionId": version_id,
+            "mirrors": mirrors,
         }),
     )
     .await?;

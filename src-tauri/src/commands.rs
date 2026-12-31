@@ -407,8 +407,9 @@ pub async fn download_file(
     task_id: Option<String>,
     name: Option<String>,
     version_id: Option<String>,
+    mirrors: Option<Vec<String>>,
 ) -> Result<String, String> {
-    core_api::download_file(url, dest, sha1, task_id, name, version_id).await
+    core_api::download_file(url, dest, sha1, task_id, name, version_id, mirrors).await
 }
 
 #[tauri::command]

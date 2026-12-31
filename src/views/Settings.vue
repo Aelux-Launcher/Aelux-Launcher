@@ -132,8 +132,37 @@ function setLauncherLanguage(value: string) {
 
 /** 基岩版默认通道选项。 */const BEDROCK_CHANNEL_OPTIONS = [
   { label: '正式版', value: 'release' },
+  { label: 'Beta 版', value: 'beta' },
   { label: '预览版', value: 'preview' },
 ]
+
+/**
+ * 基岩版安装包下载源。
+ *
+ * 同一份安装包在近十个 CDN 域名上都有副本（`assets1.xboxlive.cn` 这类国内节点、
+ * `d1.xboxlive.com` 这类国际节点），哪条最快跟运营商、时段都有关，所以默认实测择优。
+ */
+type BedrockSourceMode = 'auto' | 'mirror' | 'official'
+const BEDROCK_SOURCE_OPTIONS = [
+  { label: '自动（实测最快）', value: 'auto' },
+  { label: '国内节点优先', value: 'mirror' },
+  { label: '官方原始地址', value: 'official' },
+]
+const bedrockSource = ref<BedrockSourceMode>('auto')
+
+async function loadBedrockSource() {
+  const raw = await kvGet('bedrock:source')
+  if (raw === 'auto' || raw === 'mirror' || raw === 'official') bedrockSource.value = raw
+}
+
+async function setBedrockSource(value: string) {
+  bedrockSource.value = value as BedrockSourceMode
+  try {
+    await call('kv_set', { key: 'bedrock:source', value })
+  } catch (e) {
+    toast.error(`保存下载源失败：${(e as Error).message}`)
+  }
+}
 
 /** 基岩版安装包目录（点「打开目录」时问内核要真实路径，顺带确保目录存在）。 */
 const bedrockDir = ref('')
@@ -523,6 +552,7 @@ function onRefreshJava() {
 // 首次进入设置页：拿真实内存 + Java 列表 + 预设表（Java 有缓存时直接复用，不重复探测）
 onMounted(() => {
   void loadGlobalIsolation()
+  void loadBedrockSource()
   void (async () => {
     await Promise.all([loadSystemMemory(), loadHiddenJavas()])
     void refreshJavaList()
@@ -1219,6 +1249,17 @@ async function clearDownloadCache() {
             :model-value="extras.bedrockChannel"
             :options="BEDROCK_CHANNEL_OPTIONS"
             @update:model-value="(v: string) => setExtra('bedrockChannel', v as SettingsExtras['bedrockChannel'])"
+          />
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            下载源
+            <div class="setting-desc">同一份安装包按实测速度挑的 CDN 节点</div>
+          </div>
+          <AlxSelect
+            :model-value="bedrockSource"
+            :options="BEDROCK_SOURCE_OPTIONS"
+            @update:model-value="setBedrockSource"
           />
         </div>
         <div class="setting-row">

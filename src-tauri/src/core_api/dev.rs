@@ -116,6 +116,7 @@ pub async fn download_file(
     task_id: Option<String>,
     name: Option<String>,
     version_id: Option<String>,
+    mirrors: Option<Vec<String>>,
 ) -> Result<String, CoreError> {
     let req = aelux_core::api::DownloadRequest {
         url,
@@ -124,6 +125,7 @@ pub async fn download_file(
         task_id,
         name,
         version_id,
+        mirrors: mirrors.unwrap_or_default(),
     };
     core()
         .download_file(&req)

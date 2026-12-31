@@ -539,6 +539,9 @@ pub struct BedrockContentItem {
 #[serde(rename_all = "camelCase")]
 pub struct BedrockDownload {
     pub url: String,
+    /// 同一份文件的其它 CDN 入口（按实测速度排好，首条失败时按序回退）
+    #[serde(default)]
+    pub mirrors: Vec<String>,
     /// sha1（十六进制）；投递接口给 sha256 时为空
     pub sha1: Option<String>,
 }
