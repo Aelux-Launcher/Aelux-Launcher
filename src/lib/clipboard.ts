@@ -23,7 +23,7 @@ export async function copyText(text: string): Promise<void> {
   document.body.appendChild(area)
   area.select()
   area.setSelectionRange(0, text.length)
-  let ok = false
+  let ok: boolean
   try {
     ok = document.execCommand('copy')
   } finally {

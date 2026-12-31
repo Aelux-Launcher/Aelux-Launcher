@@ -40,7 +40,7 @@ export async function call<T>(command: string, args?: Record<string, unknown>): 
   try {
     return await invoke<T>(command, args ?? {})
   } catch (e) {
-    throw new Error(errorText(e))
+    throw new Error(errorText(e), { cause: e })
   }
 }
 
