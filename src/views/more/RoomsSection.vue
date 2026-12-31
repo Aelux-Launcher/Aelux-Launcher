@@ -595,15 +595,16 @@ onUnmounted(() => {
 .tab-bar {
   display: flex;
   gap: 6px;
-  margin-bottom: 10px;
+  margin-bottom: 12px;
 }
 .tab {
-  padding: 5px 14px;
+  padding: 6px 14px;
   border: 1px solid var(--border-light);
   border-radius: 6px;
   background: var(--bg-color);
   color: var(--text-sub);
   font-size: 12.5px;
+  line-height: 1.4;
   cursor: pointer;
   transition: border-color var(--alx-dur-hover), color var(--alx-dur-hover);
 }
