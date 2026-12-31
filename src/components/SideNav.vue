@@ -140,11 +140,15 @@ const GROUPS: Record<string, Array<{ title: string; items: NavEntry[] }>> = {
   ],
   settings: [
     {
-      title: '游戏',
+      title: 'Java 版',
       items: [
-        { key: 'global', label: '全局设置', icon: 'settings' },
-        { key: 'java', label: 'Java管理', icon: 'coffee' },
+        { key: 'global', label: '启动设置', icon: 'play' },
+        { key: 'java', label: 'Java 管理', icon: 'coffee' },
       ],
+    },
+    {
+      title: '基岩版',
+      items: [{ key: 'bedrock', label: '下载与安装', icon: 'grid' }],
     },
     {
       title: '启动器',
@@ -199,13 +203,9 @@ const groups = computed(() => {
   if (sideModule.value === 'download') {
     return [{ title: '游戏', items: [{ key: 'original', label: '基岩版', icon: 'minecraft' }] }]
   }
-  // 基岩版：Java 运行时管理无意义，只留启动器级设置
+  // 基岩版：设置按「基岩版 / 启动器」两组给，Java 运行时那组收起来
   if (sideModule.value === 'settings') {
-    return base.map((g) =>
-      g.title === '游戏'
-        ? { title: '游戏', items: [{ key: 'global', label: '全局设置', icon: 'settings' }] }
-        : g,
-    )
+    return base.filter((g) => g.title !== 'Java 版')
   }
   // 基岩版：联机 / 房间走的是 Java 实例的隧道，先收起
   if (sideModule.value === 'more') {

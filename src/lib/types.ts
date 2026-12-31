@@ -406,7 +406,13 @@ export type DownloadCategory =
   | 'shader'
 
 /** 设置模块分节。 */
-export type SettingsSection = 'global' | 'java' | 'general' | 'appearance' | 'download'
+export type SettingsSection =
+  | 'global'
+  | 'java'
+  | 'bedrock'
+  | 'general'
+  | 'appearance'
+  | 'download'
 
 /** 更多模块分节。 */
 export type MoreSection = 'help' | 'about' | 'feedback' | 'online'

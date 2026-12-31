@@ -36,6 +36,9 @@ export type BackgroundMode = 'default' | 'custom'
 /** 启动器当前平台（侧栏账户行的 Java / 基岩版切换） */
 export type PlatformKind = 'java' | 'bedrock'
 
+/** 基岩版默认看的通道（正式 / 预览），下载页进来时按它选中 */
+export type BedrockChannel = 'release' | 'preview'
+
 /** 下载缓存目录来源 */
 export type CacheFolderMode = 'default' | 'custom'
 /** 下载源偏好（镜像优先 / 自动回落 / 官方优先） */
@@ -69,6 +72,8 @@ export interface SettingsExtras {
   backgroundPath: string
   /** 当前平台：java 走原版/加载器那套，bedrock 走商店安装的基岩版 */
   platform: PlatformKind
+  /** 基岩版默认通道（下载页进来时默认选中的那个） */
+  bedrockChannel: BedrockChannel
   /** 自定义背景下的玻璃透明度（0 = 实色，100 = 完全透明） */
   glassTransparency: number
   /** 自定义背景下的磨砂模糊半径（px，0 = 不模糊） */
@@ -133,6 +138,7 @@ const DEFAULT_EXTRAS: SettingsExtras = {
   backgroundMode: 'default',
   backgroundPath: '',
   platform: 'java',
+  bedrockChannel: 'release',
   glassTransparency: 45,
   glassBlur: 12,
   cacheFolderMode: 'default',
@@ -205,6 +211,7 @@ export const GC_MODE_VALUES = ['zgc', 'generational-zgc', 'g1', 'tuned-g1', 'non
 export const UPDATE_CHANNEL_VALUES = ['release', 'dev'] as const
 export const UPDATE_SOURCE_VALUES = ['auto', 'self', 'r2', 'github'] as const
 export const PLATFORM_VALUES = ['java', 'bedrock'] as const
+export const BEDROCK_CHANNEL_VALUES = ['release', 'preview'] as const
 export const BACKGROUND_MODE_VALUES = ['default', 'custom'] as const
 
 export const CACHE_FOLDER_VALUES = ['default', 'custom'] as const
@@ -308,6 +315,7 @@ export function readExtras(raw: unknown): SettingsExtras {
   if (typeof obj.autoDownloadUpdate === 'boolean') out.autoDownloadUpdate = obj.autoDownloadUpdate
   // 旧版有 内置 / 跟随主题色 / 纯色 三个背景来源，内核从未实现，统一并回「默认」
   out.platform = pick(obj.platform, PLATFORM_VALUES, out.platform)
+  out.bedrockChannel = pick(obj.bedrockChannel, BEDROCK_CHANNEL_VALUES, out.bedrockChannel)
   out.backgroundMode = obj.backgroundMode === 'custom' ? 'custom' : 'default'
   if (typeof obj.backgroundPath === 'string') out.backgroundPath = obj.backgroundPath
   if (typeof obj.glassTransparency === 'number') {

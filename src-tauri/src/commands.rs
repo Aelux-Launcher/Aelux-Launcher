@@ -857,6 +857,15 @@ pub async fn bedrock_install(path: String) -> Result<String, String> {
         .map_err(|e| format!("安装基岩版失败：{e}"))?
 }
 
+/// 基岩版安装包目录（不存在时内核会建好），供设置页「打开目录」用。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_installer_dir() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(core_api::bedrock_installer_dir)
+        .await
+        .map_err(|e| format!("读取基岩版安装包目录失败：{e}"))?
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn get_instance_dir(id: String) -> Result<String, String> {

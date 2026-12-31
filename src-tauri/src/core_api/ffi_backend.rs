@@ -569,6 +569,11 @@ pub fn bedrock_install(path: String) -> Result<String, CoreError> {
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
+pub fn bedrock_installer_dir() -> Result<String, CoreError> {
+    let value = invoke_sync("bedrock.installer_dir", &Value::Null)?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
 pub fn required_java(mc_version: String) -> u32 {
     invoke_sync(
         "java.required_major",

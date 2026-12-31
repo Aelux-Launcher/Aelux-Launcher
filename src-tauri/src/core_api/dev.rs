@@ -396,6 +396,12 @@ pub fn bedrock_install(path: String) -> Result<String, CoreError> {
         .map_err(|e| e.to_string())
 }
 
+pub fn bedrock_installer_dir() -> Result<String, CoreError> {
+    core()
+        .bedrock_installer_dir()
+        .map_err(|e| e.to_string())
+}
+
 pub fn get_instance_dir(id: String) -> Result<String, CoreError> {
     core()
         .get_instance_dir(&id)

@@ -60,11 +60,26 @@ const props = defineProps<{ sec: string }>()
 const store = useAppStore()
 
 /** 合法的分节清单（未知 sec 回落到 global）。 */
-const SECTIONS: SettingsSection[] = ['global', 'java', 'general', 'appearance', 'download']
+const SECTIONS: SettingsSection[] = ['global', 'java', 'bedrock', 'general', 'appearance', 'download']
 const section = computed<SettingsSection>(() => {
   const s = props.sec as SettingsSection
-  return SECTIONS.includes(s) ? s : 'global'
+  const safe: SettingsSection = SECTIONS.includes(s) ? s : 'global'
+  // 基岩版下没有 Java 启动设置 / Java 管理这两段，直接落到基岩版分节
+  if (store.platform === 'bedrock' && (safe === 'global' || safe === 'java')) return 'bedrock'
+  return safe
 })
+
+/** 基岩版时把侧栏高亮与地址栏也对齐到基岩版分节（含直接进页面的情况）。 */
+watch(
+  [() => store.platform, section],
+  ([p, sec]) => {
+    if (p !== 'bedrock') return
+    if (sec !== 'bedrock') return
+    if (store.navState.settings !== 'bedrock') store.setNav('settings', 'bedrock')
+    if (!location.hash.endsWith('/bedrock')) void store.routerPush('/settings/bedrock')
+  },
+  { immediate: true },
+)
 
 /* ------------------------------ 界面层偏好 ------------------------------ */
 
@@ -87,8 +102,26 @@ function setExtra<K extends keyof SettingsExtras>(key: K, value: SettingsExtras[
   persistExtras()
 }
 
-/** 玻璃透明度（0 = 实色，100 = 完全透明）：只影响自定义背景下的面板。 */
-function onGlassTransparencyChange(e: Event) {
+/** 基岩版默认通道选项。 */
+const BEDROCK_CHANNEL_OPTIONS = [
+  { label: '正式版', value: 'release' },
+  { label: '预览版', value: 'preview' },
+]
+
+/** 基岩版安装包目录（点「打开目录」时问内核要真实路径，顺带确保目录存在）。 */
+const bedrockDir = ref('')
+
+async function openBedrockDir() {
+  try {
+    const dir = await call<string>('bedrock_installer_dir')
+    bedrockDir.value = dir
+    await call('open_folder_in_explorer', { path: dir })
+  } catch (e) {
+    toast.error(`打开安装包目录失败：${(e as Error).message}`)
+  }
+}
+
+/** 玻璃透明度（0 = 实色，100 = 完全透明）：只影响自定义背景下的面板。 */function onGlassTransparencyChange(e: Event) {
   setExtra('glassTransparency', Number((e.target as HTMLInputElement).value))
 }
 
@@ -1099,6 +1132,56 @@ async function clearDownloadCache() {
           <button type="button" class="btn-download" @click="confirmRemoveJava">移除</button>
         </template>
       </AlxModal>
+    </template>
+
+    <!-- ==================== 基岩版设置 ==================== -->
+    <template v-else-if="section === 'bedrock'">
+      <SettingGroup title="下载" :collapsible="false">
+        <div class="setting-row">
+          <div class="setting-label">
+            默认通道
+            <div class="setting-desc">进下载页默认选中的通道，页内随时能切</div>
+          </div>
+          <AlxSelect
+            :model-value="extras.bedrockChannel"
+            :options="BEDROCK_CHANNEL_OPTIONS"
+            @update:model-value="(v: string) => setExtra('bedrockChannel', v as SettingsExtras['bedrockChannel'])"
+          />
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            安装包目录
+            <div class="setting-desc">
+              {{ bedrockDir || '数据目录下的 installers/bedrock' }}
+            </div>
+          </div>
+          <button type="button" class="btn-download btn-ghost" @click="openBedrockDir">打开目录</button>
+        </div>
+      </SettingGroup>
+
+      <SettingGroup title="本机已装" :collapsible="false">
+        <div class="setting-row">
+          <div class="setting-label">
+            安装方式
+            <div class="setting-desc">
+              用系统包管理器装到本机，不经过商店；1.21.120 起的 GDK 包要商店授权，暂不支持
+            </div>
+          </div>
+          <button type="button" class="btn-download btn-ghost" @click="store.refreshBedrock()">重新检测</button>
+        </div>
+        <div v-if="store.bedrockLoading" class="setting-row">
+          <div class="setting-label"><div class="setting-desc">正在读取本机基岩版…</div></div>
+        </div>
+        <div v-else-if="!store.bedrockPackages.length" class="setting-row">
+          <div class="setting-label"><div class="setting-desc">本机没有检测到已装的基岩版</div></div>
+        </div>
+        <div v-for="p in store.bedrockPackages" :key="p.packageFamily" class="setting-row">
+          <div class="setting-label">
+            {{ p.version }}
+            <div class="setting-desc">{{ p.packageFamily }}</div>
+          </div>
+        </div>
+      </SettingGroup>
     </template>
 
     <!-- ==================== 启动器通用设置 ==================== -->

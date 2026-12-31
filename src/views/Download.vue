@@ -417,7 +417,21 @@ function retrySearch() {
 /* --------------------------- 基岩版（商店包） --------------------------- */
 
 /** 当前看哪个通道：正式 / 预览（面板参考 Java 页的分组，不混在一起）。 */
-const bedrockChannel = ref<'release' | 'preview'>('release')
+const bedrockChannel = ref<'release' | 'preview'>(
+  readExtras(store.settings).bedrockChannel,
+)
+
+// 设置是异步加载的：拿不到落盘偏好前先按正式版，拿到后再对齐一次默认通道。
+let bedrockChannelTouched = false
+watch(
+  () => readExtras(store.settings).bedrockChannel,
+  (ch) => {
+    if (!bedrockChannelTouched && ch !== bedrockChannel.value) {
+      bedrockChannel.value = ch
+      bedrockLimit.value = 20
+    }
+  },
+)
 
 /** 一次最多渲染多少条：基岩版有 400+ 版本，全量渲染会卡列表。 */
 const bedrockLimit = ref(20)
@@ -434,6 +448,7 @@ const bedrockHidden = computed(() => Math.max(0, bedrockList.value.length - bedr
 const bedrockInstalled = computed(() => new Set(store.bedrockPackages.map((p) => p.version)))
 
 function switchBedrockChannel(next: 'release' | 'preview') {
+  bedrockChannelTouched = true
   bedrockChannel.value = next
   bedrockLimit.value = 20
 }

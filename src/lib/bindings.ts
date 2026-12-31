@@ -144,6 +144,8 @@ export const commands = {
 	bedrockLaunch: (packageFamily: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_launch", { packageFamily })),
 	bedrockResolve: (updateId: string) => typedError<BedrockDownload_Serialize, string>(__TAURI_INVOKE("bedrock_resolve", { updateId })),
 	bedrockInstall: (path: string) => typedError<string, string>(__TAURI_INVOKE("bedrock_install", { path })),
+	/**  基岩版安装包目录（不存在时内核会建好），供设置页「打开目录」用。 */
+	bedrockInstallerDir: () => typedError<string, string>(__TAURI_INVOKE("bedrock_installer_dir")),
 	requiredJava: (mcVersion: string) => __TAURI_INVOKE<number>("required_java", { mcVersion }),
 	getInstanceDir: (id: string) => typedError<string, string>(__TAURI_INVOKE("get_instance_dir", { id })),
 	/**  列出实例里某一类本地内容（目录遍历，模组多时也不阻塞界面）。 */
