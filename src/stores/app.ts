@@ -400,8 +400,8 @@ export const useAppStore = defineStore('app', () => {
     finished: true,
   })
 
-  /** 启动进度（内核 LaunchProgress 事件；null = 当前没有启动流程）。 */
-  const launchProgress = ref<{
+  /** 单个实例的启动进度（内核 LaunchProgress 事件驱动）。 */
+  interface LaunchState {
     instanceId: string
     stage: string
     message: string
@@ -409,10 +409,52 @@ export const useAppStore = defineStore('app', () => {
     total: number
     done: boolean
     error: string | null
-  } | null>(null)
+  }
 
-  /** 是否正在启动：启动页右侧进度面板的显示条件。 */
-  const launchActive = computed(() => !!launchProgress.value && !launchProgress.value.done)
+  /**
+   * 按实例保存的启动进度（多开：可以同时启动多个实例，互不覆盖）。
+   * 没有条目的实例 = 当前没有启动流程。
+   */
+  const launchStates = ref<Record<string, LaunchState>>({})
+
+  /** 当前展示的启动进度：优先选中的实例，其次任一仍在启动的，最后最近一次。 */
+  const launchProgress = computed<LaunchState | null>(() => {
+    const states = launchStates.value
+    const selected = selectedInstanceId.value
+    if (selected && states[selected]) return states[selected]
+    const launching = Object.values(states).find((s) => !s.done)
+    if (launching) return launching
+    const all = Object.values(states)
+    return all.length ? all[all.length - 1] : null
+  })
+
+  /** 是否有任意实例正在启动（标题栏进度指示用）。 */
+  const launchActive = computed(() => Object.values(launchStates.value).some((s) => !s.done))
+
+  /** 某实例的启动进度（多开时按实例区分「启动中 / 游戏运行中」）。 */
+  function launchStateOf(id: string): LaunchState | null {
+    return launchStates.value[id] ?? null
+  }
+
+  /** 写入（覆盖）某实例的启动进度。 */
+  function setLaunchState(state: LaunchState) {
+    launchStates.value = { ...launchStates.value, [state.instanceId]: state }
+  }
+
+  /** 局部更新某实例的启动进度（条目不存在时忽略）。 */
+  function patchLaunchState(id: string, patch: Partial<LaunchState>) {
+    const current = launchStates.value[id]
+    if (!current) return
+    launchStates.value = { ...launchStates.value, [id]: { ...current, ...patch } }
+  }
+
+  /** 移除某实例的启动进度条目（面板收起）。 */
+  function clearLaunchState(id: string) {
+    if (!(id in launchStates.value)) return
+    const next = { ...launchStates.value }
+    delete next[id]
+    launchStates.value = next
+  }
 
   /** 是否有正在进行的下载：标题栏下载指示器的显示条件（启动进度不在下载页展示）。 */
   const downloadActive = computed(
@@ -791,7 +833,7 @@ export const useAppStore = defineStore('app', () => {
         } else if (ev.type === 'LaunchProgress') {
           // 用户已主动取消：内核补发的事件直接丢弃，避免面板重新弹出
           if (cancelledLaunches.has(ev.instanceId)) return
-          launchProgress.value = {
+          setLaunchState({
             instanceId: ev.instanceId,
             stage: ev.stage,
             message: ev.message,
@@ -799,10 +841,10 @@ export const useAppStore = defineStore('app', () => {
             total: ev.total,
             done: ev.done,
             error: ev.error ?? null,
-          }
+          })
           // 内核确认游戏窗口已出现后先展示「启动完成」，稍后自动收起面板
           if (ev.done && !ev.error) {
-            scheduleLaunchDismiss()
+            scheduleLaunchDismiss(ev.instanceId)
             // 启动器可见性：最小化 / 关闭 / 隐藏（游戏退出后的动作走 GameExited）
             void applyLauncherVisibility('after-launch')
           }
@@ -824,8 +866,8 @@ export const useAppStore = defineStore('app', () => {
               if (intentionallyKilled.delete(exit.instanceId)) return
               // 启动过程中退出：内核会紧接着发「启动失败」事件，交给它展示，避免双弹窗
               window.setTimeout(() => {
-                const progress = launchProgress.value
-                if (progress?.instanceId === exit.instanceId && progress.done && progress.error) return
+                const progress = launchStates.value[exit.instanceId]
+                if (progress && progress.done && progress.error) return
                 void loadCrashReport(exit.instanceId, exit.code)
               }, 300)
             }
@@ -1100,7 +1142,7 @@ export const useAppStore = defineStore('app', () => {
     pushLaunchLog(`正在启动 ${inst.name}…`)
     // 清掉上一次取消的标记，避免本次进度事件被误丢弃
     cancelledLaunches.delete(id)
-    launchProgress.value = {
+    setLaunchState({
       instanceId: id,
       stage: 'prepare',
       message: '准备启动实例',
@@ -1108,13 +1150,13 @@ export const useAppStore = defineStore('app', () => {
       total: 9,
       done: false,
       error: null,
-    }
+    })
     try {
       // 进程往往是「先出现、窗口后出现」：1s 轮询确保面板不会长时间停在启动中
       startLaunchPoll(id)
       // 内核在游戏窗口出现（或兜底超时）后才返回，期间由轮询 / 事件流推进进度
       const outcome = await call<LaunchOutcome>('launch_instance', { id })
-      stopLaunchPoll()
+      stopLaunchPoll(id)
       runningInstances.value = [
         ...runningInstances.value.filter((r) => r.instanceId !== id),
         { instanceId: id, pid: outcome.pid },
@@ -1122,60 +1164,65 @@ export const useAppStore = defineStore('app', () => {
       // 有游戏在跑了：这时才需要开启运行态兜底轮询
       syncRunningPoll()
       // 事件丢失时兜底标记完成，避免进度面板一直停在“启动中”
-      if (launchProgress.value && !launchProgress.value.done) {
-        launchProgress.value = {
-          ...launchProgress.value,
+      const state = launchStates.value[id]
+      if (state && !state.done) {
+        patchLaunchState(id, {
           stage: 'window',
           message: '已启动游戏',
           current: 9,
           done: true,
           error: null,
-        }
-        scheduleLaunchDismiss()
+        })
+        scheduleLaunchDismiss(id)
       }
       // 内核回写游玩时长，刷新列表让首页显示最新状态
       void refreshInstances().catch(() => {})
       return { ok: true, pid: outcome.pid }
     } catch (e) {
-      stopLaunchPoll()
+      stopLaunchPoll(id)
       const message = (e as Error).message
       // 用户主动取消不算失败：面板已由 stopInstance 收起
       if (cancelledLaunches.has(id)) return { ok: false, cancelled: true, error: message }
       pushLaunchLog(`启动失败：${message}`)
-      launchProgress.value = {
-        ...launchProgress.value!,
+      patchLaunchState(id, {
         stage: 'failed',
         message: '启动失败',
         done: true,
         error: message,
-      }
+      })
       return { ok: false, error: message }
     }
   }
 
-  /** 关闭启动进度（失败弹窗关闭后调用）：面板回到常规启动页。 */
-  function dismissLaunch() {
-    stopLaunchPoll()
-    if (launchDismissTimer !== null) {
-      clearTimeout(launchDismissTimer)
-      launchDismissTimer = null
+  /** 关闭启动进度（失败弹窗关闭 / 取消启动后调用）：不传 id 时收起当前展示的那一个。 */
+  function dismissLaunch(id?: string) {
+    const target = id ?? launchProgress.value?.instanceId
+    if (!target) return
+    stopLaunchPoll(target)
+    const timer = launchDismissTimers.get(target)
+    if (timer !== undefined) {
+      clearTimeout(timer)
+      launchDismissTimers.delete(target)
     }
-    launchProgress.value = null
+    clearLaunchState(target)
   }
 
-  /** 启动成功后的延迟收起定时器（先展示「启动完成」，再回到常规启动页）。 */
-  let launchDismissTimer: ReturnType<typeof setTimeout> | null = null
+  /** 每个实例的「启动完成自动收起」定时器（多开时各自独立）。 */
+  const launchDismissTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
   /**
    * 启动成功收尾：只有内核确认游戏进程已拉起（拿到 pid）后才会走到这里。
    * 面板先停留展示「启动完成」，约 2 秒后自动收起。
    */
-  function scheduleLaunchDismiss() {
-    if (launchDismissTimer !== null) clearTimeout(launchDismissTimer)
-    launchDismissTimer = setTimeout(() => {
-      launchDismissTimer = null
-      if (launchProgress.value?.done && !launchProgress.value.error) launchProgress.value = null
+  function scheduleLaunchDismiss(id: string) {
+    const existing = launchDismissTimers.get(id)
+    if (existing !== undefined) clearTimeout(existing)
+    const timer = setTimeout(() => {
+      launchDismissTimers.delete(id)
+      const state = launchStates.value[id]
+      if (state?.done && !state.error) clearLaunchState(id)
     }, 2000)
+    launchDismissTimers.set(id, timer)
   }
 
   /** 结束实例进程。 */
@@ -1185,7 +1232,8 @@ export const useAppStore = defineStore('app', () => {
       if (ok) {
         intentionallyKilled.add(id)
         // 启动等待期被结束：屏蔽内核随后补发的「游戏在启动过程中退出」失败事件
-        if (launchProgress.value?.instanceId === id && !launchProgress.value.done) {
+        const state = launchStates.value[id]
+        if (state && !state.done) {
           cancelledLaunches.add(id)
         }
         runningInstances.value = runningInstances.value.filter((r) => r.instanceId !== id)
@@ -1204,11 +1252,11 @@ export const useAppStore = defineStore('app', () => {
    * 运行中点击 → 直接结束游戏进程。
    */
   async function stopInstance(id: string): Promise<boolean> {
-    const launching = launchProgress.value?.instanceId === id && !launchProgress.value.done
+    const launching = !!launchStates.value[id] && !launchStates.value[id].done
     if (launching) {
       // 先收起进度面板并屏蔽内核补发的事件，再请求内核取消
       cancelledLaunches.add(id)
-      dismissLaunch()
+      dismissLaunch(id)
       pushLaunchLog('已请求结束游戏进程')
     }
     try {
@@ -1265,20 +1313,20 @@ export const useAppStore = defineStore('app', () => {
 
     // 启动中：进程已拉起 → 面板改成「已拉起，等待游戏窗口」，
     // 成功与否仍由内核返回（进程起来后秒退的情况不会被误报成功）。
-    const state = launchProgress.value
-    if (
-      state &&
-      !state.done &&
-      !cancelledLaunches.has(state.instanceId) &&
-      stillRunning(state.instanceId) &&
-      state.stage !== 'spawn'
-    ) {
-      launchProgress.value = {
-        ...state,
-        stage: 'spawn',
-        message: '游戏进程已拉起，等待窗口出现',
+    // 多开时可能有多个实例同时处于启动中，逐个更新。
+    for (const state of Object.values(launchStates.value)) {
+      if (
+        !state.done &&
+        !cancelledLaunches.has(state.instanceId) &&
+        stillRunning(state.instanceId) &&
+        state.stage !== 'spawn'
+      ) {
+        patchLaunchState(state.instanceId, {
+          stage: 'spawn',
+          message: '游戏进程已拉起，等待窗口出现',
+        })
+        pushLaunchLog(`[启动] ${state.instanceId} 进程已拉起`)
       }
-      pushLaunchLog(`[启动] ${state.instanceId} 进程已拉起`)
     }
 
     // 运行中 → 已消失：玩家自己在游戏里退出（主动结束的不再重复提示）
@@ -1315,24 +1363,39 @@ export const useAppStore = defineStore('app', () => {
     }, RUNNING_POLL_MS)
   }
 
-  /** 启动期低频确认（1.5s）：内核返回前先让面板显示「进程已拉起」。 */
+  /** 启动期低频确认（1.5s）：内核返回前先让面板显示「进程已拉起」。多开时共用一个定时器。 */
   let launchPollTimer: ReturnType<typeof setInterval> | null = null
+  /** 正在等待内核返回的实例（多开时可能同时有多个）。 */
+  const launchPollingIds = new Set<string>()
   function startLaunchPoll(id: string) {
-    stopLaunchPoll()
+    launchPollingIds.add(id)
+    if (launchPollTimer !== null) return
     launchPollTimer = setInterval(() => {
-      const state = launchProgress.value
-      // 面板已收起 / 已结束 / 已取消：停止高频轮询
-      if (!state || state.instanceId !== id || state.done || cancelledLaunches.has(id)) {
+      let any = false
+      for (const pollId of launchPollingIds) {
+        const state = launchStates.value[pollId]
+        // 面板已收起 / 已结束 / 已取消：这一路停止轮询
+        if (!state || state.done || cancelledLaunches.has(pollId)) {
+          launchPollingIds.delete(pollId)
+          continue
+        }
+        any = true
+      }
+      if (!any) {
         stopLaunchPoll()
         return
       }
       void pollRunningOnce()
     }, 1500)
   }
-  function stopLaunchPoll() {
-    if (launchPollTimer !== null) {
-      clearInterval(launchPollTimer)
-      launchPollTimer = null
+  function stopLaunchPoll(id?: string) {
+    if (id) launchPollingIds.delete(id)
+    if (!id || launchPollingIds.size === 0) {
+      launchPollingIds.clear()
+      if (launchPollTimer !== null) {
+        clearInterval(launchPollTimer)
+        launchPollTimer = null
+      }
     }
   }
 
@@ -3007,6 +3070,7 @@ export const useAppStore = defineStore('app', () => {
     cancelRequested,
     launchProgress,
     launchActive,
+    launchStateOf,
     dismissLaunch,
     downloadState,
     downloadActive,

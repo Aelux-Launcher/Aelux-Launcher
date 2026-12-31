@@ -41,8 +41,13 @@ const LOADER_LABEL: Record<string, string> = {
 
 const store = useAppStore()
 
-/** 启动中：跟随 store 的启动进度，离开页面再回来按钮状态仍正确。 */
-const launching = computed(() => store.launchActive)
+/** 启动中：只看「当前选中的实例」是否在启动（多开时另一个实例在启动不该锁住本实例的按钮）。 */
+const launching = computed(() => {
+  const id = store.selectedInstance?.id
+  if (!id) return false
+  const state = store.launchStateOf(id)
+  return !!state && !state.done
+})
 
 /**
  * 启动页展示的登录方式：已登录跟随会话类型，未登录跟随偏好设置。
@@ -265,21 +270,20 @@ watch(
 )
 
 /* ------------------------------ 结束游戏按钮 ------------------------------
- * 运行中显示在动作区里（不再浮在右下角），启动中显示在进度面板信息行下方。
+ * 启动中 / 运行中时，主按钮直接变成「结束启动 / 结束游戏」（同尺寸），
+ * 不再挤在副按钮行里；多开时结束的对象由 stopTarget 按当前实例决定。
  * 启动器重启后进入首页时同步一次运行列表。 */
 
-/** 当前实例是否正在运行（决定启动按钮文案与结束入口是否出现）。 */
-const gameRunning = computed(() =>
-  !!selected.value && store.runningInstances.some((r) => r.instanceId === selected.value?.id),
-)
-
+/** 结束按钮作用的对象：优先当前实例（多开时不再被别的实例抢走）。 */
 const stopTarget = computed(() => {
-  const progress = store.launchProgress
-  if (store.launchActive && progress) return progress.instanceId
-  const running = store.runningInstances
-  // 优先结束当前实例，其次第一个运行中的实例
-  const hit = running.find((r) => r.instanceId === selected.value?.id)
-  return hit?.instanceId ?? running[0]?.instanceId ?? null
+  const id = selected.value?.id
+  if (id) {
+    const state = store.launchStateOf(id)
+    if (state && !state.done) return id
+    if (store.runningInstances.some((r) => r.instanceId === id)) return id
+  }
+  // 没有当前实例在跑：回落到任一运行中的实例
+  return store.runningInstances[0]?.instanceId ?? null
 })
 
 async function handleStopGame() {
@@ -405,17 +409,33 @@ onMounted(() => {
               </button>
             </template>
 
-            <!-- 启动按钮（已登录时）：运行中显示「游戏运行中」并禁用，结束入口在下方 -->
+            <!-- 启动 / 结束同槽位（与 PCL 一致）：启动中或运行中时这个主按钮就是结束入口，
+                 尺寸与「启动游戏」完全相同，不再是副按钮里挤出来的小按钮 -->
+            <button
+              v-if="stopTarget"
+              type="button"
+              class="btn-launch btn-launch-stop"
+              @click="handleStopGame"
+            >
+              <span class="main-text">{{ launching ? '结束启动' : '结束游戏' }}</span>
+              <span class="sub-text">
+                {{
+                  selected
+                    ? selected.name === selected.version
+                      ? `[${selectedLoader}] ${selected.version}`
+                      : selected.name
+                    : '当前运行中的实例'
+                }}
+              </span>
+            </button>
             <button
               v-else
               type="button"
               class="btn-launch"
-              :disabled="launching || gameRunning"
+              :disabled="!selected"
               @click="handleLaunch"
             >
-              <span class="main-text">
-                {{ launching ? '启动中…' : gameRunning ? '游戏运行中' : selected ? '启动游戏' : '下载游戏' }}
-              </span>
+              <span class="main-text">{{ selected ? '启动游戏' : '下载游戏' }}</span>
               <span class="sub-text">
                 {{
                   selected
@@ -430,16 +450,6 @@ onMounted(() => {
             <div class="sub-buttons">
               <button type="button" class="btn-sub" @click="openSelect">实例选择</button>
               <button type="button" class="btn-sub" @click="openInstanceSetup">版本设置</button>
-              <!-- 结束游戏（运行中）：与上面两个副按钮同尺寸同高度，红色文字，只占三分之一宽 -->
-              <button
-                v-if="stopTarget"
-                type="button"
-                class="btn-sub btn-stop"
-                @click="handleStopGame"
-              >
-                <AlxIcon name="power" :size="15" />
-                <span>结束游戏</span>
-              </button>
             </div>
           </div>
         </div>

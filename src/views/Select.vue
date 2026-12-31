@@ -179,6 +179,25 @@ async function selectInstance(id: string) {
   store.setView('home')
 }
 
+/* ------------------------------ 运行状态（多开） ------------------------------ */
+
+/** 该实例是否正在启动（内核窗口出现前的阶段）。 */
+function isLaunching(id: string): boolean {
+  const state = store.launchStateOf(id)
+  return !!state && !state.done
+}
+
+/** 该实例的游戏进程是否在运行。 */
+function isRunning(id: string): boolean {
+  return store.runningInstances.some((r) => r.instanceId === id)
+}
+
+/** 行内结束：启动中 → 取消启动；运行中 → 结束游戏进程（与首页同一个入口）。 */
+async function stopInRow(instance: GameInstance) {
+  const ok = await store.stopInstance(instance.id)
+  if (ok) toast.success(`已结束 ${instance.name}`)
+}
+
 /* ------------------------------ 行尾操作 ------------------------------ */
 
 onMounted(async () => {
@@ -268,11 +287,24 @@ function openSettings(instance: GameInstance) {
                   <AlxIcon v-else :name="loaderIcon(i)" :size="20" />
                 </div>
                 <div class="item-info">
-                  <div class="item-title">{{ i.name }}</div>
+                  <div class="item-title">
+                    {{ i.name }}
+                    <span v-if="isLaunching(i.id)" class="run-badge run-badge-launch">启动中</span>
+                    <span v-else-if="isRunning(i.id)" class="run-badge">游戏中</span>
+                  </div>
                   <div class="item-desc">{{ instanceDesc(i) }}</div>
                 </div>
               </div>
               <div class="item-actions" @click.stop>
+                <button
+                  v-if="isLaunching(i.id) || isRunning(i.id)"
+                  type="button"
+                  class="item-action danger"
+                  :title="isLaunching(i.id) ? '取消启动' : '结束游戏'"
+                  @click="stopInRow(i)"
+                >
+                  <AlxIcon name="power" :size="16" />
+                </button>
                 <button
                   type="button"
                   class="item-action"
@@ -443,5 +475,34 @@ function openSettings(instance: GameInstance) {
 }
 .item-action.danger:hover {
   color: #e5484d;
+}
+
+/* 运行态徽标：游戏中 = 实心绿点胶囊，启动中 = 描边胶囊（多开时每个实例各显各的） */
+.run-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 0 6px;
+  height: 18px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1;
+  vertical-align: 1px;
+  color: #1a7f37;
+  background: rgba(46, 160, 67, 0.14);
+  border: 1px solid rgba(46, 160, 67, 0.35);
+}
+.run-badge::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.run-badge-launch {
+  color: var(--text-sub);
+  background: transparent;
+  border-color: var(--border-light);
 }
 </style>
