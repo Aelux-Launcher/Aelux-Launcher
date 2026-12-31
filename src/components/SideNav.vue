@@ -84,69 +84,11 @@ const accountSubLabel = computed(() =>
   isBedrock.value ? 'Microsoft 账户' : ACCOUNT_TYPE_LABEL[store.session?.type ?? ''] ?? '正版账户',
 )
 
-const accountEmptyTitle = computed(() => (isBedrock.value ? '未登录微软账户' : '没有游戏账户'))
+const accountEmptyTitle = '没有游戏账户'
 
-const accountEmptyHint = computed(() =>
-  isBedrock.value ? '点此登录微软账户' : '点击此处添加账户',
-)
+const accountEmptyHint = '点击此处添加账户'
 
-/* ------------------------- 账户快切（侧栏浮层） ------------------------- */
-
-/** 浮层开合：点账户卡展开，再点收起。 */
-const accountMenu = ref(false)
-
-/** 浮层里可切的账户：基岩版只认微软账户，Java 版是全部账户。 */
-const menuAccounts = computed(() =>
-  isBedrock.value ? store.accounts.filter((a) => a.type === 'microsoft') : store.accounts,
-)
-
-/** 当前在用的账户 id（基岩取 Microsoft 账户，Java 取当前会话）。 */
-const currentAccountId = computed(() => {
-  if (isBedrock.value) return store.bedrockAccount?.id ?? ''
-  const s = store.session
-  if (!s) return ''
-  const hit = store.accounts.find((a) => a.type === s.type && a.username === s.username)
-  return hit?.id ?? ''
-})
-
-/** 点账户卡：没账户就直接去管理页添加，有账户就展开快切浮层。 */
-function openAccountEntry() {
-  if (!menuAccounts.value.length) {
-    openAccounts()
-    return
-  }
-  accountMenu.value = !accountMenu.value
-}
-
-/** 点到浮层外面收起。 */
-function closeAccountMenu() {
-  if (accountMenu.value) accountMenu.value = false
-}
-
-/** 浮层里切账户：切换后立刻收起。 */
-const switchingAccount = ref('')
-async function pickAccount(acc: StoredAccount) {
-  if (switchingAccount.value) return
-  if (acc.id === currentAccountId.value) {
-    accountMenu.value = false
-    return
-  }
-  switchingAccount.value = acc.id
-  try {
-    await store.switchAccount(acc.id)
-    accountMenu.value = false
-  } catch (e) {
-    toast.error(`切换账户失败：${(e as Error).message}`)
-  } finally {
-    switchingAccount.value = ''
-  }
-}
-
-/** 浮层底部：去账户管理页（添加 / 登录 / 删除）。 */
-function goAccountManage() {
-  accountMenu.value = false
-  openAccounts()
-}
+/* 点账户卡一律直达账户页：切换 / 添加 / 删除都在那一页里做，侧栏不再挂快切浮层。 */
 async function refreshAccountView() {
   if (refreshingAccount.value) return
   refreshingAccount.value = true
@@ -857,7 +799,7 @@ function selectFolder(f: StoredFolder) {
             <span class="sub">正版验证</span>
           </span>
         </button>
-        <button type="button" class="add-account-item" @click="addOffline">
+        <button v-if="!isBedrock" type="button" class="add-account-item" @click="addOffline">
           <AlxIcon name="user" :size="18" />
           <span>
             <span class="main">离线模式</span>
@@ -867,7 +809,7 @@ function selectFolder(f: StoredFolder) {
 
         <!-- 已添加的外置登录服务器：依次显示在离线模式下方（完整地址仅 hover 显示） -->
         <div
-          v-for="s in store.authServers"
+          v-for="s in isBedrock ? [] : store.authServers"
           :key="s.id"
           class="auth-server-row clickable"
           :title="s.url"
@@ -887,6 +829,9 @@ function selectFolder(f: StoredFolder) {
           >
             <AlxIcon name="x" :size="15" />
           </button>
+        </div>
+        <div v-if="isBedrock" class="folder-section-hint">
+          基岩版由系统 Xbox 身份启动，只能登录微软账户；离线与外置账户仅 Java 版可用。
         </div>
       </div>
 
@@ -1067,9 +1012,9 @@ function selectFolder(f: StoredFolder) {
       </template>
     </div>
 
-    <!-- 账户管理页：底部固定「添加认证服务器」 -->
+    <!-- 账户管理页：底部固定「添加认证服务器」（外置登录只对 Java 版生效） -->
     <div v-if="sidePanelKind === 'accounts'" class="account-section">
-      <button type="button" class="add-account-item auth-server-add" @click="addAuthServer">
+      <button v-if="!isBedrock" type="button" class="add-account-item auth-server-add" @click="addAuthServer">
         <AlxIcon name="globe" :size="18" />
         <span>
           <span class="main">添加认证服务器</span>
@@ -1108,9 +1053,8 @@ function selectFolder(f: StoredFolder) {
       <button
         type="button"
         class="account-card"
-        :class="{ 'is-open': accountMenu }"
-        :aria-expanded="accountMenu"
-        @click="openAccountEntry"
+        title="账户管理"
+        @click="openAccounts"
       >
         <AccountAvatar
           v-if="shownAccount"
@@ -1128,39 +1072,7 @@ function selectFolder(f: StoredFolder) {
           <div class="main">{{ shownAccount ? shownAccount.username : accountEmptyTitle }}</div>
           <div class="sub">{{ shownAccount ? accountSubLabel : accountEmptyHint }}</div>
         </div>
-        <AlxIcon v-if="menuAccounts.length > 1" name="chevron-up" :size="14" class="account-switch-caret" />
       </button>
-
-      <!-- 多账户快切：点账户卡在这里就地展开，不用来回跳页 -->
-      <div v-if="accountMenu" class="account-menu-backdrop" @click="closeAccountMenu" />
-      <div v-if="accountMenu" class="account-menu" role="menu">
-        <button
-          v-for="acc in menuAccounts"
-          :key="acc.id"
-          type="button"
-          role="menuitem"
-          class="account-menu-item"
-          :class="{ active: acc.id === currentAccountId }"
-          :disabled="switchingAccount === acc.id"
-          @click="pickAccount(acc)"
-        >
-          <AccountAvatar
-            :name="acc.username"
-            :type="acc.type"
-            :uuid="acc.uuid"
-            :skin-url="store.skinUrls[acc.id] ?? ''"
-            :size="22"
-          />
-          <span class="account-menu-name">{{ acc.username }}</span>
-          <span class="account-menu-type">{{ ACCOUNT_TYPE_LABEL[acc.type] ?? '' }}</span>
-          <AlxIcon v-if="acc.id === currentAccountId" name="check" :size="14" class="account-menu-check" />
-        </button>
-        <div class="account-menu-sep" />
-        <button type="button" role="menuitem" class="account-menu-item" @click="goAccountManage">
-          <AlxIcon name="settings" :size="16" class="account-menu-lead" />
-          <span class="account-menu-name">管理账户</span>
-        </button>
-      </div>
     </div>
     <!-- 添加认证服务器弹窗（两步；账户管理页底部按钮触发） -->
     <AuthServerModal

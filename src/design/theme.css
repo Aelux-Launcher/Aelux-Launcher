@@ -422,87 +422,6 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 }
 .account-card:hover { background-color: var(--hover-bg); }
 .account-card:active { background-color: var(--icon-bg); }
-.account-card.is-open { background-color: var(--icon-bg); }
-
-/* 账户 ≥2 个时才出现的小箭头：平时随 hover 显形，避免侧栏常态多一块装饰 */
-.account-switch-caret {
-  margin-left: auto;
-  flex-shrink: 0;
-  color: var(--text-sub);
-  opacity: 0;
-  transition: opacity var(--alx-dur-hover), transform var(--alx-dur-hover);
-}
-.account-card:hover .account-switch-caret,
-.account-card.is-open .account-switch-caret { opacity: 1; }
-
-/* 账户快切浮层：点账户卡就在侧栏底部原地展开 */
-.account-menu-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-}
-
-.account-menu {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: calc(100% - 6px);
-  z-index: 41;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 6px;
-  max-height: 320px;
-  overflow-y: auto;
-  border: 1px solid var(--border-light);
-  border-radius: 10px;
-  background: var(--bg-color);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
-  animation: alx-pop-in var(--alx-dur-check) ease-out;
-}
-
-.account-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 7px 8px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-main);
-  font-family: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  transition: background var(--alx-dur-hover);
-}
-.account-menu-item:hover { background: var(--hover-bg); }
-.account-menu-item:disabled { opacity: 0.6; cursor: default; }
-.account-menu-item.active { background: var(--icon-bg); }
-
-.account-menu-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.account-menu-type {
-  margin-left: auto;
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--text-sub);
-}
-
-.account-menu-check { flex-shrink: 0; color: var(--text-main); }
-.account-menu-lead { flex-shrink: 0; color: var(--text-sub); }
-
-.account-menu-sep {
-  height: 1px;
-  margin: 4px 2px;
-  background: var(--border-light);
-}
 
 .account-avatar {
   width: 32px;
@@ -2596,6 +2515,10 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .account-row:hover { background: var(--hover-bg); }
 .account-row:active { background: var(--icon-bg); }
 .account-row.current { border-color: var(--text-main); }
+/* 基岩版下不能生效的账户（离线 / 外置）：行还在，但选不动 */
+.account-row.locked { cursor: default; opacity: 0.55; }
+.account-row.locked:hover { background: var(--bg-color); }
+.account-row.locked .account-radio { display: none; }
 /* 账户行操作图标靠右显示（与列表项 .item-right 的视觉位置一致）。 */
 .account-row .item-right { margin-left: auto; }
 .account-radio {
@@ -2623,6 +2546,13 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   margin: 4px 0 8px;
 }
 .folder-section-title:not(:first-child) { margin-top: 20px; }
+/* 分组下方的短说明（如基岩版只能登录微软账户） */
+.folder-section-hint {
+  margin: 10px 2px 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-sub);
+}
 .folder-card {
   position: relative;
   border: 1px solid var(--border-light);
