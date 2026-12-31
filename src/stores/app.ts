@@ -1242,9 +1242,12 @@ export const useAppStore = defineStore('app', () => {
 
   /**
    * 结束游戏（首页右下角停止按钮）：用户点它就是要把游戏停掉，不给「无法取消」这种推脱。
-   * 两道都走：先 `cancel_launch`（让启动代数失效 + 杀掉已拉起进程），
-   * 返回 false 说明内核运行表里已经没有这一条（进程刚退出 / 代数已被清理），
-   * 再补一刀 `kill_instance` 双保险；两刀都空手才如实提示「没有正在运行的游戏」。
+   *
+   * 内核 `cancel_launch` = 让启动代数失效 + 杀掉已拉起进程，返回值只表示**是否真杀到了进程**：
+   *   · 启动中（进程还没 spawn）点它 → 返回 false 是正常的，代数失效后启动流程会在下一个
+   *     检查点中止，这就算取消成功，必须按「已取消启动」提示；
+   *   · 进程已拉起 → 返回 true；
+   *   · 返回 false 且界面认为在跑（轮询表还没刷新）→ 再补一刀 `kill_instance` 双保险。
    */
   async function stopInstance(id: string): Promise<boolean> {
     const launching = !!launchStates.value[id] && !launchStates.value[id].done
@@ -1255,26 +1258,32 @@ export const useAppStore = defineStore('app', () => {
       pushLaunchLog('已请求结束游戏进程')
     }
     try {
-      let ok = await call<boolean>('cancel_launch', { id }).catch(() => false)
-      if (!ok) {
-        ok = await call<boolean>('kill_instance', { id }).catch(() => false)
-        if (ok) pushLaunchLog('启动已结束，直接结束残留进程')
-      }
-      if (ok) {
+      const cancelled = await call<boolean>('cancel_launch', { id }).catch(() => false)
+      // 代数已失效但没杀到进程时，再直接杀一次：多开 / 残留句柄的情况也兜住
+      const killed = cancelled
+        ? false
+        : await call<boolean>('kill_instance', { id }).catch(() => false)
+      const ended = cancelled || killed
+      if (killed) pushLaunchLog('启动已结束，直接结束残留进程')
+      if (ended) {
         intentionallyKilled.add(id)
         runningInstances.value = runningInstances.value.filter((r) => r.instanceId !== id)
-        // 取消启动与结束运行中的游戏是两件事，提示文案不能混（否则「还没进去就提示结束游戏」）
-        toast.success(launching ? '已取消启动' : '已结束游戏进程')
-        void refreshRunningInstances()
-      } else if (launching) {
-        // 进程在取消前就自己退出了：如实提示，不能再报「已拉起」
-        toast.info('游戏已退出')
-        void refreshRunningInstances()
-      } else {
-        toast.info('当前没有正在运行的游戏')
-        void refreshRunningInstances()
       }
-      return ok || launching
+      if (launching) {
+        // 代数失效 = 启动流程必然中止，这里就是成功取消，不再看返回值
+        toast.success('已取消启动')
+        void refreshRunningInstances()
+        return true
+      }
+      if (ended) {
+        toast.success('已结束游戏进程')
+        void refreshRunningInstances()
+        return true
+      }
+      // 没在启动、也没杀到进程：如实说「没有正在运行的游戏」，并回查运行表纠正假状态
+      toast.info('当前没有正在运行的游戏')
+      void refreshRunningInstances()
+      return false
     } catch (e) {
       toast.error(`结束游戏失败：${(e as Error).message}`)
       return false
