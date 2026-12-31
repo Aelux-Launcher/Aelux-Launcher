@@ -1,13 +1,15 @@
 <script setup lang="ts">
 /**
- * 房间页（更多 → 房间）：只管「创建 / 加入 / 停止」这类一次性操作。
+ * 房间页（更多 → 房间）：只做「开 / 加 / 停」这一件事。
  *
- * 与「联机」页分工：联机页负责组件与节点这些长期配置，这一页不再重复说明，
- * 打开就直接是三种方式的操作区，默认停在配置页选好的方式上。
+ * 版式取舍：每个方式只保留一条状态行 + 一排按钮 + 真需要时才出现的表单；
+ * 配置（组件、节点、玩家名、邀请码）都在「更多 → 联机」，这一页不再重复解释。
+ * 日志收进折叠，房间记录只留「名字 + 码 + 用这个码」。
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { kvGet } from '../../lib/bridge'
 import { copyText } from '../../lib/clipboard'
+import { confirmDialog } from '../../lib/dialog'
 import { toast } from '../../lib/toast'
 import AlxIcon from '../../components/AlxIcon.vue'
 import SettingGroup from '../../components/SettingGroup.vue'
@@ -92,7 +94,7 @@ function newCode() {
 
 async function doHost() {
   if (!store.easyTier?.installed) {
-    toast.warning('先到「联机」页下载 EasyTier 组网内核')
+    toast.warning('先到「联机」页下载 EasyTier')
     return
   }
   const code = normalizeCode(roomCode.value)
@@ -112,7 +114,6 @@ async function doHost() {
     })
     if (st?.error) toast.error(st.error)
     else {
-      toast.success(st?.hint || '组网已拉起')
       if (roomName.value.trim()) {
         await store.createRoom({ name: roomName.value.trim(), code }).catch(() => undefined)
       }
@@ -128,7 +129,7 @@ async function doHost() {
 
 async function doJoin() {
   if (!store.easyTier?.installed) {
-    toast.warning('先到「联机」页下载 EasyTier 组网内核')
+    toast.warning('先到「联机」页下载 EasyTier')
     return
   }
   const code = normalizeCode(joinCode.value)
@@ -148,10 +149,7 @@ async function doJoin() {
       elevate: ELEVATE,
     })
     if (st?.error) toast.error(st.error)
-    else {
-      toast.success(st?.hint || '已加入房间')
-      p2pForm.value = 'none'
-    }
+    else p2pForm.value = 'none'
   } catch (e) {
     toast.error(`加入失败：${String(e)}`)
   } finally {
@@ -176,14 +174,13 @@ function reuseCode(code: string) {
 async function downloadTerracotta() {
   try {
     const st = await installTerracotta()
-    if (st?.installed) toast.success(`陶瓦 ${st.version || ''} 已就位`)
-    else toast.error('陶瓦下载没成功，看下方提示')
+    if (!st?.installed) toast.error('陶瓦下载没成功')
   } catch (e) {
     toast.error(String(e))
   }
 }
 
-/** 缺节点/缺组件时直接切到「联机」页对应分节，不再让人自己找。 */
+/** 缺节点/缺组件时直接切到「联机」页，不再让人自己找。 */
 function gotoOnline() {
   store.setNav('more', 'online')
   void store.routerPush('/more/online')
@@ -191,7 +188,7 @@ function gotoOnline() {
 
 const tcPlayer = ref('')
 const tcNodes = ref<string[]>([])
-/** 自定义邀请码来自「联机 → 陶瓦设置」，这一页不重复让人填。 */
+/** 自定义邀请码来自「联机 → 陶瓦」，这一页不重复让人填。 */
 const tcRoomCustom = ref('')
 const guestCode = ref('')
 
@@ -213,7 +210,7 @@ const tcProfiles = computed(() => tcState.value?.profiles ?? [])
 
 async function ensureTc() {
   if (!tcStatus.value?.installed) {
-    toast.warning('先到「联机」页下载陶瓦组件')
+    toast.warning('先到「联机」页下载陶瓦')
     return false
   }
   if (!tcRuntime.value?.running) {
@@ -229,8 +226,10 @@ async function ensureTc() {
 async function doTcHost() {
   if (!(await ensureTc())) return
   const st = await hostTerracotta(tcRoomCustom.value.trim() || undefined, tcPlayer.value, tcNodes.value)
-  if (!st) toast.error('开房失败，看下方状态')
-}async function doTcJoin() {
+  if (!st) toast.error('开房失败')
+}
+
+async function doTcJoin() {
   if (!(await ensureTc())) return
   const code = guestCode.value.trim().toUpperCase()
   if (!code) {
@@ -266,7 +265,7 @@ async function doTunnel() {
     return
   }
   if (!frpStatus.value?.installed) {
-    toast.warning('先到「联机」页下载 frpc 客户端')
+    toast.warning('先到「联机」页下载 frpc')
     return
   }
   const st = await startFrp({
@@ -294,6 +293,21 @@ async function copy(value: string, label: string) {
   } catch (e) {
     toast.error(String(e))
   }
+}
+
+/* ------------------------------- 房间记录 ------------------------------- */
+
+const rooms = computed(() => store.rooms ?? [])
+
+async function dropRoom(id: string, name: string) {
+  const ok = await confirmDialog({
+    title: '删除房间记录',
+    message: `删除「${name || '未命名房间'}」这条记录？只删本地记录，不影响房间本身。`,
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!ok) return
+  await store.removeRoom(id)
 }
 
 /* ------------------------------- 初始化 ------------------------------- */
@@ -328,7 +342,7 @@ onMounted(async () => {
   }
   newCode()
   roomName.value = ''
-  void loadRooms()
+  void store.loadRooms().catch(() => undefined)
   void store.refreshEasyTier()
   void loadFrp()
   void loadTerracotta()
@@ -339,16 +353,6 @@ onMounted(async () => {
 onUnmounted(() => {
   stopTcPoll()
 })
-
-async function loadRooms() {
-  try {
-    await store.loadRooms()
-  } catch {
-    /* 记录读不出来不影响开房 */
-  }
-}
-
-const rooms = computed(() => store.rooms ?? [])
 </script>
 
 <template>
@@ -365,46 +369,44 @@ const rooms = computed(() => store.rooms ?? [])
   </div>
 
   <!-- ============================== 组网 ============================== -->
-  <SettingGroup v-if="tab === 'p2p'" title="组网房间" :collapsible="false" extra="EasyTier">
+  <SettingGroup v-if="tab === 'p2p'" title="组网房间" :collapsible="false">
     <div v-if="onlineActive" class="state-line">
       <span :class="['dot', p2pRuntime?.error ? 'bad' : 'ok']" />
       <span class="state-text">{{ p2pRuntime?.hint || '组网运行中' }}</span>
-      <span v-if="p2pRuntime?.roomId" class="state-code">{{ p2pRuntime.roomId.replace('adhoc-', '') }}</span>
+      <button
+        v-if="p2pRuntime?.roomId"
+        type="button"
+        class="code-chip"
+        title="复制房间码"
+        @click="copy(p2pRuntime.roomId.replace('adhoc-', ''), '房间码')"
+      >
+        {{ p2pRuntime.roomId.replace('adhoc-', '') }}
+        <AlxIcon name="copy" :size="12" />
+      </button>
     </div>
     <p v-if="p2pRuntime?.error" class="err-line">{{ p2pRuntime.error }}</p>
     <p v-if="p2pStatusError" class="err-line">{{ p2pStatusError }}</p>
 
     <template v-if="onlineActive">
       <div class="room-acts">
-        <button
-          v-if="p2pRuntime?.roomId"
-          type="button"
-          class="btn-download btn-ghost"
-          @click="copy(p2pRuntime.roomId.replace('adhoc-', ''), '房间码')"
-        >
-          <AlxIcon name="copy" :size="14" /> 复制房间码
-        </button>
         <button type="button" class="btn-download" :disabled="p2pBusy" @click="doStopP2p">停止组网</button>
       </div>
-      <p class="setting-note">同一个房间码即同一个虚拟网络；房主开好局域网后，加入方填房主地址。</p>
-      <details v-if="p2pLogs.length" class="log-box">
-        <summary>进程日志（{{ p2pLogs.length }} 行）</summary>
+      <details v-if="p2pLogs.length" class="fold">
+        <summary>日志（{{ p2pLogs.length }} 行）</summary>
         <pre class="log-pre">{{ p2pLogs.join('\n') }}</pre>
       </details>
     </template>
 
-    <template v-else-if="p2pForm === 'none'">
-      <div class="room-acts">
-        <button type="button" class="btn-download" @click="p2pForm = 'host'">创建房间</button>
-        <button type="button" class="btn-download btn-ghost" @click="p2pForm = 'join'">加入房间</button>
-      </div>
-    </template>
+    <div v-else-if="p2pForm === 'none'" class="room-acts">
+      <button type="button" class="btn-download" @click="p2pForm = 'host'">创建房间</button>
+      <button type="button" class="btn-download btn-ghost" @click="p2pForm = 'join'">加入房间</button>
+    </div>
 
     <template v-else-if="p2pForm === 'host'">
       <div class="form-grid">
         <label class="form-cell">
-          <span>房间名（可空）</span>
-          <input v-model="roomName" class="setting-input" placeholder="和朋友玩" />
+          <span>房间名</span>
+          <input v-model="roomName" class="setting-input" placeholder="可不填" />
         </label>
         <label class="form-cell">
           <span>房间码</span>
@@ -431,11 +433,11 @@ const rooms = computed(() => store.rooms ?? [])
       <div class="form-grid">
         <label class="form-cell">
           <span>房间码</span>
-          <input v-model="joinCode" class="setting-input mono" placeholder="8 位房间码" spellcheck="false" />
+          <input v-model="joinCode" class="setting-input mono" placeholder="对方给你的房间码" spellcheck="false" />
         </label>
         <label class="form-cell">
-          <span>房主地址（可空）</span>
-          <input v-model="hostAddr" class="setting-input" placeholder="10.126.126.1:25565" spellcheck="false" />
+          <span>房主地址</span>
+          <input v-model="hostAddr" class="setting-input" placeholder="可不填，如 10.126.126.1:25565" spellcheck="false" />
         </label>
       </div>
       <div class="form-acts">
@@ -446,15 +448,14 @@ const rooms = computed(() => store.rooms ?? [])
       </div>
     </template>
 
-    <div v-if="rooms.length" class="history">
-      <div class="sub-title">房间记录</div>
+    <div v-if="rooms.length && p2pForm === 'none'" class="history">
       <div v-for="r in rooms" :key="r.id" class="history-row">
         <div class="history-main">
-          <div class="history-name">{{ r.name || '未命名房间' }}</div>
-          <div class="history-code">{{ r.code }}</div>
+          <span class="history-name">{{ r.name || '未命名房间' }}</span>
+          <span class="history-code">{{ r.code }}</span>
         </div>
-        <button type="button" class="btn-download btn-ghost" @click="reuseCode(r.code)">用这个码</button>
-        <button type="button" class="icon-btn" title="删除" @click="store.removeRoom(r.id)">
+        <button type="button" class="btn-download btn-ghost small" @click="reuseCode(r.code)">用这个码</button>
+        <button type="button" class="icon-btn" title="删除记录" @click="dropRoom(r.id, r.name)">
           <AlxIcon name="trash" :size="14" />
         </button>
       </div>
@@ -462,11 +463,17 @@ const rooms = computed(() => store.rooms ?? [])
   </SettingGroup>
 
   <!-- ============================== 陶瓦 ============================== -->
-  <SettingGroup v-if="tab === 'tc'" title="陶瓦房间" :collapsible="false" extra="Terracotta">
+  <SettingGroup v-if="tab === 'tc'" title="陶瓦房间" :collapsible="false">
     <div class="state-line">
       <span :class="['dot', tcRuntime?.running ? (tcState?.state === 'exception' ? 'bad' : 'ok') : 'idle']" />
       <span class="state-text">{{ tcStateLabel }}</span>
-      <button v-if="tcRoomCode" type="button" class="code-chip" title="复制邀请码" @click="copy(tcRoomCode, '邀请码')">
+      <button
+        v-if="tcRoomCode"
+        type="button"
+        class="code-chip"
+        title="复制邀请码"
+        @click="copy(tcRoomCode, '邀请码')"
+      >
         {{ tcRoomCode }}
         <AlxIcon name="copy" :size="12" />
       </button>
@@ -474,28 +481,22 @@ const rooms = computed(() => store.rooms ?? [])
     <p v-if="tcRuntime?.error" class="err-line">{{ tcRuntime.error }}</p>
     <p v-if="tcError" class="err-line">{{ tcError }}</p>
 
-    <template v-if="!tcStatus?.installed">
-      <div class="room-acts">
-        <button type="button" class="btn-download" :disabled="tcInstalling" @click="downloadTerracotta">
-          {{ tcInstalling ? '下载中…' : '下载陶瓦组件' }}
-        </button>
-      </div>
-      <p class="setting-note">陶瓦是独立程序，下载约 9 MB，内含 EasyTier，开房和加入都用它。</p>
-    </template>
+    <div v-if="!tcStatus?.installed" class="room-acts">
+      <button type="button" class="btn-download" :disabled="tcInstalling" @click="downloadTerracotta">
+        {{ tcInstalling ? '下载中…' : '下载陶瓦' }}
+      </button>
+      <button type="button" class="btn-download btn-ghost" @click="gotoOnline">去「联机」看看</button>
+    </div>
 
     <template v-else-if="tcState && tcState.state !== 'waiting'">
       <div v-if="tcUrl" class="addr-line">
         <span class="addr-text">{{ tcUrl }}</span>
-        <button type="button" class="icon-btn" title="复制这个地址" @click="copy(tcUrl, '联机地址')">
+        <button type="button" class="icon-btn" title="复制联机地址" @click="copy(tcUrl, '联机地址')">
           <AlxIcon name="copy" :size="14" />
-        </button>
-        <button v-if="tcRoomCode" type="button" class="icon-btn" title="复制邀请码" @click="copy(tcRoomCode, '邀请码')">
-          <AlxIcon name="key" :size="14" />
         </button>
       </div>
 
       <div v-if="tcProfiles.length" class="member-list">
-        <div class="sub-title">房间成员</div>
         <div v-for="p in tcProfiles" :key="p.machine_id || p.name" class="member-row">
           <AlxIcon name="user" :size="14" />
           <span class="member-name">{{ p.name || '未命名' }}</span>
@@ -529,12 +530,11 @@ const rooms = computed(() => store.rooms ?? [])
           关闭陶瓦
         </button>
       </div>
-      <p class="setting-note">房主先在自己游戏里开好局域网再点开房；未启动时点一下会自动拉起陶瓦。</p>
     </template>
   </SettingGroup>
 
   <!-- ============================== 隧道 ============================== -->
-  <SettingGroup v-if="tab === 'frp'" title="隧道房间" :collapsible="false" extra="FRP">
+  <SettingGroup v-if="tab === 'frp'" title="隧道房间" :collapsible="false">
     <div class="state-line">
       <span :class="['dot', frpRuntime?.running ? (frpRuntime?.error ? 'bad' : 'ok') : 'idle']" />
       <span class="state-text">{{ frpRuntime?.running ? frpRuntime.hint || '隧道运行中' : '未启动' }}</span>
@@ -542,21 +542,16 @@ const rooms = computed(() => store.rooms ?? [])
     </div>
     <p v-if="frpRuntime?.error" class="err-line">{{ frpRuntime.error }}</p>
 
-    <template v-if="!frpStatus?.installed">
-      <div class="room-acts">
-        <button type="button" class="btn-download" :disabled="frpInstalling" @click="installFrpc">
-          {{ frpInstalling ? '下载中…' : '下载 frpc 客户端' }}
-        </button>
-      </div>
-    </template>
+    <div v-if="!frpStatus?.installed" class="room-acts">
+      <button type="button" class="btn-download" :disabled="frpInstalling" @click="installFrpc">
+        {{ frpInstalling ? '下载中…' : '下载 frpc' }}
+      </button>
+    </div>
 
     <template v-else-if="!frpRuntime?.running">
       <div v-if="!frpNode" class="room-acts">
-        <button type="button" class="btn-download btn-ghost" @click="gotoOnline">
-          去「联机」添加节点
-        </button>
+        <button type="button" class="btn-download btn-ghost" @click="gotoOnline">去「联机」添加节点</button>
       </div>
-      <p v-if="!frpNode" class="setting-note">隧道要先有一台标准 frps：自建填自己的地址，或填官方节点的地址与令牌。</p>
       <template v-else>
         <div class="form-grid">
           <label class="form-cell">
@@ -566,7 +561,7 @@ const rooms = computed(() => store.rooms ?? [])
             </select>
           </label>
           <label class="form-cell">
-            <span>本地端口（局域网端口）</span>
+            <span>本地端口</span>
             <input v-model="localPort" class="setting-input" placeholder="25565" inputmode="numeric" />
           </label>
         </div>
@@ -575,10 +570,6 @@ const rooms = computed(() => store.rooms ?? [])
             {{ frpBusy ? '启动中…' : '启动隧道' }}
           </button>
         </div>
-        <p class="setting-note">
-          {{ frpNode.name }}：{{ frpNode.server }}:{{ frpNode.serverPort }} → 玩家用
-          <span class="mono">{{ frpNode.server }}:{{ frpNode.remotePort }}</span> 进服。
-        </p>
       </template>
     </template>
 
@@ -589,8 +580,8 @@ const rooms = computed(() => store.rooms ?? [])
         </button>
         <button type="button" class="btn-download" :disabled="frpBusy" @click="doStopTunnel">停止隧道</button>
       </div>
-      <details v-if="frpLogs.length" class="log-box">
-        <summary>客户端日志（{{ frpLogs.length }} 行）</summary>
+      <details v-if="frpLogs.length" class="fold">
+        <summary>日志（{{ frpLogs.length }} 行）</summary>
         <pre class="log-pre">{{ frpLogs.join('\n') }}</pre>
       </details>
     </template>
@@ -604,35 +595,27 @@ const rooms = computed(() => store.rooms ?? [])
   margin-bottom: 10px;
 }
 .tab {
-  padding: 6px 14px;
+  padding: 5px 14px;
   border: 1px solid var(--border-light);
   border-radius: 6px;
   background: var(--bg-color);
   color: var(--text-sub);
   font-size: 12.5px;
   cursor: pointer;
+  transition: border-color var(--alx-dur-hover), color var(--alx-dur-hover);
 }
 .tab.active {
   border-color: var(--text-main);
   color: var(--text-main);
-  box-shadow: inset 0 0 0 1px var(--text-main);
 }
 
-/* 卡片内统一由相邻间距控制行距：各块不再各自写 margin，避免疏密不一。 */
-:deep(.setting-group-body) {
-  padding-bottom: 14px;
-}
+/* 卡片内统一由相邻间距控制行距 */
 :deep(.setting-group-body > * + *) {
   margin-top: 10px;
 }
-/* 行列表（成员、记录、日志）本身自带分隔线，不再叠加行间空隙 */
-:deep(.member-row + .member-row),
-:deep(.history-row + .history-row) {
+:deep(.setting-group-body > .member-row + .member-row),
+:deep(.setting-group-body > .history-row + .history-row) {
   margin-top: 0;
-}
-:deep(.setting-group-body > .setting-note) {
-  padding-bottom: 0;
-  line-height: 1.55;
 }
 
 .state-line {
@@ -652,10 +635,10 @@ const rooms = computed(() => store.rooms ?? [])
   background: var(--success, #2ea043);
 }
 .dot.bad {
-  background: var(--danger, #d1242f);
+  background: var(--danger);
 }
 .dot.idle {
-  background: var(--text-sub, #999);
+  background: var(--border-light);
 }
 .state-text {
   color: var(--text-main);
@@ -671,7 +654,7 @@ const rooms = computed(() => store.rooms ?? [])
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
+  padding: 2px 8px;
   border: 1px solid var(--border-light);
   border-radius: 6px;
   background: transparent;
@@ -685,10 +668,7 @@ const rooms = computed(() => store.rooms ?? [])
 }
 .err-line {
   margin: 0 16px;
-  padding: 7px 10px;
-  border-radius: 6px;
-  background: rgba(209, 36, 47, 0.08);
-  color: var(--danger, #d1242f);
+  color: var(--danger);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -748,11 +728,16 @@ select.setting-input {
   gap: 8px;
   padding: 0 16px;
 }
+.btn-download.small {
+  height: 28px;
+  font-size: 12px;
+  padding: 0 10px;
+}
 .icon-btn {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -764,34 +749,9 @@ select.setting-input {
   color: var(--text-main);
   background: var(--icon-bg);
 }
-.icon-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-.node-summary {
-  padding: 0 16px;
-}
-.node-title {
-  font-size: 12.5px;
-}
-.node-sub {
-  margin-top: 2px;
-  font-family: var(--aelux-font-mono, monospace);
-  font-size: 11.5px;
-  color: var(--text-sub);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sub-title {
-  margin: 2px 0 0;
-  padding: 0 16px;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--text-sub);
-}
 
-.member-list {
+.member-list,
+.history {
   padding: 0 16px;
 }
 .member-row {
@@ -809,20 +769,19 @@ select.setting-input {
   font-size: 11px;
   color: var(--text-sub);
 }
-
-.history {
-  padding: 0 16px;
-}
 .history-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--border-light);
 }
 .history-main {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
 }
 .history-name {
   font-size: 12.5px;
@@ -833,32 +792,28 @@ select.setting-input {
   color: var(--text-sub);
 }
 
-.log-box {
-  margin: 0 16px;
-  border-top: 1px solid var(--border-light);
+/* 日志：只用一条分隔线 + 折叠，不再套一层框 */
+.fold {
+  margin: 2px 16px 0;
   padding-top: 8px;
+  border-top: 1px solid var(--border-light);
 }
-.log-box summary {
+.fold summary {
   cursor: pointer;
   font-size: 12px;
   color: var(--text-sub);
 }
 .log-pre {
   margin: 8px 0 0;
-  max-height: 220px;
+  max-height: 200px;
   overflow: auto;
   padding: 10px;
   border-radius: 6px;
-  background: var(--icon-bg);
+  background: var(--hover-bg);
   font-size: 11.5px;
   line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-all;
-}
-.empty-line {
-  padding: 0 16px;
-  font-size: 12px;
-  color: var(--text-sub);
 }
 .addr-line {
   display: flex;
@@ -874,8 +829,5 @@ select.setting-input {
   white-space: nowrap;
   font-family: var(--aelux-font-mono, monospace);
   font-size: 12px;
-}
-.mono {
-  font-family: var(--aelux-font-mono, monospace);
 }
 </style>
