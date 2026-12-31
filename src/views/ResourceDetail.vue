@@ -13,13 +13,15 @@
  *   - 项目有多个加载器且是 Mod、版本号为标准格式时，按「加载器 + 版本」拆卡；
  *   - 从列表页带版本 / 加载器进入时，置顶一张「…（所选版本）」卡。
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import { call } from '../lib/bridge'
 import { toast } from '../lib/toast'
 import { confirmDialog } from '../lib/dialog'
 import { ensureMcmod, mcmodInfo } from '../lib/mcmod'
 import { resolveInstanceDir } from './instanceMeta'
+import { readExtras } from './SettingsModel'
+import { loadBedrockFiles, pickInstallable, type BedrockCat } from '../lib/curseforgeBedrock'
 import type { ResourceKind, ResourceProject, ResourceVersion } from '../lib/types'
 import {
   curseForgeBedrockProjectUrl,
@@ -577,8 +579,63 @@ async function openMcmodPage() {
   }
 }
 
-/** 复制项目名（非安全上下文下统一走 lib/clipboard 的回退链）。 */
-async function copyName() {
+/* ---------------------------- 基岩版：导入到实例 ---------------------------- */
+
+/** 详情页类型 → 基岩版分类（决定从文件列表里挑哪种包）。 */
+const BC_CAT_BY_KIND: Record<string, BedrockCat> = {
+  bcworld: 'world',
+  bcresourcepack: 'resourcepack',
+  bcbehaviorpack: 'behavior',
+  bcskin: 'skin',
+}
+
+/** 当前基岩实例（导入目标，与下载页同一份偏好）。 */
+const bedrockTarget = computed(() => {
+  const id = readExtras(store.settings).bedrockInstanceId
+  return id ? store.bedrockInstances.find((i) => i.id === id) ?? null : null
+})
+
+const bcInstalling = ref(false)
+const bedrockInstallLabel = computed(() =>
+  bedrockTarget.value ? `导入到「${bedrockTarget.value.name}」` : '导入到实例',
+)
+
+/** 下载这个项目的包并按包内容自动归类进当前实例（与下载页同一个做法）。 */
+async function installBedrockToInstance() {
+  if (bcInstalling.value) return
+  const inst = bedrockTarget.value
+  if (!inst) {
+    toast.error('先在「实例选择」里建一个基岩版实例')
+    return
+  }
+  const idNum = Number(curseForgeRawId(props.projectId))
+  if (!Number.isFinite(idNum)) {
+    toast.error('项目 id 无法识别')
+    return
+  }
+  bcInstalling.value = true
+  try {
+    const files = await loadBedrockFiles(idNum)
+    const file = pickInstallable(files, BC_CAT_BY_KIND[props.resourceKind] ?? 'world')
+    if (!file) throw new Error('这个项目没有可直接下载的内容包')
+    const path = await call<string>('download_file', {
+      url: file.downloadUrl,
+      dest: `cache/bedrock/${file.fileName}`,
+      sha1: null,
+      taskId: null,
+      name: `${project.value?.title ?? ''} · ${file.name}`,
+      versionId: null,
+    })
+    const imported = await store.importBedrockContent(inst.id, path)
+    toast.success(`已导入 ${imported.length} 项到「${inst.name}」`)
+  } catch (e) {
+    toast.error(`导入失败：${(e as Error).message}`)
+  } finally {
+    bcInstalling.value = false
+  }
+}
+
+/** 复制项目名（非安全上下文下统一走 lib/clipboard 的回退链）。 */async function copyName() {
   try {
     await copyText(pageTitle.value)
     toast.success('已复制名称')
@@ -723,6 +780,11 @@ watch(
     failedIcon.value = false
   },
 )
+
+// 基岩版详情页要往实例里导入，先把实例列表读齐（否则只能显示「导入到实例」）
+onMounted(() => {
+  if (isBedrockResource.value) void store.refreshBedrockInstances()
+})
 </script>
 
 <template>
@@ -792,6 +854,15 @@ watch(
         </div>
 
         <div class="resource-intro-actions">
+          <button
+            v-if="isBedrockResource"
+            type="button"
+            class="btn-download search-submit"
+            :disabled="bcInstalling"
+            @click="installBedrockToInstance"
+          >
+            {{ bcInstalling ? '导入中…' : bedrockInstallLabel }}
+          </button>
           <button
             v-if="mcInfo?.url"
             type="button"
