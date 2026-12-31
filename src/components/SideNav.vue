@@ -36,10 +36,10 @@ interface NavEntry {
 
 const store = useAppStore()
 
-/** 账户卡副文本：微软 = 正版账户，外置 = 外置登录，离线 = 离线账户。 */
+/** 账户卡副文本：与账户页的类型文案保持同一套。 */
 const ACCOUNT_TYPE_LABEL: Record<string, string> = {
-  microsoft: '正版账户',
-  third: '外置登录',
+  microsoft: '微软账户',
+  third: '外置账户',
   offline: '离线账户',
 }
 
@@ -81,7 +81,7 @@ const shownAccount = computed(() => {
 })
 
 const accountSubLabel = computed(() =>
-  isBedrock.value ? 'Microsoft 账户' : ACCOUNT_TYPE_LABEL[store.session?.type ?? ''] ?? '正版账户',
+  isBedrock.value ? '微软账户' : ACCOUNT_TYPE_LABEL[store.session?.type ?? ''] ?? '微软账户',
 )
 
 const accountEmptyTitle = '没有游戏账户'
@@ -796,7 +796,7 @@ function selectFolder(f: StoredFolder) {
           <AlxIcon name="grid" :size="18" />
           <span>
             <span class="main">微软账户</span>
-            <span class="sub">正版验证</span>
+            <span class="sub">{{ isBedrock ? 'Xbox 身份' : '正版验证' }}</span>
           </span>
         </button>
         <button v-if="!isBedrock" type="button" class="add-account-item" @click="addOffline">

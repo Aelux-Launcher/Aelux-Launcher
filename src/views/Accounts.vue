@@ -20,9 +20,9 @@ import type { StoredAccount } from '../lib/types'
 const store = useAppStore()
 
 const TYPE_LABEL: Record<string, string> = {
-  microsoft: '微软正版',
-  third: '外置登录',
-  offline: '离线模式',
+  microsoft: '微软账户',
+  third: '外置账户',
+  offline: '离线账户',
 }
 
 /** 当前账户 id（微软按 msaId，离线按 uuid —— 与 StoredAccount.id 一致）。 */
