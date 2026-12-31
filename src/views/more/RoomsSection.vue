@@ -7,7 +7,7 @@
  * 日志收进折叠，房间记录只留「名字 + 码 + 用这个码」。
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { kvGet } from '../../lib/bridge'
+import { call, kvGet } from '../../lib/bridge'
 import { copyText } from '../../lib/clipboard'
 import { confirmDialog } from '../../lib/dialog'
 import { toast } from '../../lib/toast'
@@ -70,11 +70,22 @@ type Mode = 'p2p' | 'tc' | 'frp'
 const MODE_KEY = 'online-mode'
 const tab = ref<Mode>('p2p')
 
-const TABS: { key: Mode; label: string }[] = [
-  { key: 'p2p', label: '组网' },
-  { key: 'tc', label: '陶瓦' },
-  { key: 'frp', label: '隧道' },
+/** 方式说明与「联机」页同一套说法，但这里是拿来开房 / 加入的。 */
+const TABS: { key: Mode; name: string; desc: string }[] = [
+  { key: 'p2p', name: '组网', desc: '两端各点一下，无需服务器' },
+  { key: 'tc', name: '陶瓦', desc: '一个邀请码，开黑最省事' },
+  { key: 'frp', name: '隧道', desc: '自建或官方 frps 中转' },
 ]
+
+/** 选完记住：下次进来还是上次那个方式（和「联机」页共用一个键）。 */
+async function setTab(next: Mode) {
+  tab.value = next
+  try {
+    await call('kv_set', { key: MODE_KEY, value: next })
+  } catch {
+    /* 记忆失败不影响本次使用 */
+  }
+}
 
 /* -------------------------------- 组网 -------------------------------- */
 
@@ -166,7 +177,7 @@ async function doStopP2p() {
 function reuseCode(code: string) {
   joinCode.value = code
   p2pForm.value = 'join'
-  tab.value = 'p2p'
+  void setTab('p2p')
 }
 
 /* -------------------------------- 陶瓦 -------------------------------- */
@@ -356,15 +367,17 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="tab-bar">
+  <!-- 方式选择做成三块「卡片」：和「联机」页同一套语言，一眼看出选的是哪个 -->
+  <div class="mode-grid">
     <button
       v-for="t in TABS"
       :key="t.key"
       type="button"
-      :class="['tab', tab === t.key ? 'active' : '']"
-      @click="tab = t.key"
+      :class="['mode-tile', tab === t.key ? 'active' : '']"
+      @click="setTab(t.key)"
     >
-      {{ t.label }}
+      <span class="mode-name">{{ t.name }}</span>
+      <span class="mode-desc">{{ t.desc }}</span>
     </button>
   </div>
 
@@ -592,25 +605,41 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.tab-bar {
+.mode-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.mode-tile {
   display: flex;
-  gap: 6px;
-  margin-bottom: 12px;
-}
-.tab {
-  padding: 6px 14px;
+  flex-direction: column;
+  gap: 3px;
+  padding: 10px 12px;
+  text-align: left;
   border: 1px solid var(--border-light);
-  border-radius: 6px;
+  border-radius: 8px;
   background: var(--bg-color);
-  color: var(--text-sub);
-  font-size: 12.5px;
-  line-height: 1.4;
+  color: inherit;
+  font: inherit;
   cursor: pointer;
-  transition: border-color var(--alx-dur-hover), color var(--alx-dur-hover);
+  transition: border-color var(--alx-dur-hover), background-color var(--alx-dur-hover);
 }
-.tab.active {
+.mode-tile:hover {
+  background: var(--hover-bg);
+}
+.mode-tile.active {
   border-color: var(--text-main);
-  color: var(--text-main);
+  background: var(--bg-color);
+}
+.mode-name {
+  font-size: 13px;
+  font-weight: 500;
+}
+.mode-desc {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--text-sub);
 }
 
 /* 卡片内统一由相邻间距控制行距 */
