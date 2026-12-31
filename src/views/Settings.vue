@@ -193,6 +193,38 @@ function onQuickPlayTarget(e: Event) {
   store.saveQuickPlayTarget((e.target as HTMLInputElement).value).catch(() => {})
 }
 
+/* ------------------------------ 版本隔离（全局） ------------------------------ */
+
+/** 全局隔离模式：与内核读写同一个 kv 键（`isolation:global`）。 */
+const globalIsolation = ref('off')
+
+const ISOLATION_OPTIONS = [
+  { value: 'off', label: '关闭' },
+  { value: 'modded', label: '隔离可安装 Mod 的版本' },
+  { value: 'nonRelease', label: '隔离非正式版' },
+  { value: 'moddedNonRelease', label: '隔离可安装 Mod 的版本与非正式版' },
+  { value: 'all', label: '隔离所有版本' },
+]
+
+async function loadGlobalIsolation() {
+  try {
+    const raw = await kvGet('isolation:global')
+    const key = String(raw ?? '').trim()
+    if (key) globalIsolation.value = key
+  } catch {
+    globalIsolation.value = 'off'
+  }
+}
+
+async function setGlobalIsolation(value: string) {
+  globalIsolation.value = value
+  try {
+    await call('kv_set', { key: 'isolation:global', value })
+  } catch (e) {
+    toast.error(`保存失败：${(e as Error).message}`)
+  }
+}
+
 /* ------------------------------ 游戏设置预设 ------------------------------ */
 
 /** 预设快照：一组界面偏好 + 分配内存。 */
@@ -490,6 +522,7 @@ function onRefreshJava() {
 
 // 首次进入设置页：拿真实内存 + Java 列表 + 预设表（Java 有缓存时直接复用，不重复探测）
 onMounted(() => {
+  void loadGlobalIsolation()
   void (async () => {
     await Promise.all([loadSystemMemory(), loadHiddenJavas()])
     void refreshJavaList()
@@ -1235,6 +1268,20 @@ async function clearDownloadCache() {
               @update:model-value="setLauncherLanguage"
             />
           </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            版本隔离
+            <div class="setting-desc">
+              开启后各版本用独立存档与内容目录；单个版本可在其版本设置里单独覆盖
+            </div>
+          </div>
+          <AlxSelect
+            :model-value="globalIsolation"
+            :options="ISOLATION_OPTIONS"
+            @update:model-value="setGlobalIsolation"
+          />
         </div>
       </SettingGroup>
 

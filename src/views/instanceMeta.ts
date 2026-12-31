@@ -44,6 +44,8 @@ export interface InstanceSettings {
   advanceRun: string
   /** 内存管理（GC 策略） */
   advanceGc: 'follow' | 'g1' | 'zgc' | 'generationalZgc' | 'tunedG1' | 'custom'
+  /** 版本隔离：follow 跟随全局 / on 强制隔离 / off 强制共用存档与 mods */
+  isolation: 'follow' | 'on' | 'off'
 }
 
 /** 实例设置默认值。 */
@@ -60,6 +62,7 @@ export const DEFAULT_INSTANCE_SETTINGS: InstanceSettings = {
   advanceGame: '',
   advanceRun: '',
   advanceGc: 'follow',
+  isolation: 'follow',
 }
 
 /** 兜底：实例设置为空 / 缺字段时补默认值（避免控件拿到 undefined）。 */

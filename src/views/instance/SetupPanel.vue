@@ -10,7 +10,7 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../../stores/app'
-import { call } from '../../lib/bridge'
+import { call, kvGet } from '../../lib/bridge'
 import { confirmDialog } from '../../lib/dialog'
 import type { GameInstance } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
@@ -66,13 +66,39 @@ const GC_OPTIONS = [
   { value: 'custom', label: '自定义' },
 ]
 
-/** 全局登录方式 → 中文名（版本设置里只做说明，切换入口在侧栏账号区）。 */
-const LOGIN_MODE_LABEL: Record<string, string> = {
+/** 全局登录方式 → 中文名（版本设置里只做说明，切换入口在侧栏账号区）。 */const LOGIN_MODE_LABEL: Record<string, string> = {
   official: '正版验证',
   third: '第三方登录（Authlib Injector）',
   offline: '离线模式',
 }
 const loginModeText = computed(() => LOGIN_MODE_LABEL[store.loginMode] ?? '正版验证')
+
+/** 版本隔离：单版本可「跟随全局 / 强制开启 / 强制关闭」。 */
+const ISOLATION_OPTIONS = [
+  { value: 'follow', label: '跟随全局设置' },
+  { value: 'on', label: '开启隔离' },
+  { value: 'off', label: '关闭隔离' },
+]
+
+/** 全局隔离模式的中文名（跟随全局时要写清楚跟随的是什么）。 */
+const GLOBAL_ISOLATION_LABEL: Record<string, string> = {
+  off: '关闭（各版本共用存档与 Mod）',
+  modded: '隔离可安装 Mod 的版本',
+  nonRelease: '隔离非正式版',
+  moddedNonRelease: '隔离可安装 Mod 的版本与非正式版',
+  all: '隔离所有版本',
+}
+
+/** 全局模式（进页面读一次 kv，和内核读同一个键）。 */
+const globalIsolation = ref('off')
+
+const isolationValue = computed(() => props.settings.isolation ?? 'follow')
+
+const isolationDesc = computed(() => {
+  if (isolationValue.value === 'on') return '该版本的存档 / Mod 装在本版本目录里，不与其他版本混用'
+  if (isolationValue.value === 'off') return '与其它版本共用 .minecraft 的存档与 Mod'
+  return `跟随全局：${GLOBAL_ISOLATION_LABEL[globalIsolation.value] ?? GLOBAL_ISOLATION_LABEL.off}`
+})
 
 const showHint = ref(true)
 // 首次进入要先扫一遍本机 Java（几秒），先给个占位文案，别让用户以为没检测到。
@@ -160,6 +186,10 @@ watch(
 )
 
 onMounted(async () => {
+  void kvGet('isolation:global').then((raw) => {
+    const key = String(raw ?? '').trim()
+    if (key) globalIsolation.value = key
+  })
   try {
     const info = await call<{ totalMb: number; availableMb: number }>('system_memory')
     if (info && info.totalMb > 0) totalMemoryMb.value = info.totalMb
@@ -208,7 +238,7 @@ watch(
   >
     <span class="tag">仅当前版本</span>
     <span class="setting-desc">
-      这些设置只对该游戏版本生效；每个版本始终使用独立游戏目录，不会与其他版本混用。
+      这些设置只对该游戏版本生效。
     </span>
     <AlxIcon
       name="x"
@@ -258,6 +288,17 @@ watch(
           @change="onTextInput('javaPath', $event)"
         />
       </div>
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">
+        版本隔离
+        <div class="setting-desc">{{ isolationDesc }}</div>
+      </div>
+      <AlxSelect
+        :model-value="isolationValue"
+        :options="ISOLATION_OPTIONS"
+        @update:model-value="(v: string) => patch({ isolation: v as InstanceSettings['isolation'] })"
+      />
     </div>
   </SettingGroup>
 

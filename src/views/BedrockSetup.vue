@@ -1,23 +1,20 @@
-<script setup lang="ts">
 /**
  * 基岩版版本设置页（副页面）。
  *
- * 版式与 Java 版「版本设置 → 版本概览」（views/instance/SetupPanel.vue）一致：
- *   卡片分组（SettingGroup）+ 左标签 / 右控件（setting-row），不再是弹窗里的键值列表。
- *
- * 只放内核真正读取并生效的项：
- *   启动目标（实例 or 本机版本 / 共用存档）、实例目录与存档挂载状态（可立即挂载）、
- *   本机包的通道 / 版本 / 包类型 / 安装位置（可打开目录）。
- * 这里没有内存、Java、窗口大小之类的假开关 —— 基岩版不走 Java 启动链路，内核也没有这些参数。
+ * 这里是「设置当前选中的这个实例」，不是选版本的地方：
+ *   当前实例（实例名 / 启动的商店包 / 实例目录）、启动选项（存档隔离）、
+ *   游戏数据（挂载目录与挂载状态）、本机版本（包类型与安装位置）。
+ * 切换实例在「实例选择」和首页右栏做，页内不再放一份多版本下拉。
  */
+<script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useAppStore } from '../stores/app'
 import AlxIcon from '../components/AlxIcon.vue'
 import AlxSelect from '../components/AlxSelect.vue'
 import SettingGroup from '../components/SettingGroup.vue'
 import { toast } from '../lib/toast'
-import { call } from '../lib/bridge'
-import { extrasPatch, readExtras, type SettingsExtras } from './SettingsModel'
+import { call, kvGet } from '../lib/bridge'
+import { readExtras } from './SettingsModel'
 import { t } from '../lib/i18n'
 import type { BedrockPackage, GameInstance } from '../lib/bindings'
 
@@ -25,6 +22,10 @@ const store = useAppStore()
 
 function channelLabel(channel: string): string {
   return channel === 'preview' ? t('bc.channelPreview') : t('bc.channelRelease')
+}
+
+function packTypeLabel(pkg: BedrockPackage): string {
+  return pkg.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）'
 }
 
 /** 本机包按版本号逐段降序，第一个就是默认启动的那个。 */
@@ -46,7 +47,7 @@ const activeInstance = computed<GameInstance | null>(
   () => store.bedrockInstances.find((i) => i.id === activeInstanceId.value) ?? null,
 )
 
-/** 当前生效的本机包：没选实例时，优先用户选过的包族名，否则版本号最高的。 */
+/** 当前生效的本机包：实例绑定的包族名优先，否则用户选过的包族名，最后取版本最高的。 */
 const activePackage = computed<BedrockPackage | null>(() => {
   if (activeInstance.value) {
     const family = activeInstance.value.versionId ?? ''
@@ -57,42 +58,84 @@ const activePackage = computed<BedrockPackage | null>(() => {
 })
 
 /** 该实例的数据目录挂载状态（进页面读一次，操作后刷新）。 */
-const mount = computed(() => (activeInstance.value ? store.bedrockMounts[activeInstance.value.id] ?? null : null))
+const mount = computed(() =>
+  activeInstance.value ? store.bedrockMounts[activeInstance.value.id] ?? null : null,
+)
 
-/** 启动目标下拉：实例优先，其次本机版本（共用存档）。 */
-const targetOptions = computed(() => [
-  ...store.bedrockInstances.map((i) => ({ value: `inst:${i.id}`, label: t('bc.dropdownInstance', { name: i.name }) })),
-  ...sortedPackages.value.map((p) => ({
-    value: `pkg:${p.packageFamily}`,
-    label: t('bc.dropdownShared', { channel: channelLabel(p.channel), version: p.version }),
-  })),
-])
+/* ------------------------------ 版本隔离 ------------------------------ */
 
-const targetValue = computed(() => {
-  if (activeInstance.value) return `inst:${activeInstance.value.id}`
-  return activePackage.value ? `pkg:${activePackage.value.packageFamily}` : ''
+/** 全局隔离模式（与内核同一个 kv 键）。 */
+const globalIsolation = ref('off')
+
+const GLOBAL_ISOLATION_LABEL: Record<string, string> = {
+  off: '关闭',
+  modded: '隔离可安装 Mod 的版本',
+  nonRelease: '隔离非正式版',
+  moddedNonRelease: '隔离可安装 Mod 的版本与非正式版',
+  all: '隔离所有版本',
+}
+
+/** 单版本隔离：follow 跟随全局 / on 强制隔离 / off 强制共用存档。 */
+const instanceIsolation = computed(() => activeInstance.value?.id ?? '')
+
+const isolationChoice = ref<'follow' | 'on' | 'off'>('follow')
+
+const ISOLATION_OPTIONS = [
+  { value: 'follow', label: '跟随全局设置' },
+  { value: 'on', label: '开启隔离' },
+  { value: 'off', label: '关闭隔离' },
+]
+
+const isolationDesc = computed(() => {
+  if (isolationChoice.value === 'on') return '这个实例用自己的存档与内容目录'
+  if (isolationChoice.value === 'off') return '与系统里其它版本共用存档'
+  const global = GLOBAL_ISOLATION_LABEL[globalIsolation.value] ?? '关闭'
+  return `跟随全局：${global}`
 })
 
-/** 切换启动目标：写回界面偏好，主按钮立刻跟着变。 */
-async function saveExtras(patch: Partial<SettingsExtras>) {
-  const extras = readExtras(store.settings)
+/** 读隔离偏好（全局在 `isolation:global`，单版本在 `instance-settings:<id>`）。 */
+async function loadIsolation() {
   try {
-    await store.saveSettings(extrasPatch({ ...extras, ...patch }))
+    const raw = await kvGet('isolation:global')
+    const key = String(raw ?? '').trim()
+    if (key) globalIsolation.value = key
+  } catch {
+    globalIsolation.value = 'off'
+  }
+  const id = instanceIsolation.value
+  if (!id) {
+    isolationChoice.value = 'follow'
+    return
+  }
+  try {
+    const saved = await kvGet(`instance-settings:${id}`)
+    const parsed = saved ? (JSON.parse(saved) as Record<string, unknown>) : {}
+    const value = String(parsed.isolation ?? 'follow')
+    isolationChoice.value = value === 'on' || value === 'off' ? value : 'follow'
+  } catch {
+    isolationChoice.value = 'follow'
+  }
+}
+
+/** 写回单版本隔离：读改写整份 instance-settings，别把其它字段冲掉。 */
+async function setInstanceIsolation(value: string) {
+  const id = instanceIsolation.value
+  isolationChoice.value = value === 'on' || value === 'off' ? value : 'follow'
+  if (!id) return
+  try {
+    const raw = await kvGet(`instance-settings:${id}`)
+    const parsed = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+    parsed.isolation = isolationChoice.value
+    await call('kv_set', {
+      key: `instance-settings:${id}`,
+      value: JSON.stringify(parsed),
+    })
   } catch (e) {
     toast.error(t('bc.saveFailed', { error: (e as Error).message }))
   }
 }
 
-async function pickTarget(value: string) {
-  if (value.startsWith('inst:')) {
-    await saveExtras({ bedrockInstanceId: value.slice(5), bedrockInstance: '' })
-    void store.refreshBedrockMount(value.slice(5))
-    return
-  }
-  if (value.startsWith('pkg:')) {
-    await saveExtras({ bedrockInstanceId: '', bedrockInstance: value.slice(4) })
-  }
-}
+/* ------------------------------ 目录与挂载 ------------------------------ */
 
 /** 立即把实例目录挂成当前游戏数据（只挂载，不启动）。 */
 const mounting = ref(false)
@@ -101,8 +144,7 @@ async function mountNow() {
   if (!inst || mounting.value) return
   mounting.value = true
   try {
-    const state = await call<null | Record<string, unknown>>('bedrock_instance_mount', { id: inst.id })
-    void state
+    await call<null | Record<string, unknown>>('bedrock_instance_mount', { id: inst.id })
     await store.refreshBedrockMount(inst.id)
     toast.success(t('bc.mountDone'))
   } catch (e) {
@@ -112,7 +154,11 @@ async function mountNow() {
   }
 }
 
-/** 打开实例目录 / 本机包安装位置 / 游戏数据目录。 */
+/** 去「实例选择」：没选实例时唯一的去处。 */
+function goInstanceSelect() {
+  store.openSubPage({ kind: 'bedrockSelect' })
+}
+
 async function openDir(path: string | undefined) {
   if (!path) {
     toast.error(t('bc.pathNotReady'))
@@ -128,40 +174,21 @@ async function openDir(path: string | undefined) {
 onMounted(() => {
   void store.refreshBedrock()
   void store.refreshBedrockInstances()
+  void loadIsolation()
   for (const inst of store.bedrockInstances) void store.refreshBedrockMount(inst.id)
 })
 </script>
 
 <template>
   <div class="page-view active sub-page bedrock-sub-page">
-    <div
-      v-if="!store.bedrockInstances.length && !sortedPackages.length"
-      class="empty-state"
-    >
+    <div v-if="!store.bedrockInstances.length && !sortedPackages.length" class="empty-state">
       <AlxIcon name="info" :size="32" />
       <div>{{ t('bc.noBedrock') }}</div>
       <button type="button" class="btn-sub" @click="store.setView('download')">{{ t('bc.goDownload') }}</button>
     </div>
 
     <template v-else>
-      <!-- 启动目标 -->
-      <SettingGroup :title="t('bc.startTarget')" :collapsible="false">
-        <div class="setting-row">
-          <div class="setting-label">
-            {{ t('bc.launchVersion') }}
-            <div class="setting-desc">
-              {{ t('bc.launchVersionDesc') }}
-            </div>
-          </div>
-          <AlxSelect
-            :model-value="targetValue"
-            :options="targetOptions"
-            @update:model-value="pickTarget"
-          />
-        </div>
-      </SettingGroup>
-
-      <!-- 当前实例（只有启动目标选了实例才有这一组） -->
+      <!-- 当前实例：实例名 / 这个实例要拉起的商店包 / 实例目录 -->
       <SettingGroup v-if="activeInstance" :title="t('bc.currentInstance')" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
@@ -172,11 +199,77 @@ onMounted(() => {
         </div>
         <div class="setting-row">
           <div class="setting-label">
+            {{ t('bc.launchVersion') }}
+            <div class="setting-desc">
+              {{
+                activePackage
+                  ? `${channelLabel(activePackage.channel)} · ${packTypeLabel(activePackage)}`
+                  : t('bc.loading')
+              }}
+            </div>
+          </div>
+          <div class="row-buttons">
+            <span class="item-meta">{{ activePackage?.version ?? t('bc.loading') }}</span>
+            <button type="button" class="btn-sub" @click="openDir(activePackage?.installLocation)">
+              {{ t('bc.openInstallDir') }}
+            </button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
             {{ t('bc.instanceDir') }}
             <div class="setting-desc">{{ mount?.instanceDir || t('bc.loading') }}</div>
           </div>
+          <button type="button" class="btn-sub" @click="openDir(mount?.instanceDir)">{{ t('bc.openDir') }}</button>
+        </div>
+      </SettingGroup>
+
+      <!-- 没选实例：只能启动本机包，存档是系统共用的 -->
+      <SettingGroup v-else-if="activePackage" :title="t('bc.localVersion')" :collapsible="false">
+        <div class="setting-row">
+          <div class="setting-label">
+            {{ t('bc.versionCode') }}
+            <div class="setting-desc">{{ channelLabel(activePackage.channel) }} · {{ packTypeLabel(activePackage) }}</div>
+          </div>
           <div class="row-buttons">
-            <button type="button" class="btn-sub" @click="openDir(mount?.instanceDir)">{{ t('bc.openDir') }}</button>
+            <span class="item-meta">{{ activePackage.version }}</span>
+            <button type="button" class="btn-sub" @click="openDir(activePackage.installLocation)">
+              {{ t('bc.openInstallDir') }}
+            </button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            {{ t('bc.sharedSave') }}
+            <div class="setting-desc">系统里的存档，直接启动不走实例目录</div>
+          </div>
+          <button type="button" class="btn-sub" @click="goInstanceSelect">{{ t('bc.groupInstances') }}</button>
+        </div>
+      </SettingGroup>
+
+      <!-- 启动选项：这个实例用独立存档还是跟系统共用 -->
+      <SettingGroup v-if="activeInstance" title="启动选项" :collapsible="false">
+        <div class="setting-row">
+          <div class="setting-label">
+            版本隔离
+            <div class="setting-desc">{{ isolationDesc }}</div>
+          </div>
+          <AlxSelect
+            :model-value="isolationChoice"
+            :options="ISOLATION_OPTIONS"
+            @update:model-value="setInstanceIsolation"
+          />
+        </div>
+      </SettingGroup>
+
+      <!-- 游戏数据：挂载到哪个 LocalState -->
+      <SettingGroup v-if="activeInstance" title="游戏数据" :collapsible="false">
+        <div class="setting-row">
+          <div class="setting-label">
+            {{ t('bc.gameDataDir') }}
+            <div class="setting-desc">{{ mount?.localState || t('bc.loading') }}</div>
+          </div>
+          <div class="row-buttons">
             <button
               v-if="!mount?.active"
               type="button"
@@ -186,33 +279,22 @@ onMounted(() => {
             >
               {{ mounting ? t('bc.mounting') : t('bc.mountNow') }}
             </button>
+            <button type="button" class="btn-sub" @click="openDir(mount?.localState)">{{ t('bc.openDir') }}</button>
           </div>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            {{ t('bc.gameDataDir') }}
-            <div class="setting-desc">
-              {{ mount?.localState || t('bc.loading') }}
-            </div>
-          </div>
-          <button type="button" class="btn-sub" @click="openDir(mount?.localState)">{{ t('bc.openDir') }}</button>
         </div>
       </SettingGroup>
 
-      <!-- 本机版本 -->
-      <SettingGroup v-if="activePackage" :title="t('bc.localVersion')" :collapsible="false">
+      <!-- 本机版本：商店包本身的信息（选没选实例都显示） -->
+      <SettingGroup v-if="activeInstance && activePackage" :title="t('bc.localVersion')" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
             {{ t('bc.versionCode') }}
-            <div class="setting-desc">
-              {{ channelLabel(activePackage.channel) }} ·
-              {{ activePackage.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）' }}
-            </div>
+            <div class="setting-desc">{{ channelLabel(activePackage.channel) }} · {{ packTypeLabel(activePackage) }}</div>
           </div>
           <div class="row-buttons">
             <span class="item-meta">{{ activePackage.version }}</span>
             <button type="button" class="btn-sub" @click="openDir(activePackage.installLocation)">
-              {{ t('bc.openDir') }}
+              {{ t('bc.openInstallDir') }}
             </button>
           </div>
         </div>
@@ -222,7 +304,7 @@ onMounted(() => {
 </template>
 
 <style scoped>
-/* setting-row 右侧放两个按钮时保持一行、间距一致（与其它面板同一手感） */
+/* setting-row 右侧放按钮时保持一行、按钮不换行也不被压缩（与其它面板同一手感） */
 .row-buttons {
   display: flex;
   align-items: center;
@@ -230,8 +312,20 @@ onMounted(() => {
   flex-shrink: 0;
 }
 
-/* 启动目标下拉里有「实例 · 名称」，比全局设置的 200px 要宽一些才放得下 */
-.setting-row :deep(.alx-select) {
-  width: 300px;
+/* 按钮不换行、不被压成文字宽：左右留内边距才像个按钮 */
+.setting-row .btn-sub {
+  flex: 0 0 auto;
+  padding: 0 14px;
+  white-space: nowrap;
+}
+
+/* 路径这类长文本允许折行，别把右侧按钮挤出面板 */
+.setting-row > .setting-label {
+  min-width: 0;
+}
+
+.setting-row .setting-desc {
+  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 </style>
