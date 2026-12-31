@@ -755,6 +755,18 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .btn-launch .main-text { font-size: 18px; font-weight: 700; margin-bottom: 2px; }
 .btn-launch .sub-text { font-size: 12px; opacity: 0.6; }
 
+/* 启动中 / 运行中：同一个主按钮变成「结束启动 / 结束游戏」（尺寸完全一致，红色语义） */
+.btn-launch.btn-launch-stop {
+  background-color: transparent;
+  color: var(--danger);
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+}
+.btn-launch.btn-launch-stop:hover {
+  opacity: 1;
+  background: rgba(217, 48, 37, 0.08);
+  border-color: var(--danger);
+}
+
 .sub-buttons { display: flex; gap: 12px; }
 .btn-sub {
   flex: 1;
@@ -1473,7 +1485,8 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .setting-textarea {
   width: 100%;
   min-height: 72px;
-  resize: vertical;
+  /* 固定高度：不允许拖动改变尺寸（多行输入只在内部滚动） */
+  resize: none;
   border: 1px solid var(--border-light);
   border-radius: 4px;
   padding: 8px 12px;
