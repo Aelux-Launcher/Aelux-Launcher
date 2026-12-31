@@ -762,6 +762,7 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
    启动进度面板与常规面板共用这一行，位置固定在侧栏最下方。 */
 .launch-actions {
   display: flex;
+  align-items: center;
   gap: 12px;
   width: 100%;
   margin-top: auto;
@@ -2342,9 +2343,10 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   100% { transform: scale(1); }
 }
 
-/* 结束游戏（首页动作区，游戏运行中显示）：
-   与「实例选择 / 版本设置」同一行、同一尺寸，红色文字提示危险，
-   不再是横贯整行的红色大条（那版太大、也太抢眼） */
+/* 结束游戏（首页动作区）：
+   启动中 → 整行宽的「结束启动」（.is-wide），独占这一排；
+   启动成功 / 运行中 → 收成右下角圆形图标按钮（.btn-stop-icon），与
+   「实例选择 / 版本设置」同一排、同一 40px 高度对齐。 */
 .btn-sub.btn-stop {
   display: inline-flex;
   align-items: center;
@@ -2352,6 +2354,10 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   gap: 6px;
   color: var(--danger);
   border-color: color-mix(in srgb, var(--danger) 42%, transparent);
+}
+.btn-sub.btn-stop.is-wide {
+  flex: 1 1 100%;
+  width: 100%;
 }
 .btn-sub.btn-stop:hover {
   background: rgba(217, 48, 37, 0.07);
@@ -2361,6 +2367,35 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .btn-sub.btn-stop:active {
   transform: scale(0.98);
   background: rgba(217, 48, 37, 0.13);
+}
+
+/* 圆形结束按钮：只有图标，直径与动作行按钮同高，避免把一排按钮挤变形 */
+.btn-stop-icon {
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--danger) 42%, transparent);
+  border-radius: 50%;
+  background-color: transparent;
+  color: var(--danger);
+  cursor: pointer;
+  font-family: inherit;
+  transition:
+    background-color var(--alx-dur-hover),
+    border-color var(--alx-dur-hover),
+    transform var(--alx-dur-in);
+}
+.btn-stop-icon:hover {
+  background-color: rgba(217, 48, 37, 0.07);
+  border-color: var(--danger);
+}
+.btn-stop-icon:active {
+  transform: scale(0.96);
+  background-color: rgba(217, 48, 37, 0.13);
 }
 
 

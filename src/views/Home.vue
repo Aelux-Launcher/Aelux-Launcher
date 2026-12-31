@@ -450,26 +450,33 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- 底部动作行：结束启动 / 结束游戏（当前实例）+ 实例选择 + 版本设置。
-           启动进度面板与常规面板共用这一行，位置固定在页面最下方。 -->
+      <!-- 底部动作行：
+           启动中 → 只有一行「结束启动」，占满整行（不与实例选择 / 版本设置挤一排）；
+           启动成功 / 已运行 → 实例选择 + 版本设置，结束游戏收成右下角圆形图标按钮，与这一排对齐。 -->
       <div class="launch-actions">
         <button
-          v-if="stopTarget"
+          v-if="stopIsLaunch"
           type="button"
-          class="btn-sub btn-stop"
+          class="btn-sub btn-stop is-wide"
           @click="handleStopGame"
         >
           <AlxIcon name="power" :size="14" />
-          <span>{{
-            stopIsLaunch
-              ? '结束启动'
-              : runningCount > 1
-                ? `结束游戏 ×${runningCount}`
-                : '结束游戏'
-          }}</span>
+          <span>结束启动</span>
         </button>
-        <button type="button" class="btn-sub" @click="openSelect">实例选择</button>
-        <button type="button" class="btn-sub" @click="openInstanceSetup">版本设置</button>
+        <template v-else>
+          <button type="button" class="btn-sub" @click="openSelect">实例选择</button>
+          <button type="button" class="btn-sub" @click="openInstanceSetup">版本设置</button>
+          <button
+            v-if="stopTarget"
+            type="button"
+            class="btn-stop-icon"
+            :title="runningCount > 1 ? `结束游戏（${runningCount} 个进程）` : '结束游戏'"
+            :aria-label="runningCount > 1 ? `结束游戏（${runningCount} 个进程）` : '结束游戏'"
+            @click="handleStopGame"
+          >
+            <AlxIcon name="power" :size="16" />
+          </button>
+        </template>
       </div>
     </div>
 
