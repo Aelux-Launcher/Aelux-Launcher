@@ -125,13 +125,6 @@ async function openDir(path: string | undefined) {
   }
 }
 
-/** 管理这个实例的内容（世界 / 资源包 / 行为包 / 模组）。 */
-function manageContent() {
-  const inst = activeInstance.value
-  if (!inst) return
-  void store.routerPush(`/bedrock/${inst.id}/worlds`)
-}
-
 onMounted(() => {
   void store.refreshBedrock()
   void store.refreshBedrockInstances()
@@ -179,69 +172,49 @@ onMounted(() => {
         </div>
         <div class="setting-row">
           <div class="setting-label">
-            {{ t('bc.saveIsolation') }}
-            <div class="setting-desc">{{ t('bc.saveIsolationDesc') }}</div>
-          </div>
-          <span class="item-meta">
-            {{ mount?.active ? t('bc.isolationActive') : mount ? t('bc.isolationPending') : t('bc.loading') }}
-          </span>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
             {{ t('bc.instanceDir') }}
             <div class="setting-desc">{{ mount?.instanceDir || t('bc.loading') }}</div>
           </div>
           <div class="row-buttons">
             <button type="button" class="btn-sub" @click="openDir(mount?.instanceDir)">{{ t('bc.openDir') }}</button>
             <button
+              v-if="!mount?.active"
               type="button"
               class="btn-sub"
-              :disabled="mounting || mount?.active"
+              :disabled="mounting || !mount"
               @click="mountNow"
             >
-              {{ mount?.active ? t('bc.mounted') : mounting ? t('bc.mounting') : t('bc.mountNow') }}
+              {{ mounting ? t('bc.mounting') : t('bc.mountNow') }}
             </button>
           </div>
         </div>
         <div class="setting-row">
           <div class="setting-label">
             {{ t('bc.gameDataDir') }}
-            <div class="setting-desc">{{ mount?.localState || t('bc.loading') }}</div>
+            <div class="setting-desc">
+              {{ mount?.localState || t('bc.loading') }}
+            </div>
           </div>
-          <div class="row-buttons">
-            <button type="button" class="btn-sub" @click="openDir(mount?.localState)">{{ t('bc.openDir') }}</button>
-            <button type="button" class="btn-sub" @click="manageContent">{{ t('bc.manageContentAction') }}</button>
-          </div>
+          <button type="button" class="btn-sub" @click="openDir(mount?.localState)">{{ t('bc.openDir') }}</button>
         </div>
       </SettingGroup>
 
       <!-- 本机版本 -->
       <SettingGroup v-if="activePackage" :title="t('bc.localVersion')" :collapsible="false">
         <div class="setting-row">
-          <div class="setting-label">{{ t('bc.channel') }}</div>
-          <span class="item-meta">{{ channelLabel(activePackage.channel) }}</span>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">{{ t('bc.versionCode') }}</div>
-          <span class="item-meta">{{ activePackage.version }}</span>
-        </div>
-        <div class="setting-row">
           <div class="setting-label">
-            {{ t('bc.packageType') }}
+            {{ t('bc.versionCode') }}
             <div class="setting-desc">
-              {{ activePackage.gdk ? t('bc.gdkPackageDesc') : t('bc.uwpPackage') }}
+              {{ channelLabel(activePackage.channel) }} ·
+              {{ activePackage.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）' }}
             </div>
           </div>
-          <span class="item-meta">{{ activePackage.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）' }}</span>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            {{ t('bc.installLocation') }}
-            <div class="setting-desc">{{ activePackage.installLocation }}</div>
+          <div class="row-buttons">
+            <span class="item-meta">{{ activePackage.version }}</span>
+            <button type="button" class="btn-sub" @click="openDir(activePackage.installLocation)">
+              {{ t('bc.openDir') }}
+            </button>
           </div>
-          <button type="button" class="btn-sub" @click="openDir(activePackage.installLocation)">
-            {{ t('bc.openDir') }}
-          </button>
         </div>
       </SettingGroup>
     </template>

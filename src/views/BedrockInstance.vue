@@ -101,8 +101,16 @@ async function loadAll() {
   await store.refreshBedrockContentAll(props.instanceId)
 }
 
-async function reloadCurrent() {
-  await store.refreshBedrockContent(props.instanceId, kind.value, true)
+/** 这一类内容在下载页对应的分类（模组没有线上分类，就不给下载入口）。 */
+const BEDROCK_DL_CAT: Partial<Record<BedrockContentKind, string>> = {
+  worlds: 'bc-world',
+  resourcepacks: 'bc-resourcepack',
+  behaviorpacks: 'bc-behaviorpack',
+}
+const downloadCat = computed(() => BEDROCK_DL_CAT[kind.value] ?? '')
+
+function goDownload() {
+  if (downloadCat.value) void store.routerPush(`/download/${downloadCat.value}`)
 }
 
 onMounted(loadAll)
@@ -194,35 +202,27 @@ function subText(item: BedrockContentItem): string {
     </div>
 
     <template v-else>
-      <!-- 实例抬头：名字 + 版本，避免进了内容页不知道看的是哪个实例 -->
-      <div class="bedrock-content-head">
-        <span class="bedrock-content-name">{{ instance.name }}</span>
-        <span class="bedrock-content-ver">{{ instance.version || t('bc.bedrockFallback') }}</span>
-      </div>
-
-      <!-- 搜索 + 工具行（与实例各管理页同一套版式） -->
+      <!-- 搜索 + 工具行（与 Java 版模组/世界管理同一套版式） -->
       <div class="panel-toolbar">
         <AlxSearchBar v-model="query" :placeholder="t('bc.searchPlaceholder')" />
         <div class="panel-actions">
-          <button type="button" class="btn-sub" :disabled="loading" @click="reloadCurrent">
-            {{ t('common.refresh') }}
-          </button>
           <button type="button" class="btn-sub" @click="openDir(kind)">{{ t('bc.openFolder') }}</button>
           <button type="button" class="btn-sub" :disabled="importing" @click="importFiles">
             {{ importing ? t('bc.importing') : t('bc.importLabel', { label: t(current.acceptLabel) }) }}
           </button>
+          <button v-if="downloadCat" type="button" class="btn-sub" @click="goDownload">
+            {{ t('bc.downloadContent') }}
+          </button>
         </div>
       </div>
 
-      <SettingGroup class="bedrock-content-group" title="" :collapsible="false">
-        <template #head>
-          <div class="bedrock-content-kind">
-            <AlxIcon :name="current.icon" :size="16" />
-            <span>{{ t(current.label) }}</span>
-            <span class="bedrock-content-count">{{ t('bc.itemCount', { n: rows.length }) }}</span>
-          </div>
-        </template>
-
+      <!-- 内容列表：标题就是当前这一类，右侧是条数 -->
+      <SettingGroup
+        class="mod-list-group"
+        :title="t(current.label)"
+        :collapsible="false"
+        :extra="t('bc.itemCount', { n: rows.length })"
+      >
         <div v-if="rows.length === 0" class="empty-state">
           <AlxIcon :name="current.icon" :size="32" />
           <span>{{ loading ? t('bc.reading') : t(current.empty) }}</span>
@@ -270,6 +270,7 @@ function subText(item: BedrockContentItem): string {
               </div>
             </div>
 
+            <!-- 行末操作：hover 淡入，与 Java 版模组行同一套图标 -->
             <div class="mod-row-actions">
               <button
                 v-if="item.kind === 'mods'"
@@ -278,7 +279,7 @@ function subText(item: BedrockContentItem): string {
                 :title="item.enabled ? t('bc.disableHint') : t('bc.enableHint')"
                 @click.stop="toggleEnabled(item)"
               >
-                <AlxIcon :name="item.enabled ? 'power' : 'check'" :size="16" />
+                <AlxIcon :name="item.enabled ? 'minus' : 'check'" :size="16" />
               </button>
               <button
                 type="button"
@@ -305,40 +306,5 @@ function subText(item: BedrockContentItem): string {
 </template>
 
 <style scoped>
-.bedrock-content-head {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 12px;
-  min-width: 0;
-}
-
-.bedrock-content-name {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-main);
-}
-
-.bedrock-content-ver {
-  font-size: 12px;
-  color: var(--text-sub);
-}
-
-.bedrock-content-group :deep(.setting-group-body) > .resource-item + .resource-item {
-  margin-top: 8px;
-}
-
-/* 卡片头：当前这一类 + 条数（切换交给左侧栏，页内不再重复一排分段按钮） */
-.bedrock-content-kind {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--text-sub);
-}
-
-.bedrock-content-count {
-  color: var(--text-sub);
-  opacity: 0.75;
-}
+/* 行间距与行末操作样式统一走 theme.css 的 .mod-list-group / .mod-row */
 </style>

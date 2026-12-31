@@ -509,6 +509,17 @@ onMounted(() => {
   }
 })
 
+// 进入基岩版分节时确保本机包清单是最新的（store 里已有就不重复探测）
+watch(
+  section,
+  (s) => {
+    if (s === 'bedrock' && store.bedrockPackages.length === 0 && !store.bedrockLoading) {
+      void store.refreshBedrock()
+    }
+  },
+  { immediate: true },
+)
+
 /** 打开 Java 所在文件夹（不修改任何配置）。 */
 function revealJava(j: JavaEntry) {
   void call('open_folder_in_explorer', { path: j.path }).catch(() => toast.error('无法打开所在文件夹'))
@@ -1169,7 +1180,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             默认通道
-            <div class="setting-desc">进下载页默认选中的通道，页内随时能切</div>
+            <div class="setting-desc">下载页默认选中的通道</div>
           </div>
           <AlxSelect
             :model-value="extras.bedrockChannel"
@@ -1189,20 +1200,14 @@ async function clearDownloadCache() {
       </SettingGroup>
 
       <SettingGroup title="本机已装" :collapsible="false">
-        <div class="setting-row">
-          <div class="setting-label">
-            安装方式
-            <div class="setting-desc">
-              UWP 包直接装到本机；GDK 包需商店授权，下载页点「通过商店安装」即可。
-            </div>
-          </div>
-          <button type="button" class="btn-download btn-ghost" @click="store.refreshBedrock()">重新检测</button>
-        </div>
         <div v-if="store.bedrockLoading" class="setting-row">
           <div class="setting-label"><div class="setting-desc">正在读取本机基岩版…</div></div>
         </div>
         <div v-else-if="!store.bedrockPackages.length" class="setting-row">
-          <div class="setting-label"><div class="setting-desc">本机没有检测到已装的基岩版</div></div>
+          <div class="setting-label">没有检测到基岩版</div>
+          <button type="button" class="btn-download btn-ghost" @click="store.refreshBedrock()">
+            重新检测
+          </button>
         </div>
         <div v-for="p in store.bedrockPackages" :key="p.packageFamily" class="setting-row">
           <div class="setting-label">

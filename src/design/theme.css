@@ -1308,6 +1308,12 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 }
 .setting-row:last-child { border-bottom: none; }
 .setting-row .setting-label { min-width: 0; }
+/* 右侧控件（按钮 / 状态 / 按钮组）不参与压缩：长路径只挤左侧，别把按钮挤成两行 */
+.setting-row > .btn-sub,
+.setting-row > .btn-download,
+.setting-row > .item-meta,
+.setting-row > .row-buttons,
+.setting-row > .setting-controls { flex: none; white-space: nowrap; }
 .setting-row .setting-desc { font-size: 12px; color: var(--text-sub); margin-top: 2px; }
 
 /* 标题行：标题 + 说明感叹号 */
