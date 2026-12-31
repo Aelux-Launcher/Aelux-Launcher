@@ -840,6 +840,8 @@ export const useAppStore = defineStore('app', () => {
 
     // 内核事件订阅（下载进度 / 启动日志），失败不影响启动
     void subscribeCoreEvents()
+    // 运行状态轮询兜底（事件不可达时仍能拿到运行态与退出）
+    ensureRunningPoll()
 
     // 版本信息：启动器版本来自 Tauri 运行时，内核版本来自内核命令
     try {
@@ -947,8 +949,19 @@ export const useAppStore = defineStore('app', () => {
       }
     } catch (e) {
       updateState.value = 'idle'
-      updateError.value = (e as Error).message
-      if (!silent) toast.warning(`检查更新失败：${(e as Error).message}`)
+      const message = (e as Error).message
+      updateError.value = message
+      // 「所有源都没有该渠道的版本」是正常情况（例如正式版还没发布），不是检查失败：
+      // 以前统一弹红色警告，用户会以为网络或配置坏了。
+      const noRelease = /没有可用的更新版本|还没有.{0,6}渠道的发布|清单中没有/.test(message)
+      if (noRelease) {
+        if (!silent) {
+          const channelLabel = extras.updateChannel === 'dev' ? '开发版' : '正式版'
+          toast.info(`当前${channelLabel}渠道暂无新的更新包`)
+        }
+      } else if (!silent) {
+        toast.warning(`检查更新失败：${message}`)
+      }
     }
   }
 
@@ -1075,8 +1088,11 @@ export const useAppStore = defineStore('app', () => {
       error: null,
     }
     try {
-      // 内核在游戏窗口出现（或兜底超时）后才返回，期间由事件流推进进度
+      // 进程往往是「先出现、窗口后出现」：1s 轮询确保面板不会长时间停在启动中
+      startLaunchPoll(id)
+      // 内核在游戏窗口出现（或兜底超时）后才返回，期间由轮询 / 事件流推进进度
       const outcome = await call<LaunchOutcome>('launch_instance', { id })
+      stopLaunchPoll()
       runningInstances.value = [
         ...runningInstances.value.filter((r) => r.instanceId !== id),
         { instanceId: id, pid: outcome.pid },
@@ -1097,6 +1113,7 @@ export const useAppStore = defineStore('app', () => {
       void refreshInstances().catch(() => {})
       return { ok: true, pid: outcome.pid }
     } catch (e) {
+      stopLaunchPoll()
       const message = (e as Error).message
       // 用户主动取消不算失败：面板已由 stopInstance 收起
       if (cancelledLaunches.has(id)) return { ok: false, cancelled: true, error: message }
@@ -1114,6 +1131,7 @@ export const useAppStore = defineStore('app', () => {
 
   /** 关闭启动进度（失败弹窗关闭后调用）：面板回到常规启动页。 */
   function dismissLaunch() {
+    stopLaunchPoll()
     if (launchDismissTimer !== null) {
       clearTimeout(launchDismissTimer)
       launchDismissTimer = null
@@ -1174,8 +1192,13 @@ export const useAppStore = defineStore('app', () => {
       if (ok) {
         intentionallyKilled.add(id)
         runningInstances.value = runningInstances.value.filter((r) => r.instanceId !== id)
-        toast.success('已结束游戏进程')
-      } else if (!launching) {
+        // 取消启动与结束运行中的游戏是两件事，提示文案不能混（否则「还没进去就提示结束游戏」）
+        toast.success(launching ? '已取消启动' : '已结束游戏进程')
+      } else if (launching) {
+        // 进程已经拉起、取消窗口已过：如实提示并同步一次运行列表，别让界面停在假状态
+        toast.warning('游戏进程已拉起，无法取消启动')
+        void refreshRunningInstances()
+      } else {
         toast.info('当前没有正在运行的游戏')
       }
       return ok || launching
@@ -1191,6 +1214,86 @@ export const useAppStore = defineStore('app', () => {
       runningInstances.value = await call<RunningGame[]>('running_instances')
     } catch {
       runningInstances.value = []
+    }
+  }
+
+  /* --------------------------- 运行状态轮询兜底 ---------------------------
+   * 内核事件（LaunchProgress / GameExited）在本机 Tauri 2 + WebView2 组合下
+   * 前端收不到（Rust 侧 emit 成功、JS 监听已注册但回调不触发），
+   * 因此运行态改以 `running_instances` 轮询为准：
+   *   - 启动中 1s 轮询：进程一出现立刻把面板切到「启动完成」，不再干等内核返回；
+   *   - 空闲 4s 轮询：玩家在游戏里自己退出时也能清掉「游戏运行中」并执行可见性策略。
+   * 事件若恢复，两条链路只会重复确认同一状态，不会互相打架。
+   */
+
+  let runningPollTimer: ReturnType<typeof setInterval> | null = null
+
+  async function pollRunningOnce(): Promise<void> {
+    if (!isTauri) return
+    let list: RunningGame[]
+    try {
+      list = await call<RunningGame[]>('running_instances')
+    } catch {
+      return
+    }
+    const before = runningInstances.value
+    const stillRunning = (id: string) => list.some((r) => r.instanceId === id)
+
+    // 启动中：进程已拉起 → 面板改成「已拉起，等待游戏窗口」，
+    // 成功与否仍由内核返回（进程起来后秒退的情况不会被误报成功）。
+    const state = launchProgress.value
+    if (
+      state &&
+      !state.done &&
+      !cancelledLaunches.has(state.instanceId) &&
+      stillRunning(state.instanceId) &&
+      state.stage !== 'spawn'
+    ) {
+      launchProgress.value = {
+        ...state,
+        stage: 'spawn',
+        message: '游戏进程已拉起，等待窗口出现',
+      }
+      pushLaunchLog(`[启动] ${state.instanceId} 进程已拉起`)
+    }
+
+    // 运行中 → 已消失：玩家自己在游戏里退出（主动结束的不再重复提示）
+    const gone = before.filter((r) => !stillRunning(r.instanceId))
+    runningInstances.value = list
+    for (const g of gone) {
+      if (intentionallyKilled.delete(g.instanceId)) continue
+      if (cancelledLaunches.delete(g.instanceId)) continue
+      pushLaunchLog(`[启动] ${g.instanceId} 已退出`)
+      void applyLauncherVisibility('on-game-exit')
+    }
+  }
+
+  /** 启动轮询（幂等：窗口 focus / init 重复调用不会叠加定时器）。 */
+  function ensureRunningPoll() {
+    if (!isTauri || runningPollTimer !== null) return
+    runningPollTimer = setInterval(() => {
+      void pollRunningOnce()
+    }, 4000)
+  }
+
+  /** 启动期高频轮询（1s）；结束或失败后回到 4s 常态。 */
+  let launchPollTimer: ReturnType<typeof setInterval> | null = null
+  function startLaunchPoll(id: string) {
+    stopLaunchPoll()
+    launchPollTimer = setInterval(() => {
+      const state = launchProgress.value
+      // 面板已收起 / 已结束 / 已取消：停止高频轮询
+      if (!state || state.instanceId !== id || state.done || cancelledLaunches.has(id)) {
+        stopLaunchPoll()
+        return
+      }
+      void pollRunningOnce()
+    }, 1000)
+  }
+  function stopLaunchPoll() {
+    if (launchPollTimer !== null) {
+      clearInterval(launchPollTimer)
+      launchPollTimer = null
     }
   }
 
@@ -2182,28 +2285,44 @@ export const useAppStore = defineStore('app', () => {
     const extras = readExtras(next)
     const cacheDir =
       extras.cacheFolderMode === 'custom' ? (extras.cacheFolderPath ?? '').trim() : ''
-    // 窗口大小：全屏走 gameFullscreen，自定义取界面输入值，其余档位用默认尺寸
+    // 窗口大小：全屏走 gameFullscreen；「与启动器一致」取当前启动器窗口的实际尺寸；
+    // 自定义取界面输入值；其余档位用默认尺寸
     const customSize = extras.windowSize === 'custom'
+    const followLauncher = extras.windowSize === 'launcher'
     const gameFullscreen = extras.windowSize === 'fullscreen'
-    // JVM / 游戏参数按行拆分（内核按数组逐条追加）
-    const splitLines = (text: string) =>
+    const launcherWidth = Math.round(typeof window === 'undefined' ? 0 : window.innerWidth)
+    const launcherHeight = Math.round(typeof window === 'undefined' ? 0 : window.innerHeight)
+    const gameWidth = customSize
+      ? (extras.windowWidth ?? 854)
+      : followLauncher && launcherWidth >= 320
+        ? launcherWidth
+        : 854
+    const gameHeight = customSize
+      ? (extras.windowHeight ?? 480)
+      : followLauncher && launcherHeight >= 240
+        ? launcherHeight
+        : 480
+    // JVM / 游戏参数：一行一个参数，也允许用空格分隔（内核按数组逐条追加）
+    const splitArgs = (text: string) =>
       text
-        .split('\n')
-        .map((line) => line.trim())
-        .filter((line) => line.length > 0)
+        .split(/[\r\n]+/)
+        .flatMap((line) => line.split(/\s+/))
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0)
     await Promise.all([
       call('kv_set', { key: 'settings', value: JSON.stringify(next) }),
       call('save_config', {
         config: {
-          theme: 'light',
+          theme: theme.value === 'dark' ? 'dark' : theme.value === 'light' ? 'light' : 'system',
           language: 'zh-CN',
           javaPath: next.javaPath,
+          // 最小堆不超过实际分配值（原先恒等于 512，分配低于 512 时两者互相打架）
           memoryMinMb: Math.min(512, Math.max(128, next.memoryMb)),
           memoryMaxMb: Math.max(512, next.memoryMb),
-          jvmArgs: splitLines(extras.jvmArgs ?? ''),
-          gameArgs: splitLines(extras.gameArgs ?? ''),
-          gameWidth: customSize ? (extras.windowWidth ?? 854) : 854,
-          gameHeight: customSize ? (extras.windowHeight ?? 480) : 480,
+          jvmArgs: splitArgs(extras.jvmArgs ?? ''),
+          gameArgs: splitArgs(extras.gameArgs ?? ''),
+          gameWidth,
+          gameHeight,
           gameFullscreen,
           downloadConcurrency: extras.maxParallel,
           fileSource: extras.fileSource,

@@ -218,6 +218,18 @@ const launchPct = computed(() => {
   return Math.min(100, Math.round((state.current / state.total) * 100))
 })
 
+/**
+ * 没有真实进度数字时（内核只在「补齐文件」等阶段回传 current/total，
+ * 准备阶段 current 一直是 0）不假装 0%，改走不确定进度条，
+ * 否则玩家会看到一条 40 秒不动的空进度条。
+ */
+const launchIndeterminate = computed(() => {
+  const state = launch.value
+  if (!state) return false
+  if (state.done) return false
+  return state.total <= 0 || state.current <= 0
+})
+
 const launchTargetName = computed(() => {
   const id = launch.value?.instanceId
   return store.instances.find((i) => i.id === id)?.name ?? id ?? ''
@@ -311,14 +323,14 @@ onMounted(() => {
           </div>
           <div class="launch-hero-title">{{ launchTitle }}</div>
           <div class="launch-hero-name" :title="launchTargetName">{{ launchTargetName }}</div>
-          <div class="progress-track launch-hero-bar">
-            <div class="progress-fill" :style="{ width: `${launchPct}%` }" />
+          <div class="progress-track launch-hero-bar" :class="{ 'is-indeterminate': launchIndeterminate }">
+            <div class="progress-fill" :style="{ width: launchIndeterminate ? '100%' : `${launchPct}%` }" />
           </div>
           <div class="launch-info">
             <div class="launch-info-row">
               <span class="k">当前步骤</span>
               <span class="v" :title="launch?.message || launchStageLabel">
-                {{ launch?.message || launchStageLabel }}
+                {{ launchStageLabel }}
               </span>
             </div>
             <div class="launch-info-row">
@@ -327,7 +339,7 @@ onMounted(() => {
             </div>
             <div class="launch-info-row">
               <span class="k">启动进度</span>
-              <span class="v">{{ launchPct }} %</span>
+              <span class="v">{{ launchIndeterminate ? '启动中' : `${launchPct} %` }}</span>
             </div>
           </div>
           <!-- 结束游戏：跟在信息行下方居中，不再用右下角浮标遮挡其他控件 -->

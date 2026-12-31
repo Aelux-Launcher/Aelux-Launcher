@@ -1239,6 +1239,8 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 }
 .setting-memory-value { text-align: right; flex: none; }
 .setting-row-bar { padding: 0 16px 16px; }
+/* 整行提示（如「分配内存超过可用内存」）：不占左右两栏，紧贴上一行下方 */
+.setting-row.setting-row-warn { padding: 0 16px 14px; }
 .memory-bar {
   width: 100%;
   height: 8px;
@@ -1395,6 +1397,8 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   gap: 12px;
   margin: auto -40px 0;
   padding: 16px 40px 24px;
+  /* 贴底动作条必须有实底背景：否则列表最后一行会从按钮下方透出来，看起来像被遮住 */
+  background: var(--bg-color);
 }
 .setting-actions .btn-download {
   height: 40px;
@@ -1699,6 +1703,18 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   border-radius: 3px;
   background: var(--text-main);
   transition: width var(--alx-dur-check) linear;
+}
+
+/* 不确定进度：内核还没给出真实数字时（准备阶段）用来回滑动的一段色块，
+   代替一条 40 秒不动的空进度条。 */
+.progress-track.is-indeterminate .progress-fill {
+  width: 38% !important;
+  animation: alx-progress-indeterminate 1.15s ease-in-out infinite;
+  transition: none;
+}
+@keyframes alx-progress-indeterminate {
+  0%   { margin-left: -38%; }
+  100% { margin-left: 100%; }
 }
 
 /* ---------------- 版本设置各管理面板（模组 / 资源包 / 世界 / 原理图） ----------------
@@ -2350,19 +2366,25 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   background: rgba(217, 48, 37, 0.13);
 }
 
-/* 结束游戏（启动进度面板，信息行下方居中）：弱化呈现，避免抢过启动主视觉 */
+/* 结束游戏（启动进度面板，信息行下方居中）：
+   与应用内其他次级按钮（`.btn-sub`）同一规格——40px 高、6px 圆角、13px 字号，
+   不再是小胶囊（那版只有 6px 上下内边距、12.5px 字，视觉上明显比标准按钮小一圈） */
 .launch-stop {
   margin-top: 26px;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border: 1px solid var(--border-light);
-  border-radius: 999px;
+  justify-content: center;
+  gap: 7px;
+  min-width: 132px;
+  height: 40px;
+  padding: 0 22px;
+  border: 1px solid color-mix(in srgb, var(--danger) 42%, transparent);
+  border-radius: 6px;
   background: transparent;
-  color: var(--text-sub);
+  color: var(--danger);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
   transition: background var(--alx-dur-hover) ease, border-color var(--alx-dur-hover) ease,
     color var(--alx-dur-hover) ease, transform var(--alx-dur-hover) ease;
@@ -2370,9 +2392,13 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .launch-stop:hover {
   color: var(--danger);
   border-color: var(--danger);
-  background: rgba(217, 48, 37, 0.06);
+  background: rgba(217, 48, 37, 0.07);
 }
-.launch-stop:active { transform: scale(0.97); }
+.launch-stop:active {
+  transform: scale(0.98);
+  background: rgba(217, 48, 37, 0.13);
+}
+.launch-stop:disabled { opacity: 0.55; cursor: default; }
 
 /* 安装失败提示卡片（任务管理页） */
 .install-error-card {
