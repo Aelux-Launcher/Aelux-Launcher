@@ -12,6 +12,7 @@
  * 失败原因原样回显，不做假成功。
  */
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { call } from '../../lib/bridge'
 import { confirmDialog } from '../../lib/dialog'
 import { toast } from '../../lib/toast'
 import AlxIcon from '../../components/AlxIcon.vue'
@@ -27,11 +28,25 @@ import {
   stopOnline,
   useOnline,
 } from './useOnline'
+import {
+  PROVIDER_HINT,
+  PROVIDER_LABEL,
+  setFrpProvider,
+  useFrp,
+  type FrpProvider,
+} from './useFrp'
 
 const store = useAppStore()
 const { runtime, busy, logs, statusError, onlineActive } = useOnline()
 /** 刚点下启动、还没拿到结果：这段时间不轮询，也不让按钮变成「停止」。 */
 const starting = ref(false)
+
+/**
+ * 联机方式：只有两大类。
+ * - `p2p`   EasyTier 组网（不用公网服务器，两端装同一个房间码）
+ * - `frp`   隧道穿透（一台有公网的服务端起中转，SakuraFrp / OpenFrp / 自建 frps）
+ */
+const mode = ref<'p2p' | 'frp'>('p2p')
 
 /* ------------------------------- 运行环境 ------------------------------- */
 
@@ -62,7 +77,6 @@ const code = ref('')
 const target = ref('')
 /** 中继 / 对等节点（留空 = 只在同一局域网内靠广播互找）。 */
 const relay = ref('')
-const relaySaving = ref(false)
 /** 是否提权启动：必须开才能建虚拟网卡；关掉只用于排障（进程会立刻退出）。 */
 const elevate = ref(true)
 
@@ -84,15 +98,14 @@ const canStart = computed(() => {
   return !onlineActive.value && !starting.value
 })
 
-/** 参数预览：与 Rust 侧 build_args 保持一致，方便排障时直接在命令行复现。 */
-const commandPreview = computed(() => {
+/** 参数预览：与 Rust 侧 build_args 保持一致，方便排障时直接在命令行复现。 */const commandPreview = computed(() => {
   const c = normalizeCode(code.value) || 'CODE'
   const parts = [
     'easytier-core.exe',
     `--network-name aelux-${c.toLowerCase()}`,
     `--network-secret ${c}`,
   ]
-  if (relay.value.trim()) parts.push(`-p ${relay.value.trim()}`)
+  if (nodeAddr.value) parts.push(`-p ${nodeAddr.value}`)
   parts.push('--use-smoltcp true', '--enable-kcp-proxy true', '--dhcp')
   if (role.value === 'host') parts.push('--proxy-networks <本机局域网网段>')
   else if (target.value.trim()) parts.push(`--port-forward tcp://127.0.0.1:25565/${target.value.trim()}`)
@@ -120,7 +133,7 @@ async function handleStart() {
     const st = await startOnline({
       roomId: pendingRoomId.value,
       roomCode,
-      relay: relay.value.trim() || undefined,
+      relay: nodeAddr.value || undefined,
       role: role.value,
       target: role.value === 'guest' ? target.value.trim() : undefined,
       elevate: elevate.value,
@@ -145,18 +158,79 @@ async function handleStop() {
   }
 }
 
-/** 保存中继地址（只存本地 KV，不改代码）。 */
-async function handleSaveRelay() {
-  if (relaySaving.value) return
-  relaySaving.value = true
+/** 记一个节点：只存本机，不动代码；作者自己的节点也走同一张表。 */
+const nodes = ref<{ name: string; addr: string }[]>([])
+/** 当前选择：空 = 局域网直连；`__custom__` = 手填；其他 = 节点地址。 */
+const nodeSel = ref('')
+const nodeCustom = ref('')
+const NODES_KEY = 'online-nodes'
+
+/** 实际传给内核的中继地址。 */
+const nodeAddr = computed(() =>
+  nodeSel.value === '__custom__' ? nodeCustom.value.trim() : nodeSel.value,
+)
+
+/** 节点名直接用地址：去掉协议前缀，一眼能认出是哪台。 */
+function nodeName(addr: string) {
+  return addr.replace(/^[a-z]+:\/\//i, '')
+}
+
+async function loadNodes() {
   try {
-    await store.saveRoomServer(relay.value)
-    relay.value = store.roomServer
-    toast.success(store.roomServer ? '中继地址已保存' : '已清空中继地址')
-  } catch (e) {
-    toast.error(`保存失败：${String(e)}`)
-  } finally {
-    relaySaving.value = false
+    const raw = await call<string | null>('kv_get', { key: NODES_KEY })
+    const list = raw ? (JSON.parse(raw) as { name: string; addr: string }[]) : []
+    nodes.value = Array.isArray(list) ? list.filter((n) => n && n.addr) : []
+  } catch {
+    nodes.value = []
+  }
+  // 老版本只存过一个中继地址：带进列表，省得重填
+  const saved = relay.value.trim()
+  if (!nodes.value.length && saved) nodes.value = [{ name: nodeName(saved), addr: saved }]
+  if (saved && nodes.value.some((n) => n.addr === saved)) nodeSel.value = saved
+  else if (saved) {
+    nodeSel.value = '__custom__'
+    nodeCustom.value = saved
+  }
+}
+
+async function persistNodes() {
+  try {
+    await call<null>('kv_set', { key: NODES_KEY, value: JSON.stringify(nodes.value) })
+  } catch {
+    /* 存不进就只影响下次默认值，不打断联机 */
+  }
+}
+
+/** 选节点即生效：中继值直接写进内核参数，并记住下次默认。 */
+async function pickNode(addr: string) {
+  nodeSel.value = addr
+  if (addr === '__custom__') return
+  relay.value = addr
+  await store.saveRoomServer(addr)
+}
+
+/** 手填的地址收进节点表，之后下拉里就能直接选。 */
+async function useCustomNode() {
+  const addr = nodeCustom.value.trim()
+  if (!addr) {
+    toast.warning('先填节点地址，例如 tcp://1.2.3.4:11010')
+    return
+  }
+  if (!nodes.value.some((n) => n.addr === addr)) {
+    nodes.value.push({ name: nodeName(addr), addr })
+    await persistNodes()
+  }
+  await pickNode(addr)
+  toast.success('节点已保存')
+}
+
+async function removeNode(addr: string) {
+  nodes.value = nodes.value.filter((n) => n.addr !== addr)
+  await persistNodes()
+  if (nodeSel.value === addr) {
+    nodeSel.value = ''
+    relay.value = ''
+    await store.saveRoomServer('')
   }
 }
 
@@ -170,6 +244,106 @@ async function copyCode(value: string) {
   } catch {
     toast.info(`房间码：${text}`)
   }
+}
+
+/* ------------------------------- FRP 隧道 ------------------------------- */
+
+const {
+  provider: frpProvider,
+  runtime: frpRuntime,
+  logs: frpLogs,
+  busy: frpBusy,
+  installing: frpcInstalling,
+  statusError: frpStatusError,
+  installed: frpcInstalled,
+  active: frpActive,
+  installFrpc,
+  loadStatus: loadFrpStatus,
+  refreshFrp,
+  startFrp,
+  stopFrp,
+  loadLog: loadFrpLog,
+  openFrpcDir,
+  openProviderPanel,
+} = useFrp()
+
+/** 自建 frps 才用到的四项；第三方平台只用密钥 + 隧道 ID。 */
+const frpServer = ref('')
+const frpServerPort = ref(7000)
+const frpRemotePort = ref(25565)
+const frpKey = ref('')
+const frpTunnel = ref('')
+/** 刚点下启动、结果还没回来：按钮显示「启动中…」，轮询先让路。 */
+const frpStarting = ref(false)
+
+const frpHint = computed(() => PROVIDER_HINT[frpProvider.value])
+const frpLabel = computed(() => PROVIDER_LABEL[frpProvider.value])
+
+const frpCanStart = computed(() => {
+  if (!frpcInstalled.value || frpActive.value || frpBusy.value || frpStarting.value) return false
+  if (frpProvider.value === 'upstream') return Boolean(frpServer.value.trim())
+  return Boolean(frpKey.value.trim() && frpTunnel.value.trim())
+})
+
+/** 参数预览：与 Rust 侧 build_args 一致，排障时能直接照着敲。 */
+const frpPreview = computed(() => {
+  if (frpProvider.value === 'sakura') {
+    return `frpc -f ${frpKey.value.trim() || '<访问密钥>'}:${frpTunnel.value.trim() || '<隧道ID>'}`
+  }
+  if (frpProvider.value === 'openfrp') {
+    return `frpc -u ${frpKey.value.trim() || '<用户密钥>'} -p ${frpTunnel.value.trim() || '<隧道ID>'}`
+  }
+  return `frpc -c frpc.toml  # ${frpServer.value.trim() || '<服务器>'}:${frpServerPort.value} → 127.0.0.1:25565，远程 ${frpRemotePort.value}`
+})
+
+async function handleProviderChange(next: FrpProvider) {
+  if (frpActive.value || frpBusy.value) {
+    toast.warning('先停掉当前隧道再换服务商')
+    return
+  }
+  await setFrpProvider(next)
+}
+
+async function handleInstallFrpc() {
+  const st = await installFrpc()
+  if (st?.installed) toast.success('frpc 已就位')
+  else toast.error(frpStatusError.value || st?.hint || 'frpc 还没就位')
+}
+
+async function handleStartFrp() {
+  if (!frpCanStart.value) return
+  frpStarting.value = true
+  try {
+    const st = await startFrp({
+      provider: frpProvider.value,
+      key: frpKey.value.trim(),
+      tunnel: frpTunnel.value.trim(),
+      server: frpServer.value.trim(),
+      serverPort: frpProvider.value === 'upstream' ? frpServerPort.value : undefined,
+      remotePort: frpProvider.value === 'upstream' ? frpRemotePort.value : undefined,
+      localPort: 25565,
+    })
+    // 失败原因就在启停行下方；只有一句话的短原因才额外弹 toast，长处理步骤不重复糊屏
+    if (st?.error) {
+      if (st.error.length <= 30) toast.error(st.error)
+    } else if (st?.hint) toast.info(st.hint)
+  } finally {
+    frpStarting.value = false
+  }
+}
+
+async function handleStopFrp() {
+  const st = await stopFrp()
+  if (st) toast.info('隧道已停止')
+}
+
+async function handleOpenFrpcDir() {
+  await openFrpcDir()
+}
+
+async function handleToggleFrpAdvanced(event: Event) {
+  const el = event.target as HTMLDetailsElement | null
+  if (el?.open) await loadFrpLog(80)
 }
 
 /* ------------------------------- 房间记录 ------------------------------- */
@@ -228,13 +402,23 @@ let timer: ReturnType<typeof setInterval> | null = null
 
 onMounted(() => {
   void store.refreshEasyTier()
-  void store.loadRoomServer().then((v) => {
+  void store.loadRoomServer().then(async (v) => {
     relay.value = v
+    // 先拿到上次的中继地址，再把节点表铺进下拉
+    await loadNodes()
   })
   void refreshOnline()
+  void (async () => {
+    await loadFrpStatus()
+    await refreshFrp()
+  })()
   // 进程状态由 Rust 侧查询（tasklist），轮询间隔 3s 足够；启动判定期间先不抢状态
   timer = setInterval(() => {
-    if (!starting.value) void refreshOnline()
+    if (mode.value === 'p2p') {
+      if (!starting.value) void refreshOnline()
+    } else if (!frpStarting.value) {
+      void refreshFrp()
+    }
   }, 3000)
 })
 
@@ -252,30 +436,48 @@ async function handleToggleAdvanced(event: Event) {
 
 <template>
   <div class="mp">
-    <!-- 运行环境：只留状态与一个动作 -->
-    <SettingGroup title="运行环境" :collapsible="false">
+    <!-- 方式：只有两大类，先选路再展开参数 -->
+    <SettingGroup title="联机方式" :collapsible="false">
+      <div class="mp-mode">
+        <button
+          type="button"
+          :class="['mp-mode-btn', mode === 'p2p' ? 'on' : '']"
+          @click="mode = 'p2p'"
+        >
+          <span class="mp-mode-name">组网</span>
+          <span class="mp-mode-desc">两端装同一个房间码，不需要公网服务器</span>
+        </button>
+        <button
+          type="button"
+          :class="['mp-mode-btn', mode === 'frp' ? 'on' : '']"
+          @click="mode = 'frp'"
+        >
+          <span class="mp-mode-name">隧道</span>
+          <span class="mp-mode-desc">借一台有公网的服务器中转，适合只能开单向的局面</span>
+        </button>
+      </div>
+    </SettingGroup>
+
+    <!-- 组网：决定能不能连上的四项，逐项讲清 -->
+    <SettingGroup
+      v-if="mode === 'p2p'"
+      title="组网"
+      :collapsible="false"
+      :extra="onlineActive ? '运行中' : '未启动'"
+    >
       <div class="mp-row">
         <div class="mp-main">
           <div class="mp-title" :title="store.easyTier?.dir">
-            EasyTier 组网内核
+            EasyTier 内核
             <span :class="['tag', installed ? 'tag-ok' : 'tag-idle']">
               {{ installed ? `v${store.easyTier?.version || '?'}` : '未安装' }}
             </span>
           </div>
-          <div v-if="!installed" class="mp-sub">首次下载约 42 MB，装到 .aelux/tools/easytier</div>
         </div>
         <button type="button" class="mp-act" :disabled="easyTierBusy" @click="handleInstallEasyTier">
           {{ easyTierBusy ? '下载中…' : installed ? '重新下载' : '下载' }}
         </button>
       </div>
-    </SettingGroup>
-
-    <!-- 联机：决定能不能连上的四项，逐项讲清 -->
-    <SettingGroup
-      title="联机"
-      :collapsible="false"
-      :extra="onlineActive ? '运行中' : '未启动'"
-    >
       <div class="mp-row">
         <div class="mp-main">
           <div class="mp-title">房间码</div>
@@ -335,6 +537,54 @@ async function handleToggleAdvanced(event: Event) {
 
       <div class="mp-row">
         <div class="mp-main">
+          <div class="mp-title">节点</div>
+          <div class="mp-sub">
+            {{ nodeSel === '' ? '局域网直连：同一路由下自动互找。' : '两端填同一个节点才能跨网。' }}
+          </div>
+        </div>
+        <div class="mp-inline">
+          <select
+            v-model="nodeSel"
+            class="setting-input mp-select"
+            :disabled="onlineActive"
+            @change="pickNode(nodeSel)"
+          >
+            <option value="">局域网直连</option>
+            <option v-for="n in nodes" :key="n.addr" :value="n.addr">{{ n.name }}</option>
+            <option value="__custom__">自定义…</option>
+          </select>
+          <button
+            v-if="nodeSel && nodeSel !== '__custom__'"
+            type="button"
+            class="mp-act"
+            :disabled="onlineActive"
+            @click="removeNode(nodeSel)"
+          >
+            删除
+          </button>
+        </div>
+      </div>
+
+      <div v-if="nodeSel === '__custom__'" class="mp-row">
+        <div class="mp-main">
+          <div class="mp-title">节点地址</div>
+          <div class="mp-sub">tcp://主机:11010，存一次以后直接选。</div>
+        </div>
+        <div class="mp-inline">
+          <input
+            v-model="nodeCustom"
+            class="setting-input mono mp-target"
+            placeholder="tcp://1.2.3.4:11010"
+            :disabled="onlineActive"
+          />
+          <button type="button" class="mp-act" :disabled="onlineActive" @click="useCustomNode">
+            保存
+          </button>
+        </div>
+      </div>
+
+      <div class="mp-row">
+        <div class="mp-main">
           <div class="mp-title">启停</div>
           <div class="mp-sub">启动会弹一次管理员授权。</div>
           <div class="mp-state">
@@ -383,22 +633,6 @@ async function handleToggleAdvanced(event: Event) {
         </summary>
         <div class="mp-adv-body">
           <div class="mp-field">
-            <label class="mp-label">中继 / 对等节点</label>
-            <div class="mp-inline">
-              <input
-                v-model="relay"
-                class="setting-input mono"
-                placeholder="tcp://1.2.3.4:11010（留空 = 仅局域网内互找）"
-                :disabled="onlineActive"
-              />
-              <button type="button" class="mp-act" :disabled="relaySaving" @click="handleSaveRelay">
-                保存
-              </button>
-            </div>
-            <p class="mp-hint">跨网段才需要填，双方填同一台。</p>
-          </div>
-
-          <div class="mp-field">
             <div class="mp-inline mp-inline-start">
               <label class="mp-check">
                 <input v-model="elevate" type="checkbox" :disabled="onlineActive" />
@@ -432,8 +666,216 @@ async function handleToggleAdvanced(event: Event) {
       </details>
     </SettingGroup>
 
+    <!-- 隧道：服务商 + 该服务商真正要填的那几项 -->
+    <SettingGroup
+      v-else
+      title="隧道"
+      :collapsible="false"
+      :extra="frpActive ? '运行中' : '未启动'"
+    >
+      <div class="mp-row">
+        <div class="mp-main">
+          <div class="mp-title">服务商</div>
+          <div class="mp-sub">{{ frpHint }}</div>
+        </div>
+        <div class="mp-seg">
+          <button
+            type="button"
+            :class="['mp-seg-btn', frpProvider === 'upstream' ? 'on' : '']"
+            :disabled="frpActive"
+            @click="handleProviderChange('upstream')"
+          >
+            自建
+          </button>
+          <button
+            type="button"
+            :class="['mp-seg-btn', frpProvider === 'sakura' ? 'on' : '']"
+            :disabled="frpActive"
+            @click="handleProviderChange('sakura')"
+          >
+            SakuraFrp
+          </button>
+          <button
+            type="button"
+            :class="['mp-seg-btn', frpProvider === 'openfrp' ? 'on' : '']"
+            :disabled="frpActive"
+            @click="handleProviderChange('openfrp')"
+          >
+            OpenFrp
+          </button>
+        </div>
+      </div>
+
+      <!-- 自建 frps：地址、服务端口、远程端口 -->
+      <template v-if="frpProvider === 'upstream'">
+        <div class="mp-row">
+          <div class="mp-main">
+            <div class="mp-title">服务器</div>
+            <div class="mp-sub">你（或别人）搭的 frps 地址，端口默认 7000。</div>
+          </div>
+          <div class="mp-inline">
+            <input
+              v-model="frpServer"
+              class="setting-input mono mp-target"
+              placeholder="frp.example.com"
+              :disabled="frpActive"
+            />
+            <input
+              v-model.number="frpServerPort"
+              class="setting-input mono mp-port"
+              type="number"
+              placeholder="7000"
+              :disabled="frpActive"
+            />
+          </div>
+        </div>
+        <div class="mp-row">
+          <div class="mp-main">
+            <div class="mp-title">远程端口</div>
+            <div class="mp-sub">玩家用「服务器地址:这个端口」连进来。</div>
+          </div>
+          <input
+            v-model.number="frpRemotePort"
+            class="setting-input mono mp-port"
+            type="number"
+            placeholder="25565"
+            :disabled="frpActive"
+          />
+        </div>
+      </template>
+
+      <!-- 第三方平台：密钥 + 隧道 ID -->
+      <template v-else>
+        <div class="mp-row">
+          <div class="mp-main">
+            <div class="mp-title">{{ frpProvider === 'sakura' ? '访问密钥' : '用户密钥' }}</div>
+            <div class="mp-sub">面板里复制，只存在本机。</div>
+          </div>
+          <input
+            v-model="frpKey"
+            class="setting-input mono mp-target"
+            type="password"
+            placeholder="粘贴密钥"
+            :disabled="frpActive"
+          />
+        </div>
+        <div class="mp-row">
+          <div class="mp-main">
+            <div class="mp-title">隧道 ID</div>
+            <div class="mp-sub">隧道列表里的数字，多个用逗号隔开。</div>
+          </div>
+          <input
+            v-model="frpTunnel"
+            class="setting-input mono mp-port"
+            placeholder="123456"
+            :disabled="frpActive"
+          />
+        </div>
+      </template>
+
+      <div class="mp-row">
+        <div class="mp-main">
+          <div class="mp-title">
+            frpc 客户端
+            <span :class="['tag', frpcInstalled ? 'tag-ok' : 'tag-idle']">
+              {{ frpcInstalled ? '已就位' : '未就位' }}
+            </span>
+          </div>
+          <div class="mp-sub">
+            {{
+              frpcInstalled
+                ? `${frpLabel} 用这个客户端。`
+                : frpProvider === 'upstream'
+                  ? '点下载自动取官方版本。'
+                  : frpProvider === 'sakura'
+                    ? '到面板「服务 → 软件下载」取 sakura 版 frpc，放进这个目录。'
+                    : '到面板「软件下载」取 frpc，放进这个目录。'
+            }}
+          </div>
+          <div v-if="frpStatusError" class="mp-error">{{ frpStatusError }}</div>
+        </div>
+        <div class="mp-inline">
+          <button
+            v-if="frpProvider === 'upstream' && !frpcInstalled"
+            type="button"
+            class="mp-act"
+            :disabled="frpcInstalling"
+            @click="handleInstallFrpc"
+          >
+            {{ frpcInstalling ? '下载中…' : '下载' }}
+          </button>
+          <button
+            v-else-if="frpProvider !== 'upstream' && !frpcInstalled"
+            type="button"
+            class="mp-act"
+            @click="openProviderPanel"
+          >
+            去面板下载
+          </button>
+          <button type="button" class="mp-act" @click="handleOpenFrpcDir">打开目录</button>
+        </div>
+      </div>
+
+      <div class="mp-row">
+        <div class="mp-main">
+          <div class="mp-title">启停</div>
+          <div class="mp-sub">{{ frpActive ? '隧道已建立，把地址发给朋友。' : '不需要管理员权限。' }}</div>
+          <div class="mp-state">
+            <span :class="['mp-dot', frpStarting || frpActive ? 'on' : 'off']"></span>
+            <span class="mp-state-text">{{
+              frpStarting ? '正在连服务端…' : frpRuntime?.hint || '未运行'
+            }}</span>
+            <span v-if="!frpStarting && frpActive && frpRuntime?.target" class="mono mp-state-net">
+              {{ frpRuntime.target }}
+            </span>
+          </div>
+          <div v-if="frpRuntime?.error" class="mp-error">{{ frpRuntime.error }}</div>
+        </div>
+        <button v-if="frpStarting" type="button" class="mp-act primary" disabled>启动中…</button>
+        <button
+          v-else-if="!frpActive"
+          type="button"
+          class="mp-act primary"
+          :disabled="!frpCanStart || frpBusy"
+          @click="handleStartFrp"
+        >
+          启动隧道
+        </button>
+        <button v-else type="button" class="mp-act danger" :disabled="frpBusy" @click="handleStopFrp">
+          {{ frpBusy ? '停止中…' : '停止' }}
+        </button>
+      </div>
+
+      <details class="mp-advanced" @toggle="handleToggleFrpAdvanced">
+        <summary>
+          <AlxIcon name="settings" :size="14" />
+          <span>高级：启动参数、客户端日志</span>
+        </summary>
+        <div class="mp-adv-body">
+          <div class="mp-field">
+            <label class="mp-label">启动参数</label>
+            <pre class="mp-pre mono">{{ frpPreview }}</pre>
+          </div>
+          <div class="mp-field">
+            <div class="mp-inline">
+              <label class="mp-label">客户端日志</label>
+              <button type="button" class="mp-act mp-act-sm" @click="loadFrpLog(80)">刷新</button>
+            </div>
+            <pre class="mp-pre mono mp-pre-log">{{
+              frpLogs.length ? frpLogs.join('\n') : '暂无日志'
+            }}</pre>
+          </div>
+        </div>
+      </details>
+    </SettingGroup>
+
     <!-- 房间记录：只是房间码备忘，不再画不存在的节点/端口 -->
-    <SettingGroup title="房间记录" :collapsible="false" :extra="`${store.rooms.length} 个`">
+    <SettingGroup
+      v-if="mode === 'p2p'"
+      title="房间记录"
+      :collapsible="false"
+      :extra="`${store.rooms.length} 个`"
+    >
       <div v-if="!store.rooms.length" class="mp-empty">
         <div class="mp-empty-icon"><AlxIcon name="server" :size="22" /></div>
         <div class="mp-empty-title">还没有房间</div>
@@ -598,6 +1040,56 @@ async function handleToggleAdvanced(event: Event) {
   width: 220px;
   max-width: 40%;
   height: 32px;
+}
+/* 端口输入：窄一格，和地址并排 */
+.mp-port {
+  flex: none;
+  width: 96px;
+  height: 32px;
+}
+/* 节点下拉：和输入框同高，别让右半边忽高忽低 */
+.mp-select {
+  flex: none;
+  width: 200px;
+  height: 32px;
+  padding: 0 8px;
+}
+
+/* 方式选择：两张并排卡，选中描边点亮 */
+.mp-mode {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding: 4px 0 2px;
+}
+.mp-mode-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  background: var(--bg-color);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--alx-dur-hover),
+    background var(--alx-dur-hover);
+}
+.mp-mode-btn.on {
+  border-color: var(--text-main);
+  background: var(--icon-bg);
+}
+.mp-mode-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.mp-mode-desc {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-sub);
 }
 
 /* 身份切换：两段式，选中实心 */
