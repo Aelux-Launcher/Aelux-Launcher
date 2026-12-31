@@ -477,7 +477,7 @@ onMounted(async () => {
         </div>
       </div>
 
-      <p v-if="!nodes.length && !editing" class="empty-line">还没有节点。一台节点 = 一台标准 frps。</p>
+      <p v-if="!nodes.length && !editing" class="empty-line">还没有节点，一台节点 = 一台标准 frps。</p>
 
       <button v-if="!editing" type="button" class="btn-download btn-ghost add-node" @click="startAdd">
         <AlxIcon name="plus" :size="14" /> 添加节点
@@ -606,6 +606,12 @@ onMounted(async () => {
 .field-row.tight {
   padding: 0;
 }
+/* 输入框 34，旁边的保存/添加按钮也 34，基线才齐 */
+.field-row .btn-download {
+  flex: none;
+  height: 34px;
+  padding: 0 14px;
+}
 .setting-input {
   flex: 1;
   min-width: 0;
@@ -665,6 +671,10 @@ onMounted(async () => {
 }
 .node-row:hover {
   background: var(--hover-bg);
+}
+/* 最后一行不再画分隔线，交给下面的虚线「添加节点」行分隔 */
+.node-row:last-of-type {
+  border-bottom: none;
 }
 /* 节点表里那两行「地址」不需要 16px 内缩，跟着父级间隔走 */
 .node-row.static {
@@ -772,12 +782,22 @@ onMounted(async () => {
   opacity: 0.45;
   cursor: default;
 }
+/* 添加节点做成列表底部的整行虚线按钮，和上面的节点行同宽同节奏 */
 .add-node {
-  align-self: flex-start;
-  margin: 0 16px;
-  display: inline-flex;
+  display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
+  width: calc(100% - 32px);
+  margin: 0 16px;
+  height: 34px;
+  border-style: dashed;
+  color: var(--text-sub);
+}
+.add-node:hover {
+  opacity: 1;
+  border-color: var(--text-main);
+  color: var(--text-main);
 }
 .empty-line {
   margin: 0;
@@ -786,7 +806,7 @@ onMounted(async () => {
   color: var(--text-sub);
 }
 .node-form {
-  margin: 0 0 0 16px;
+  margin: 0 16px;
   display: flex;
   flex-direction: column;
   gap: 10px;
