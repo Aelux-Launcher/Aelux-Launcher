@@ -29,6 +29,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::scan_folder_versions,
         commands::clear_game_folder,
         commands::get_os_info,
+        commands::system_memory,
+        commands::java_available_releases,
         commands::list_logs,
         commands::read_crash_report,
         commands::get_core_version,

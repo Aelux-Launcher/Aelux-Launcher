@@ -33,7 +33,12 @@ pub fn init(app: &tauri::AppHandle) {
             match rx.recv().await {
                 Ok(event) => {
                     if let Ok(value) = serde_json::to_value(&event) {
-                        let _ = handle.emit("core-event", value);
+                        if let Err(e) = handle.emit("core-event", value) {
+                            // 事件总线是「尽力而为」：失败只记日志，进度另有轮询兜底
+                            tracing::warn!("内核事件转发失败: {e}");
+                        }
+                    } else {
+                        tracing::warn!("内核事件序列化失败");
                     }
                 }
                 Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {

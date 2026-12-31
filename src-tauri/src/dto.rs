@@ -29,6 +29,17 @@ pub struct OsInfo {
     pub arch: String,
 }
 
+/// 物理内存信息（MB）：系统总内存与当前可用内存。
+///
+/// 用 u32 而不是 u64：specta 禁止把 64 位整数导出到 TS（BigInt 精度问题），
+/// 而 MB 单位下 u32 上限约 4 PB，物理内存不可能触及。
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct SystemMemory {
+    pub total_mb: u32,
+    pub available_mb: u32,
+}
+
 /// Minecraft 版本清单里的一条版本。
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

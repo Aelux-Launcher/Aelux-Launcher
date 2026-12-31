@@ -25,6 +25,19 @@ export const commands = {
 	clearGameFolder: (path: string) => typedError<ClearFolderResult, string>(__TAURI_INVOKE("clear_game_folder", { path })),
 	getOsInfo: () => typedError<OsInfo, string>(__TAURI_INVOKE("get_os_info")),
 	/**
+	 *  物理内存总量与当前可用量（MB）。
+	 * 
+	 *  设置页的内存分配条必须按真实内存计算，不能拿 `navigator.deviceMemory`
+	 *  这类粗粒度（且被截断到 2 的幂）的浏览器估算值冒充系统内存。
+	 */
+	systemMemory: () => typedError<SystemMemory, string>(__TAURI_INVOKE("system_memory")),
+	/**
+	 *  Adoptium 当前可下载的 Java 大版本（升序）。
+	 * 
+	 *  设置页的版本下拉必须来自这里，否则会列出根本下载不到的版本号。
+	 */
+	javaAvailableReleases: () => typedError<number[], string>(__TAURI_INVOKE("java_available_releases")),
+	/**
 	 *  扫描所有实例的日志：启动器捕获的 `<实例>/logs/launcher-latest.log`
 	 *  与实例 Minecraft 目录下的 `logs/*.log(.gz)`。
 	 */
@@ -756,6 +769,17 @@ export type StoredAccount = {
 	uuid: string,
 	/**  登录时间（Unix 秒，仅展示） */
 	loggedInAt: string,
+};
+
+/**
+ *  物理内存信息（MB）：系统总内存与当前可用内存。
+ * 
+ *  用 u32 而不是 u64：specta 禁止把 64 位整数导出到 TS（BigInt 精度问题），
+ *  而 MB 单位下 u32 上限约 4 PB，物理内存不可能触及。
+ */
+export type SystemMemory = {
+	totalMb: number,
+	availableMb: number,
 };
 
 /**  运行态。 */

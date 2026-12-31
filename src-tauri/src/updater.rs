@@ -415,15 +415,40 @@ async fn resolve_entry(
             .unwrap_or(0);
     }
     ranked.sort_by_key(|(score, _)| *score);
-    let winner = ranked
-        .first()
-        .map(|(_, name)| name.clone())
-        .ok_or_else(|| "所有更新源都不可用（请检查网络或更换更新源）".to_string())?;
+    if ranked.is_empty() {
+        return Err("所有更新源都不可用（请检查网络或更换更新源）".into());
+    }
 
-    match winner.as_str() {
-        "self" => fetch_base(&client, "self", self_base.unwrap(), channel).await,
-        "r2" => fetch_base(&client, "r2", r2_base.unwrap(), channel).await,
-        _ => fetch_github(&client, channel).await,
+    // 按探测排序逐个尝试：某个源「没有该渠道的版本」或清单缺文件时自动换下一个。
+    // 只取一个胜者会踩坑——自建清单只发布 beta 时，正式版渠道会被误判成"检查失败"，
+    // 即使 GitHub 上有正式版也检不到。
+    let mut failures: Vec<String> = Vec::new();
+    for (_, name) in ranked {
+        let attempt = match name.as_str() {
+            "self" => match self_base {
+                Some(base) => fetch_base(&client, "self", base, channel).await,
+                None => Err("未配置自建更新源地址".into()),
+            },
+            "r2" => match r2_base {
+                Some(base) => fetch_base(&client, "r2", base, channel).await,
+                None => Err("未配置 Cloudflare 更新源地址".into()),
+            },
+            _ => fetch_github(&client, channel).await,
+        };
+        match attempt {
+            Ok(entry) => return Ok(entry),
+            Err(e) => failures.push(format!("{}：{e}", source_label(&name))),
+        }
+    }
+    Err(format!("没有可用的更新版本（{}）", failures.join("；")))
+}
+
+/// 源的中文名（错误信息里给人看）。
+fn source_label(name: &str) -> &'static str {
+    match name {
+        "self" => "自建源",
+        "r2" => "Cloudflare 镜像",
+        _ => "GitHub",
     }
 }
 

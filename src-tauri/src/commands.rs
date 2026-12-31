@@ -12,8 +12,8 @@ use crate::dto::{
     Account, AccountSession, AuthServer, ClearFolderResult, CrashReport, DeviceCodeSession,
     EasyTierStatus, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
     LaunchOutcome, LauncherConfig, LocalContentItem, LogFile, ModUpdate, ModpackImportResult,
-    OsInfo, RunningGame, StoredAccount, UpdateCheckResult, UpdateChannelEntry, UpdateStatusInfo,
-    VersionManifest,
+    OsInfo, RunningGame, StoredAccount, SystemMemory, UpdateCheckResult, UpdateChannelEntry,
+    UpdateStatusInfo, VersionManifest,
 };
 
 /* ------------------------------ 内核命令 ------------------------------ */
@@ -109,6 +109,88 @@ pub async fn clear_game_folder(path: String) -> Result<ClearFolderResult, String
 #[specta::specta]
 pub fn get_os_info() -> Result<OsInfo, String> {
     core_api::get_os_info()
+}
+
+/// 物理内存总量与当前可用量（MB）。
+///
+/// 设置页的内存分配条必须按真实内存计算，不能拿 `navigator.deviceMemory`
+/// 这类粗粒度（且被截断到 2 的幂）的浏览器估算值冒充系统内存。
+#[tauri::command]
+#[specta::specta]
+pub fn system_memory() -> Result<SystemMemory, String> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        // SAFETY: MEMORYSTATUSEX 是 POD，长度字段按约定填好后由系统写入其余字段。
+        let mut status: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+        status.dwLength = std::mem::size_of::<MEMORYSTATUSEX>() as u32;
+        if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
+            return Err("读取系统内存失败".into());
+        }
+        const MB: u64 = 1024 * 1024;
+        // MB 单位下 u32 够用（上限约 4 PB），转小类型以避开 specta 的 64 位整数限制
+        return Ok(SystemMemory {
+            total_mb: (status.ullTotalPhys / MB) as u32,
+            available_mb: (status.ullAvailPhys / MB) as u32,
+        });
+    }
+    #[cfg(not(windows))]
+    {
+        // 非 Windows 开发环境：读 /proc/meminfo 的 MemTotal / MemAvailable。
+        let text = std::fs::read_to_string("/proc/meminfo").map_err(|e| e.to_string())?;
+        let read = |key: &str| -> Option<u64> {
+            text.lines()
+                .find(|l| l.starts_with(key))?
+                .split_whitespace()
+                .nth(1)?
+                .parse::<u64>()
+                .ok()
+        };
+        let total_kb = read("MemTotal:").ok_or("缺少 MemTotal")?;
+        let avail_kb = read("MemAvailable:").unwrap_or(total_kb);
+        Ok(SystemMemory {
+            total_mb: (total_kb / 1024) as u32,
+            available_mb: (avail_kb / 1024) as u32,
+        })
+    }
+}
+
+/// Adoptium 当前可下载的 Java 大版本（升序）。
+///
+/// 设置页的版本下拉必须来自这里，否则会列出根本下载不到的版本号。
+#[tauri::command]
+#[specta::specta]
+pub async fn java_available_releases() -> Result<Vec<u32>, String> {
+    let client = reqwest::Client::builder()
+        .user_agent(crate::HTTP_USER_AGENT)
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let resp = client
+        .get("https://api.adoptium.net/v3/info/available_releases")
+        .send()
+        .await
+        .map_err(|e| format!("连接 Adoptium 失败：{e}"))?;
+    if !resp.status().is_success() {
+        return Err(format!("Adoptium 返回 HTTP {}", resp.status()));
+    }
+    let body: serde_json::Value = resp.json().await.map_err(|e| e.to_string())?;
+    let mut majors: Vec<u32> = body
+        .get("available_releases")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|v| v.as_u64().map(|n| n as u32))
+                .filter(|n| *n >= 8)
+                .collect()
+        })
+        .unwrap_or_default();
+    majors.sort_unstable();
+    majors.dedup();
+    if majors.is_empty() {
+        return Err("Adoptium 未返回可下载版本".into());
+    }
+    Ok(majors)
 }
 
 /// 扫描所有实例的日志：启动器捕获的 `<实例>/logs/launcher-latest.log`

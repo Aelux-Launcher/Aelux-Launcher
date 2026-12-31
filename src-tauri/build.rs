@@ -13,8 +13,11 @@ fn main() {
 
     // 自建 / Cloudflare 更新源默认地址：CI 里由 UPDATE_SELF_BASE / UPDATE_R2_BASE 注入；
     // 前端未显式传参时，运行时可通过 KV `update-self-base` / `update-r2-base` 覆盖。
-    let self_base = std::env::var("UPDATE_SELF_BASE")
-        .unwrap_or_else(|_| "https://updates.blocktavern.cn".into());
+    //
+    // 自建源默认留空：`updates.blocktavern.cn` 的证书已失效、HTTP 直连返回 403，
+    // 把死地址当默认值会让自动模式每次检查都白等一轮 TLS 超时。
+    // 部署好自建源后由 CI 注入，或在设置页填写「自建源地址」。
+    let self_base = std::env::var("UPDATE_SELF_BASE").unwrap_or_default();
     println!("cargo:rustc-env=AELUX_UPDATE_SELF_BASE={self_base}");
     println!("cargo:rerun-if-env-changed=UPDATE_SELF_BASE");
 
