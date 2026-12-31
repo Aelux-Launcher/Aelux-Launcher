@@ -90,12 +90,8 @@ const accountEmptyHint = computed(() =>
   isBedrock.value ? '点此登录微软账户' : '点击此处添加账户',
 )
 
-/** 点账户卡：基岩版没微软账户就直接走微软登录，有就进账户管理页。 */
+/** 点账户卡：与 Java 版同一套 —— 一律进账户管理页（登录 / 添加 / 切换账户都在那一页）。 */
 function openAccountEntry() {
-  if (isBedrock.value && !store.bedrockAccount) {
-    microsoftModalOpen.value = true
-    return
-  }
   openAccounts()
 }
 async function refreshAccountView() {
@@ -360,15 +356,14 @@ const bedrockPanel = computed(() => {
 
 const bedrockInstanceId = computed(() => {
   const page = store.subPage
-  if (page && page.kind === 'bedrock') return page.instanceId
-  // 版本设置页没带实例 id：回退到偏好里「当前实例」，这样在设置页也能直接切实例内容
-  if (page && page.kind === 'bedrockSetup') return readExtras(store.settings).bedrockInstanceId
-  return ''
+  // 只有实例内容页有四类内容；版本设置页设的是「当前版本」，不掺实例内容
+  return page && page.kind === 'bedrock' ? page.instanceId : ''
 })
 
 const bedrockTab = computed(() => {
   const page = store.subPage
-  return page && page.kind === 'bedrock' ? page.tab : 'worlds'
+  // 非内容页不选中任何一类内容，避免版本设置页里「世界」被误高亮
+  return page && page.kind === 'bedrock' ? page.tab : ''
 })
 
 function gotoBedrockTab(tab: string) {
@@ -878,9 +873,35 @@ function selectFolder(f: StoredFolder) {
         </div>
       </div>
 
-      <!-- 基岩版：实例内容四类 + 实例选择 / 版本设置入口（Java 版同一套 nav-group 版式；
-           实例内容页与版本设置页共用这一套，选中的实例在哪个页都能直接切内容） -->
+      <!-- 基岩版：版本设置在前，实例内容四类在后（只有实例内容页才有四类） -->
       <div v-else-if="sidePanelKind === 'bedrock' || sidePanelKind === 'bedrockSetup'">
+        <div class="nav-group active">
+          <div class="nav-title">{{ t('nav.bedrock') }}</div>
+          <div
+            role="button"
+            tabindex="0"
+            :class="['nav-item', bedrockPanel === 'bedrockSetup' ? 'active' : '']"
+            @click="store.openSubPage({ kind: 'bedrockSetup' })"
+            @keydown.enter.prevent="store.openSubPage({ kind: 'bedrockSetup' })"
+            @keydown.space.prevent="store.openSubPage({ kind: 'bedrockSetup' })"
+          >
+            <AlxIcon name="settings" :size="20" class="nav-icon" />
+            {{ t('bedrock.instanceSetup') }}
+          </div>
+          <!-- 实例选择只在实例内容页给（首页底部还有同名入口）；版本设置页设的是当前版本，不掺切实例 -->
+          <div
+            v-if="bedrockPanel !== 'bedrockSetup'"
+            role="button"
+            tabindex="0"
+            :class="['nav-item', bedrockPanel === 'bedrockSelect' ? 'active' : '']"
+            @click="store.openSubPage({ kind: 'bedrockSelect' })"
+            @keydown.enter.prevent="store.openSubPage({ kind: 'bedrockSelect' })"
+            @keydown.space.prevent="store.openSubPage({ kind: 'bedrockSelect' })"
+          >
+            <AlxIcon name="grid" :size="20" class="nav-icon" />
+            {{ t('bedrock.instanceSelect') }}
+          </div>
+        </div>
         <div v-if="bedrockInstanceId" class="nav-group active">
           <div class="nav-title">{{ t('nav.instanceContent') }}</div>
           <div
@@ -909,31 +930,6 @@ function selectFolder(f: StoredFolder) {
                 :class="{ spinning: refreshingBedrockTab === item.key }"
               />
             </button>
-          </div>
-        </div>
-        <div class="nav-group active">
-          <div class="nav-title">{{ t('nav.bedrock') }}</div>
-          <div
-            role="button"
-            tabindex="0"
-            :class="['nav-item', bedrockPanel === 'bedrockSelect' ? 'active' : '']"
-            @click="store.openSubPage({ kind: 'bedrockSelect' })"
-            @keydown.enter.prevent="store.openSubPage({ kind: 'bedrockSelect' })"
-            @keydown.space.prevent="store.openSubPage({ kind: 'bedrockSelect' })"
-          >
-            <AlxIcon name="grid" :size="20" class="nav-icon" />
-            {{ t('bedrock.instanceSelect') }}
-          </div>
-          <div
-            role="button"
-            tabindex="0"
-            :class="['nav-item', bedrockPanel === 'bedrockSetup' ? 'active' : '']"
-            @click="store.openSubPage({ kind: 'bedrockSetup' })"
-            @keydown.enter.prevent="store.openSubPage({ kind: 'bedrockSetup' })"
-            @keydown.space.prevent="store.openSubPage({ kind: 'bedrockSetup' })"
-          >
-            <AlxIcon name="settings" :size="20" class="nav-icon" />
-            {{ t('bedrock.instanceSetup') }}
           </div>
         </div>
       </div>
