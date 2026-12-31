@@ -503,13 +503,25 @@ watch(
             <div class="player-name">{{ store.bedrockAccount.username }}</div>
             <div class="player-sub">基岩版</div>
           </div>
+          <!-- 未登录时不留一块纯空白：给一行能点的入口，点了去账户页登录 -->
+          <button v-else type="button" class="profile-login" @click="openAccounts">登录微软账户</button>
         </div>
 
         <!-- 动作区：永远只有一个主按钮 —— 没装去下载，装了直接启动 -->
         <div class="action-section">
           <div class="action-group">
+            <!-- 首轮检测没回来之前不给「下载基岩版」，避免刷新时按钮闪一下又变回启动 -->
             <button
-              v-if="!store.bedrockPackages.length"
+              v-if="store.bedrockLoading && !store.bedrockPackages.length"
+              type="button"
+              class="btn-launch"
+              disabled
+            >
+              <span class="main-text">正在检测基岩版…</span>
+              <span class="sub-text" />
+            </button>
+            <button
+              v-else-if="!store.bedrockPackages.length"
               type="button"
               class="btn-launch"
               @click="store.setView('download')"
@@ -579,7 +591,12 @@ watch(
           <div class="action-group">
             <!-- 动作区永远只有一个主按钮，按状态三选一：
                  没版本 → 下载游戏；有版本没登录 → 登录/添加账户；都就绪 → 启动游戏。 -->
-            <button v-if="!selected" type="button" class="btn-launch" @click="goDownload">
+            <!-- 首轮数据没回来之前给中性占位：否则刷新会先闪一下「下载游戏」再变回启动 -->
+            <button v-if="!store.ready" type="button" class="btn-launch" disabled>
+              <span class="main-text">正在读取…</span>
+              <span class="sub-text" />
+            </button>
+            <button v-else-if="!selected" type="button" class="btn-launch" @click="goDownload">
               <span class="main-text">下载游戏</span>
               <span class="sub-text">还没安装任何版本，先去下载一个</span>
             </button>
