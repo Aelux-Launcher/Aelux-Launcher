@@ -230,8 +230,7 @@ const glassVars = computed(() => {
   } as Record<string, string>
 })
 
-/** 自定义背景：直接铺在应用根节点上（设置页选择图片后立即生效）。 */
-const appStyle = computed(() => {
+/** 自定义背景：直接铺在应用根节点上（设置页选择图片后立即生效）。 */const appStyle = computed(() => {
   const extras = readExtras(store.settings)
   if (extras.backgroundMode !== 'custom' || !extras.backgroundPath) return {}
   const url = isTauri ? convertFileSrc(extras.backgroundPath) : extras.backgroundPath
@@ -243,6 +242,23 @@ const appStyle = computed(() => {
     ...glassVars.value,
   }
 })
+
+/**
+ * 自定义背景图的放行：asset 协议只在运行期放行用户选过的文件，
+ * 重启后作用域是空的，所以拿到路径（含历史设置）就补一次放行。
+ */
+const allowedBackgrounds = new Set<string>()
+watch(
+  () => readExtras(store.settings).backgroundPath,
+  (path) => {
+    if (!isTauri || !path || allowedBackgrounds.has(path)) return
+    allowedBackgrounds.add(path)
+    void call('allow_asset_path', { path }).catch(() => {
+      allowedBackgrounds.delete(path)
+    })
+  },
+  { immediate: true },
+)
 
 /** 桌面端拦截 WebView 默认右键菜单（返回 / 刷新 / 另存为 / 打印 / 检查）。 */
 function onContextMenu(e: MouseEvent) {

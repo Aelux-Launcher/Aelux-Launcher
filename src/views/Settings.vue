@@ -681,6 +681,8 @@ async function pickBackground() {
   try {
     const path = await pickImagePath()
     if (!path) return
+    // asset 协议只放行用户亲手选过的文件，选完立刻放行，否则背景图不显示。
+    await call('allow_asset_path', { path }).catch(() => {})
     extras.value = { ...extras.value, backgroundMode: 'custom', backgroundPath: path }
     persistExtras()
   } catch (e) {

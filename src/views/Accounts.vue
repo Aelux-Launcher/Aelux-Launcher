@@ -90,15 +90,25 @@ async function refreshAccount(a: StoredAccount) {
 const SKIN_KEY = 'aelux.account.skins'
 const skinMap = ref<Record<string, string>>({})
 
-/** 读取已保存的头像。 */
+/**
+ * 读取已保存的头像。
+ *
+ * 头像走 asset 协议显示，而 asset 协议只在运行期放行「用户亲手选过」的文件，
+ * 所以每次启动都要把已保存的路径重新放行一遍（放行只影响本次会话）。
+ */
 async function loadSkins() {
   const raw = await kvGet(SKIN_KEY)
   if (!raw) return
   try {
-    const parsed = JSON.parse(raw) as unknown
-    if (parsed && typeof parsed === 'object') skinMap.value = parsed as Record<string, string>
+    const value = JSON.parse(raw) as unknown
+    if (value && typeof value === 'object') skinMap.value = value as Record<string, string>
   } catch {
     /* 损坏的头像数据忽略 */
+    return
+  }
+  if (!isTauri) return
+  for (const path of Object.values(skinMap.value)) {
+    await call('allow_asset_path', { path }).catch(() => {})
   }
 }
 
@@ -107,7 +117,7 @@ async function persistSkins() {
   await call('kv_set', { key: SKIN_KEY, value: JSON.stringify(skinMap.value) })
 }
 
-/** 上传 / 更换本地头像：选一张 PNG 并用它作为账户头像。 */
+/** 上传 / 更换本地头像：选一张图片并放行给 asset 协议显示。 */
 async function editSkin(a: StoredAccount) {
   if (!isTauri) {
     toast.info('浏览器预览无法访问本地文件，请在桌面端上传头像。')
@@ -117,9 +127,10 @@ async function editSkin(a: StoredAccount) {
     const picked = await openDialog({
       multiple: false,
       directory: false,
-      filters: [{ name: '皮肤图片', extensions: ['png'] }],
+      filters: [{ name: '皮肤图片', extensions: ['png', 'jpg', 'jpeg', 'webp'] }],
     })
     if (typeof picked !== 'string') return
+    await call('allow_asset_path', { path: picked })
     skinMap.value = { ...skinMap.value, [a.id]: picked }
     await persistSkins()
   } catch (e) {

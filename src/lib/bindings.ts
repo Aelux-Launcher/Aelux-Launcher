@@ -197,6 +197,13 @@ export const commands = {
 	installJava: (major: number, vendor: string | null) => typedError<JavaInstallResult, string>(__TAURI_INVOKE("install_java", { major, vendor })),
 	probeJava: (path: string) => typedError<JavaRuntime, string>(__TAURI_INVOKE("probe_java", { path })),
 	readText: (path: string) => typedError<string | null, string>(__TAURI_INVOKE("read_text", { path })),
+	/**
+	 *  放行一个用户自己挑的图片给 asset 协议显示。
+	 * 
+	 *  asset 协议以前对整盘放开（`scope: ["**"]`），等于给页面开了任意本地读取；
+	 *  现在配置里作用域留空，只有用户亲手选过的头像 / 背景图在运行期逐个放行。
+	 */
+	allowAssetPath: (path: string) => typedError<null, string>(__TAURI_INVOKE("allow_asset_path", { path })),
 	deletePath: (path: string) => typedError<null, string>(__TAURI_INVOKE("delete_path", { path })),
 	renamePath: (from: string, to: string) => typedError<null, string>(__TAURI_INVOKE("rename_path", { from, to })),
 	minimizeWindow: () => __TAURI_INVOKE<void>("minimize_window"),

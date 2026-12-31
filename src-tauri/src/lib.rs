@@ -136,6 +136,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::install_java,
         commands::probe_java,
         commands::read_text,
+        commands::allow_asset_path,
         commands::delete_path,
         commands::rename_path,
         commands::minimize_window,

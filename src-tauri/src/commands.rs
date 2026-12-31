@@ -1038,6 +1038,23 @@ pub fn read_text(path: String) -> Result<Option<String>, String> {
     crate::core_api::read_text(path)
 }
 
+/// 放行一个用户自己挑的图片给 asset 协议显示。
+///
+/// asset 协议以前对整盘放开（`scope: ["**"]`），等于给页面开了任意本地读取；
+/// 现在配置里作用域留空，只有用户亲手选过的头像 / 背景图在运行期逐个放行。
+#[tauri::command]
+#[specta::specta]
+pub fn allow_asset_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    use tauri::Manager;
+    let file = std::path::Path::new(&path);
+    if !file.is_file() {
+        return Err(format!("图片不存在：{path}"));
+    }
+    app.asset_protocol_scope()
+        .allow_file(file)
+        .map_err(|e| format!("放行图片失败：{e}"))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn delete_path(path: String) -> Result<(), String> {
