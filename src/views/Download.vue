@@ -9,6 +9,7 @@
  */
 import { computed, ref, watch } from 'vue'
 import type { ResourceKind, ResourceQuery, ResourceProject, ResourceSource, VersionEntry } from '../lib/types'
+import type { BedrockVersion } from '../lib/bindings'
 import { useAppStore } from '../stores/app'
 import { categoryLabel, formatDownloads, formatRelativeTime, RESOURCE_CATEGORIES } from '../lib/modrinth'
 import { oldestMcVersion } from '../lib/mcVersion'
@@ -17,6 +18,15 @@ import { toast } from '../lib/toast'
 import { ensureMcmod, mcmodInfo } from '../lib/mcmod'
 import type { McmodInfo } from '../lib/mcmod'
 import { readExtras } from './SettingsModel'
+import {
+  BEDROCK_CATS,
+  bedrockProjectUrl,
+  loadBedrockFiles,
+  pickInstallable,
+  searchBedrockContent,
+  type BedrockCat,
+  type BedrockProject,
+} from '../lib/curseforgeBedrock'
 import AlxIcon from '../components/AlxIcon.vue'
 import AlxLoading from '../components/AlxLoading.vue'
 import AlxSelect from '../components/AlxSelect.vue'
@@ -457,11 +467,150 @@ function showMoreBedrock() {
   bedrockLimit.value += 40
 }
 
+/* ------------------- 基岩版社区内容（CurseForge 基岩版游戏 78022） -------------------
+ * 基岩版内容不是 Java 那套加载器 + classId，走独立的 CurseForge 分类：
+ * 世界 6913 / 资源包 6929 / 行为包 4984 / 皮肤包 6925。
+ * 文件是 .mcworld / .mcpack / .mcaddon，下载后直接导入当前选中实例的内容目录。 */
+
+const bcCat = ref<BedrockCat>('world')
+const bcKeyword = ref('')
+const bcItems = ref<BedrockProject[]>([])
+const bcTotal = ref(0)
+const bcPage = ref(0)
+/** 一页 20 条：与 Java 资源列表同一密度。 */
+const BC_PAGE_SIZE = 20
+const bcLoading = ref(false)
+const bcError = ref('')
+/** 正在安装的项目 id（同一时刻只装一个）。 */
+const bcInstalling = ref('')
+const failedBcIcons = ref(new Set<string>())
+
+const bcMeta = computed(() => BEDROCK_CATS.find((c) => c.key === bcCat.value) ?? BEDROCK_CATS[0])
+
+/** 分类 → 行内图标（世界用地球，资源包用图片，行为包用拼图，皮肤用衣服）。 */
+const BC_ICON: Record<BedrockCat, string> = {
+  world: 'globe',
+  resourcepack: 'image',
+  behavior: 'puzzle',
+  skin: 'shirt',
+}
+const bcPages = computed(() => Math.max(1, Math.ceil(bcTotal.value / BC_PAGE_SIZE)))
+const bcCanPrev = computed(() => bcPage.value > 0 && !bcLoading.value)
+const bcCanNext = computed(() => bcPage.value + 1 < bcPages.value && !bcLoading.value)
+
+/** 内容装进谁：必须是已经选中的基岩版实例（本机版本没有独立内容目录）。 */
+const bedrockContentInstance = computed(() => {
+  const id = readExtras(store.settings).bedrockInstanceId
+  return id ? store.bedrockInstances.find((i) => i.id === id) ?? null : null
+})
+
+async function loadBedrockContent() {
+  if (bcLoading.value) return
+  bcLoading.value = true
+  bcError.value = ''
+  try {
+    const result = await searchBedrockContent({
+      cat: bcCat.value,
+      name: bcKeyword.value,
+      page: bcPage.value,
+      pageSize: BC_PAGE_SIZE,
+    })
+    bcItems.value = result.projects
+    bcTotal.value = result.total
+  } catch (e) {
+    bcItems.value = []
+    bcTotal.value = 0
+    bcError.value = (e as Error).message || '读取失败'
+  } finally {
+    bcLoading.value = false
+  }
+}
+
+function switchBcCat(key: BedrockCat) {
+  if (bcCat.value === key) return
+  bcCat.value = key
+  bcPage.value = 0
+  void loadBedrockContent()
+}
+
+function bcSearch() {
+  bcPage.value = 0
+  void loadBedrockContent()
+}
+
+function bcGoPage(page: number) {
+  if (page < 0 || page >= bcPages.value) return
+  bcPage.value = page
+  void loadBedrockContent()
+}
+
+function bcMarkIconFailed(id: string) {
+  const next = new Set(failedBcIcons.value)
+  next.add(id)
+  failedBcIcons.value = next
+}
+
+/** 下载并导入到当前实例（下载走内核任务，进度在任务页看得到）。 */
+async function installBedrockProject(p: BedrockProject) {
+  const inst = bedrockContentInstance.value
+  if (!inst) {
+    toast.error('先在「实例选择」里建一个实例，社区内容要装进实例目录')
+    return
+  }
+  if (bcInstalling.value) return
+  bcInstalling.value = String(p.id)
+  try {
+    const files = await loadBedrockFiles(p.id)
+    const file = pickInstallable(files, bcCat.value)
+    if (!file) throw new Error('这个项目没有可直接下载的内容包')
+    const path = await call<string>('download_file', {
+      url: file.downloadUrl,
+      dest: `cache/bedrock/${file.fileName}`,
+      sha1: null,
+      taskId: null,
+      name: `${p.title} · ${file.name}`,
+      versionId: null,
+    })
+    const imported = await store.importBedrockContent(inst.id, path)
+    toast.success(`已导入 ${imported.length} 项到「${inst.name}」`)
+  } catch (e) {
+    toast.error(`安装失败：${(e as Error).message}`)
+  } finally {
+    bcInstalling.value = ''
+  }
+}
+
+/** 筛选卡下方那行说明：说明内容从哪来、装到哪去，不弹提示。 */
+const bcNote = computed(() =>
+  bedrockContentInstance.value
+    ? `内容来自 CurseForge 基岩版，下载后直接导入「${bedrockContentInstance.value.name}」`
+    : '内容来自 CurseForge 基岩版，先在「实例选择」里建实例才能导入',
+)
+
+/** 在浏览器打开 CurseForge 项目页（没有站内详情页时给个真出口）。 */
+async function openBedrockProject(p: BedrockProject) {
+  try {
+    await call('open_external', { url: bedrockProjectUrl(bcCat.value, p.slug) })
+  } catch (e) {
+    toast.error(`打开失败：${(e as Error).message}`)
+  }
+}
+
+/** 列表里的安装按钮：UWP 走直链装包，GDK 走商店（点了拉起产品页并盯装完）。 */
+async function installBedrockRow(v: BedrockVersion) {
+  if (v.gdk) await store.installBedrockFromStore(v)
+  else await store.installBedrockVersion(v)
+}
+
 /** 切到基岩版且清单还没读过时自动拉一次（切回来不重复请求，内核有缓存）。 */
 watch(
   () => store.platform,
   (p) => {
-    if (p === 'bedrock' && store.bedrockVersions.length === 0) void store.refreshBedrockVersions()
+    if (p !== 'bedrock') return
+    if (store.bedrockVersions.length === 0) void store.refreshBedrockVersions()
+    // 实例清单是「装到哪」的依据，进页面就要有，否则说明行会误报没实例
+    if (store.bedrockInstances.length === 0) void store.refreshBedrockInstances()
+    if (bcItems.value.length === 0) void loadBedrockContent()
   },
   { immediate: true },
 )
@@ -476,7 +625,7 @@ watch(
           <div>
             <div class="version-card-title">基岩版</div>
             <div class="bedrock-download-desc">
-              直接下商店包并装进本机，不从 Microsoft Store 启动；同时最多下两个，其余排队。1.21.120 起换成 GDK（MSIXVC）包，安装方式还没接，这里先只开老 UWP 版本。
+              老 UWP 版本直接下商店包装进本机（同时最多两个，其余排队）；1.21.120 起的 GDK（MSIXVC）包要在 Microsoft Store 里由已购买基岩版的账户完成授权安装，这里点了会拉起商店产品页，装完自动检测接管。
             </div>
           </div>
           <button
@@ -535,7 +684,7 @@ watch(
               <div class="item-desc">
                 {{ v.channel === 'preview' ? '预览版' : '正式版' }}
                 <template v-if="bedrockInstalled.has(v.version)"> · 本机已安装</template>
-                <template v-else-if="v.gdk"> · GDK（MSIXVC）包，安装还没接</template>
+                <template v-else-if="v.gdk"> · GDK（MSIXVC）包，走 Microsoft Store 安装</template>
               </div>
             </div>
           </div>
@@ -543,8 +692,11 @@ watch(
             v-if="!bedrockInstalled.has(v.version)"
             type="button"
             class="btn-download"
-            :disabled="v.gdk || store.bedrockActive.includes(v.version) || store.bedrockQueued.includes(v.version)"
-            @click="store.installBedrockVersion(v)"
+            :disabled="
+              (!v.gdk && (store.bedrockActive.includes(v.version) || store.bedrockQueued.includes(v.version))) ||
+              (v.gdk && store.bedrockStoreWaiting)
+            "
+            @click="installBedrockRow(v)"
           >
             {{
               store.bedrockActive.includes(v.version)
@@ -552,7 +704,9 @@ watch(
                 : store.bedrockQueued.includes(v.version)
                   ? '排队中…'
                   : v.gdk
-                    ? '暂不支持'
+                    ? store.bedrockStoreWaiting
+                      ? '等待商店安装…'
+                      : '通过商店安装'
                     : '下载并安装'
             }}
           </button>
@@ -568,6 +722,155 @@ watch(
           显示更多（还剩 {{ bedrockHidden }} 个）
         </button>
       </div>
+
+      <!-- 社区内容：世界 / 资源包 / 行为包 / 皮肤包（CurseForge 基岩版独立游戏 78022） -->
+      <section class="resource-search-card">
+        <div class="resource-filter-row">
+          <div class="filter-field filter-field-name">
+            <span class="filter-label">名称</span>
+            <div class="filter-input-wrap">
+              <AlxIcon name="search" :size="15" />
+              <input
+                v-model="bcKeyword"
+                type="text"
+                :placeholder="`搜索${bcMeta.label}...`"
+                @keydown.enter="bcSearch"
+              />
+            </div>
+          </div>
+          <div class="filter-field">
+            <span class="filter-label">类型</span>
+            <div class="filter-chip-row">
+              <button
+                v-for="c in BEDROCK_CATS"
+                :key="c.key"
+                type="button"
+                class="filter-chip"
+                :class="{ active: bcCat === c.key }"
+                @click="switchBcCat(c.key)"
+              >
+                {{ c.label }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="resource-filter-actions">
+          <button type="button" class="btn-download search-submit" :disabled="bcLoading" @click="bcSearch">
+            搜索
+          </button>
+          <span class="filter-note">{{ bcNote }}</span>
+        </div>
+      </section>
+
+      <div v-if="bcLoading && bcItems.length === 0" class="download-page-loading">
+        <AlxLoading :text="`正在读取${bcMeta.label}…`" />
+      </div>
+
+      <div v-else-if="bcError" class="resource-state-card">
+        <AlxIcon name="alert-circle" :size="28" />
+        <div class="resource-state-title">读取失败</div>
+        <div class="resource-state-desc">{{ bcError }}</div>
+        <button type="button" class="btn-download btn-ghost" @click="loadBedrockContent">重试</button>
+      </div>
+
+      <div v-else-if="bcItems.length === 0" class="resource-state-card">
+        <AlxIcon :name="BC_ICON[bcCat]" :size="28" />
+        <div class="resource-state-title">没有找到{{ bcMeta.label }}</div>
+        <div class="resource-state-desc">{{ bcMeta.empty }}</div>
+      </div>
+
+      <template v-else>
+        <div class="resource-results-card">
+          <article v-for="p in bcItems" :key="p.id" class="resource-item">
+            <div class="resource-item-icon">
+              <img
+                v-if="p.iconUrl && !failedBcIcons.has(String(p.id))"
+                :src="p.iconUrl"
+                :alt="p.title"
+                @error="bcMarkIconFailed(String(p.id))"
+              />
+              <AlxIcon v-else name="minecraft" :size="22" />
+            </div>
+            <div class="resource-item-main">
+              <span class="resource-item-title">
+                <span class="resource-title-primary">{{ p.title }}</span>
+              </span>
+              <div class="resource-item-sub">
+                <span class="resource-item-desc">{{ p.summary }}</span>
+              </div>
+              <div class="resource-item-meta">
+                <span v-if="p.author" class="resource-meta-item">
+                  <AlxIcon name="user" :size="12" />{{ p.author }}
+                </span>
+                <span class="resource-meta-item">
+                  <AlxIcon name="download" :size="12" />{{ formatDownloads(p.downloads) }}
+                </span>
+                <span class="resource-meta-item">
+                  <AlxIcon name="clock" :size="12" />{{ formatRelativeTime(p.dateModified) }}
+                </span>
+              </div>
+            </div>
+            <div class="bc-row-actions">
+              <button
+                type="button"
+                class="icon-btn"
+                title="在浏览器打开 CurseForge 项目页"
+                @click="openBedrockProject(p)"
+              >
+                <AlxIcon name="external" :size="15" />
+              </button>
+              <button
+                type="button"
+                class="btn-sub"
+                :disabled="!!bcInstalling || !bedrockContentInstance"
+                :title="
+                  bedrockContentInstance
+                    ? `下载并导入到「${bedrockContentInstance.name}」`
+                    : '先建一个基岩版实例，内容才有地方放'
+                "
+                @click="installBedrockProject(p)"
+              >
+                {{ bcInstalling === String(p.id) ? '安装中…' : '安装到实例' }}
+              </button>
+            </div>
+          </article>
+        </div>
+
+        <div v-if="bcTotal > BC_PAGE_SIZE" class="resource-pager">
+          <button type="button" class="icon-btn" title="第一页" :disabled="!bcCanPrev" @click="bcGoPage(0)">
+            <AlxIcon name="chevrons-left" :size="16" />
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            title="上一页"
+            :disabled="!bcCanPrev"
+            @click="bcGoPage(bcPage - 1)"
+          >
+            <AlxIcon name="chevron-left" :size="16" />
+          </button>
+          <span class="resource-page-number">{{ bcPage + 1 }} / {{ bcPages }}</span>
+          <button
+            type="button"
+            class="icon-btn"
+            title="下一页"
+            :disabled="!bcCanNext"
+            @click="bcGoPage(bcPage + 1)"
+          >
+            <AlxIcon name="chevron-right" :size="16" />
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            title="最后一页"
+            :disabled="!bcCanNext"
+            @click="bcGoPage(bcPages - 1)"
+          >
+            <AlxIcon name="chevrons-right" :size="16" />
+          </button>
+        </div>
+      </template>
     </template>
 
     <!-- ============ 原版游戏下载 ============ -->
@@ -898,3 +1201,19 @@ watch(
       </template>
   </div>
 </template>
+
+<style scoped>
+/* 基岩版社区内容：右侧两个动作（外链 + 安装到实例）同一行，不抢主体宽度 */
+.bc-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+/* 筛选卡片里的说明文字：跟在按钮后面，弱于按钮 */
+.filter-note {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-sub);
+}
+</style>
