@@ -3567,72 +3567,83 @@ select.filter-control { cursor: pointer; }
 }
 
 
+
 /* ============================================================================
- * 自定义背景（琉璃玻璃）
- *   有背景图时整窗切磨砂：模糊只加在「不会跟着页面动画位移」的外壳容器上
- *   （侧栏 / 内容区 / 顶栏），卡片本身只保留半透明底色。
- *   这样切页时卡片直接淡入到已经磨好的底上，不会出现「先看到实底、
- *   动画结束才变玻璃」的延迟；卡片之间也不再有硬边（同处一层模糊之上）。
- *   透明度按「薄玻璃」给：浅色白 46% / 深色黑 52%，深色另压一档亮度，
- *   避免亮背景把人像透上来把文字冲淡。
+ * 自定义背景（琉璃玻璃，第二版）
+ *   第一版把模糊挂在整个内容区上，等于把壁纸磨成一片色雾：图看不见了，
+ *   卡片又各自透出壁纸的颜色，整页一块深一块浅，看着脏。
+ *   这一版的分工是：
+ *     · 内容区不磨砂、不铺底色 —— 壁纸保持清晰可见；
+ *     · 侧栏 / 顶栏这类「外壳」磨砂并铺一层薄底，保证导航与标题清楚；
+ *     · 卡片用较高不透明度的同一底色（浅 78% 白 / 深 72% 黑），
+ *       所以不管壁纸在此处是亮是暗，所有卡片都是同一个颜色，文字图标都压得住。
  * ========================================================================== */
 .aelux-app.has-wallpaper {
-  --glass-filter: blur(26px) saturate(1.4);
-  --bg-color: rgba(255, 255, 255, 0.46);
-  --hover-bg: rgba(255, 255, 255, 0.42);
-  --icon-bg: rgba(255, 255, 255, 0.5);
+  --glass-filter: blur(18px) saturate(1.3);
+  --chrome-bg: rgba(255, 255, 255, 0.66);
+  --chrome-border: rgba(17, 17, 17, 0.12);
+  --bg-color: rgba(255, 255, 255, 0.78);
+  --hover-bg: rgba(255, 255, 255, 0.62);
+  --icon-bg: rgba(240, 240, 240, 0.78);
   --border-light: rgba(17, 17, 17, 0.12);
   --text-sub: #5f5f5f;
 }
 
 [data-theme="dark"] .aelux-app.has-wallpaper,
 .aelux-app.has-wallpaper[data-theme="dark"] {
-  --glass-filter: blur(26px) saturate(1.2) brightness(0.82);
-  --bg-color: rgba(20, 20, 20, 0.52);
-  --hover-bg: rgba(40, 40, 40, 0.46);
-  --icon-bg: rgba(52, 52, 52, 0.5);
+  --glass-filter: blur(18px) saturate(1.1) brightness(0.9);
+  --chrome-bg: rgba(20, 20, 20, 0.62);
+  --chrome-border: rgba(255, 255, 255, 0.14);
+  --bg-color: rgba(24, 24, 24, 0.72);
+  --hover-bg: rgba(44, 44, 44, 0.6);
+  --icon-bg: rgba(46, 46, 46, 0.72);
   --border-light: rgba(255, 255, 255, 0.14);
   --text-sub: #c6c6c6;
 }
 
-/* 模糊只挂在不参与页面入场动画的外壳层：一次磨好，整屏共用 */
-.aelux-app.has-wallpaper .content-area,
+/* 外壳：磨砂 + 薄底（这是唯一保留模糊的地方，保证导航与标题稳定可读） */
 .aelux-app.has-wallpaper .sidebar,
 .aelux-app.has-wallpaper .top-header {
-  backdrop-filter: var(--glass-filter, blur(26px) saturate(1.4));
-  -webkit-backdrop-filter: var(--glass-filter, blur(26px) saturate(1.4));
+  background-color: var(--chrome-bg);
+  backdrop-filter: var(--glass-filter, blur(18px) saturate(1.3));
+  -webkit-backdrop-filter: var(--glass-filter, blur(18px) saturate(1.3));
 }
 
-/* 内容区自己再铺一层极淡的底色，让卡片之间的留白不是裸露的壁纸，
-   卡片与背景之间的过渡才连贯 */
+.aelux-app.has-wallpaper .sidebar {
+  border-right-color: var(--chrome-border);
+}
+
+.aelux-app.has-wallpaper .top-header {
+  border-bottom-color: var(--chrome-border);
+}
+
+/* 内容区：故意什么都不加，壁纸原样透出来 */
 .aelux-app.has-wallpaper .content-area {
-  background-color: rgba(255, 255, 255, 0.16);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: transparent;
 }
 
-.aelux-app.has-wallpaper[data-theme="dark"] .content-area {
-  background-color: rgba(0, 0, 0, 0.2);
-}
-
-/* 弹窗是独立浮层，自己磨砂（它在遮罩之下，不受页面动画影响） */
+/* 弹窗与下拉面板：独立浮层，自带磨砂，避免压在壁纸上读不清 */
 .aelux-app.has-wallpaper .alx-modal__box,
 .aelux-app.has-wallpaper .alx-select-panel {
-  backdrop-filter: var(--glass-filter, blur(26px) saturate(1.4));
-  -webkit-backdrop-filter: var(--glass-filter, blur(26px) saturate(1.4));
+  backdrop-filter: var(--glass-filter, blur(18px) saturate(1.3));
+  -webkit-backdrop-filter: var(--glass-filter, blur(18px) saturate(1.3));
 }
 
-/* 输入框与下拉触发器跟着变透明，否则会在磨砂卡片上留一块实心白板 */
+/* 输入框跟着从纯色改成半透明，但保持足够厚度，输入内容仍然清楚 */
 .aelux-app.has-wallpaper .alx-input,
 .aelux-app.has-wallpaper .alx-select-trigger,
 .aelux-app.has-wallpaper input,
 .aelux-app.has-wallpaper select,
 .aelux-app.has-wallpaper textarea {
-  background-color: rgba(255, 255, 255, 0.38);
+  background-color: rgba(255, 255, 255, 0.72);
 }
 
-.aelux-app.has-wallpaper[data-theme="dark"] .alx-input,
-.aelux-app.has-wallpaper[data-theme="dark"] .alx-select-trigger,
-.aelux-app.has-wallpaper[data-theme="dark"] input,
-.aelux-app.has-wallpaper[data-theme="dark"] select,
-.aelux-app.has-wallpaper[data-theme="dark"] textarea {
+[data-theme="dark"] .aelux-app.has-wallpaper .alx-input,
+[data-theme="dark"] .aelux-app.has-wallpaper .alx-select-trigger,
+[data-theme="dark"] .aelux-app.has-wallpaper input,
+[data-theme="dark"] .aelux-app.has-wallpaper select,
+[data-theme="dark"] .aelux-app.has-wallpaper textarea {
   background-color: rgba(255, 255, 255, 0.08);
 }
