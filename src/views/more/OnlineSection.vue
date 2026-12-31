@@ -55,8 +55,21 @@ async function setMode(next: Mode) {
 const easyTierBusy = ref(false)
 const easyTier = computed(() => store.easyTier)
 
+/** 重新下载＝覆盖现有文件，算重复／破坏性操作，先过一道确认。 */
+async function confirmReplace(name: string, running: boolean): Promise<boolean> {
+  return confirmDialog({
+    title: `重新下载 ${name}`,
+    message: running
+      ? `会重新下载并覆盖现有的 ${name}，正在运行的会话会中断。`
+      : `会重新下载并覆盖现有的 ${name}，配置与节点不会丢，但文件会重新解压一遍。`,
+    confirmText: '重新下载',
+    danger: true,
+  })
+}
+
 async function downloadEasyTier() {
   if (easyTierBusy.value) return
+  if (easyTier.value?.installed && !(await confirmReplace('EasyTier', false))) return
   easyTierBusy.value = true
   try {
     await store.installEasyTier()
@@ -68,6 +81,7 @@ async function downloadEasyTier() {
 }
 
 async function downloadTerracotta() {
+  if (tcStatus.value?.installed && !(await confirmReplace('陶瓦', false))) return
   try {
     const st = await installTerracotta()
     if (!st?.installed) toast.error('陶瓦下载没成功')
@@ -77,6 +91,7 @@ async function downloadTerracotta() {
 }
 
 async function downloadFrpc() {
+  if (frpStatus.value?.installed && !(await confirmReplace('frpc', false))) return
   try {
     const st = await installFrpc()
     if (!st?.installed) toast.error('frpc 下载没成功')
@@ -436,19 +451,30 @@ onMounted(async () => {
     <!-- 隧道：节点表 + 添加/编辑表单 -->
     <div v-else class="mode-body">
       <div v-for="n in nodes" :key="n.id" class="node-row">
-        <button type="button" class="node-pick" :class="{ on: n.id === defaultNodeId }" @click="pickDefault(n.id)">
-          <AlxIcon :name="n.id === defaultNodeId ? 'check' : 'server'" :size="14" />
+        <button
+          type="button"
+          class="node-pick"
+          :class="{ on: n.id === defaultNodeId }"
+          :title="n.id === defaultNodeId ? '当前默认节点' : '设为默认节点'"
+          @click="pickDefault(n.id)"
+        >
+          <AlxIcon :name="n.id === defaultNodeId ? 'check' : 'server'" :size="13" />
         </button>
         <div class="node-main">
-          <div class="node-title">{{ n.name }}</div>
+          <div class="node-head">
+            <span class="node-title">{{ n.name }}</span>
+            <span v-if="n.id === defaultNodeId" class="node-tag">默认</span>
+          </div>
           <div class="node-sub">{{ n.server }}:{{ n.serverPort }} → {{ n.remotePort }}</div>
         </div>
-        <button type="button" class="icon-btn" title="编辑" @click="startEdit(n.id)">
-          <AlxIcon name="edit" :size="14" />
-        </button>
-        <button type="button" class="icon-btn" title="删除" @click="dropNode(n.id, n.name)">
-          <AlxIcon name="trash" :size="14" />
-        </button>
+        <div class="node-acts">
+          <button type="button" class="icon-btn" title="编辑节点" @click="startEdit(n.id)">
+            <AlxIcon name="edit" :size="14" />
+          </button>
+          <button type="button" class="icon-btn" title="删除节点" @click="dropNode(n.id, n.name)">
+            <AlxIcon name="trash" :size="14" />
+          </button>
+        </div>
       </div>
 
       <p v-if="!nodes.length && !editing" class="empty-line">还没有节点。一台节点 = 一台标准 frps。</p>
@@ -633,14 +659,22 @@ onMounted(async () => {
 .node-row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 7px 16px;
+  gap: 10px;
+  padding: 10px 16px;
   border-bottom: 1px solid var(--border-light);
 }
+.node-row:hover {
+  background: var(--hover-bg);
+}
+/* 节点表里那两行「地址」不需要 16px 内缩，跟着父级间隔走 */
 .node-row.static {
   justify-content: space-between;
-  padding: 4px 0;
+  gap: 8px;
+  padding: 5px 0;
   border-bottom: none;
+}
+.node-row.static:hover {
+  background: transparent;
 }
 .node-addr {
   font-family: var(--aelux-font-mono, monospace);
@@ -650,20 +684,27 @@ onMounted(async () => {
   white-space: nowrap;
 }
 .node-flag {
+  flex: none;
   font-size: 11px;
   color: var(--text-sub);
 }
+/* 默认节点：圆形选择钮 + 名称后面的「默认」小字，两个都得看得见 */
 .node-pick {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 26px;
+  height: 26px;
   border: 1px solid var(--border-light);
   border-radius: 50%;
   background: transparent;
   color: var(--text-sub);
   cursor: pointer;
-  flex-shrink: 0;
+  flex: none;
+  transition: border-color var(--alx-dur-hover), color var(--alx-dur-hover);
+}
+.node-pick:hover {
+  border-color: var(--text-sub);
+  color: var(--text-main);
 }
 .node-pick.on {
   border-color: var(--text-main);
@@ -672,9 +713,31 @@ onMounted(async () => {
 .node-main {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.node-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 .node-title {
-  font-size: 12.5px;
+  font-size: 13px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.node-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--icon-bg);
+  color: var(--text-sub);
+  font-size: 10.5px;
+  line-height: 1.6;
 }
 .node-sub {
   font-size: 11.5px;
@@ -684,11 +747,16 @@ onMounted(async () => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.node-acts {
+  display: flex;
+  gap: 2px;
+  flex: none;
+}
 .icon-btn {
   display: grid;
   place-items: center;
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   border: none;
   border-radius: 6px;
   background: transparent;
