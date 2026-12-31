@@ -253,19 +253,34 @@ const launchTitle = computed(() =>
   launch.value?.done && !launch.value?.error ? '启动完成' : '正在启动游戏',
 )
 
-/** 启动失败 → 弹窗展示原因；关闭后回到常规启动页，可选择一键重试。 */
+/** 启动失败 → 弹窗展示原因；关闭后回到常规启动页，可选择一键重试。
+ *  多开时面板可能正显示别的实例，所以重试与收起都按出错的那个实例发，
+ *  不能沿用「当前选中实例」（否则会变成重试另一个实例）。 */
+const handledLaunchError = ref('')
 watch(
-  () => launch.value?.error,
-  async (err) => {
-    if (!err) return
+  () => launch.value,
+  async (state) => {
+    const err = state?.error
+    if (!state || !err) return
+    const id = state.instanceId
+    const key = `${id}::${err}`
+    if (handledLaunchError.value === key) return
+    handledLaunchError.value = key
+    const name = store.instances.find((i) => i.id === id)?.name
     const retry = await confirmDialog({
-      title: '启动失败',
+      title: name ? `「${name}」启动失败` : '启动失败',
       message: err,
       confirmText: '重新启动',
       cancelText: '关闭',
     })
-    store.dismissLaunch()
-    if (retry) handleLaunch()
+    store.dismissLaunch(id)
+    if (retry) {
+      try {
+        await store.launchInstance(id)
+      } catch (e) {
+        toast.error(`重新启动失败：${(e as Error).message}`)
+      }
+    }
   },
 )
 
