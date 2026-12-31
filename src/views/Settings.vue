@@ -28,7 +28,6 @@ import {
   detectSystemLocale,
   resolveLocale,
   setActiveLocale,
-  currentLocale,
   t,
 } from '../lib/i18n'
 import AlxToggle from '../components/AlxToggle.vue'
@@ -124,11 +123,6 @@ const languageOptions = computed(() => {
       : { value: o.value, label: o.label },
   )
 })
-
-/** 当前实际显示的界面语言名（跟随系统时显示匹配结果，而不是「跟随系统」四个字）。 */
-const effectiveLanguageLabel = computed(
-  () => LOCALES.find((l) => l.code === currentLocale.value)?.label ?? currentLocale.value,
-)
 
 /** 切换界面语言：先落盘偏好，再立即应用（不重启、不重载页面）。 */
 function setLauncherLanguage(value: string) {
@@ -930,7 +924,7 @@ async function clearDownloadCache() {
       <!-- 预设 -->
       <SettingGroup title="预设" :collapsible="false">
         <p class="setting-note">
-          预设保存一组游戏设置，所有实例默认继承当前预设中的游戏设置，也可以在实例的游戏设置页面中覆盖特定项。
+          预设保存一组游戏设置，所有实例默认继承，可在实例的游戏设置里覆盖。
         </p>
         <div class="setting-row">
           <div class="setting-label">
@@ -1199,7 +1193,7 @@ async function clearDownloadCache() {
           <div class="setting-label">
             安装方式
             <div class="setting-desc">
-              老 UWP 版本用系统包管理器直接装到本机；1.21.120 起的 GDK 包要 Microsoft Store 授权，在下载页点「通过商店安装」拉起商店，装完这里自动能检测到
+              UWP 包直接装到本机；GDK 包需商店授权，下载页点「通过商店安装」即可。
             </div>
           </div>
           <button type="button" class="btn-download btn-ghost" @click="store.refreshBedrock()">重新检测</button>
@@ -1235,9 +1229,6 @@ async function clearDownloadCache() {
               :options="languageOptions"
               @update:model-value="setLauncherLanguage"
             />
-            <span class="setting-desc language-effective">
-              {{ t('settings.languageEffective', { name: effectiveLanguageLabel }) }}
-            </span>
           </div>
         </div>
       </SettingGroup>
@@ -1246,7 +1237,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             更新源
-            <div class="setting-desc">自动模式并发测速择优：自建源与 R2 接近时优先自建，GitHub 兜底；某个源没有该渠道的版本时自动换下一个源</div>
+            <div class="setting-desc">并发测速择优：自建源与 R2 接近时优先自建，GitHub 兜底。</div>
           </div>
           <AlxSelect
             :model-value="extras.updateSource"
@@ -1449,7 +1440,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             文件下载源
-            <div class="setting-desc">游戏文件、依赖库与资源的下载来源；自动模式对资源 / 依赖库 / 大文件走 BMCLAPI + Buggcraft 镜像，其余官方优先、失败自动回退镜像</div>
+            <div class="setting-desc">资源 / 依赖库 / 大文件走镜像，其余官方优先、失败自动回退。</div>
           </div>
           <AlxSelect
             :model-value="extras.fileSource"
@@ -1475,7 +1466,7 @@ async function clearDownloadCache() {
           <div class="setting-label">
             按当前实例自动筛选
             <div class="setting-desc">
-              下载模组、资源包等社区资源时，自动按当前选中实例的游戏版本与加载器预填筛选条件并检索；每次进入资源分类页都会重新应用
+              按当前实例的版本与加载器预填筛选，每次进分类页重新应用。
             </div>
           </div>
           <AlxToggle

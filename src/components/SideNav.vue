@@ -9,14 +9,21 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import { toast } from '../lib/toast'
 import { confirmDialog, promptDialog } from '../lib/dialog'
-import { extrasPatch, readExtras } from '../views/SettingsModel'
+import { readExtras } from '../views/SettingsModel'
+import { openDialog } from '../lib/dialogs'
 import { call } from '../lib/bridge'
 import AlxIcon from './AlxIcon.vue'
 import AccountAvatar from './AccountAvatar.vue'
 import AuthServerModal from './AuthServerModal.vue'
 import AuthLoginModal from './AuthLoginModal.vue'
 import MicrosoftLoginModal from './MicrosoftLoginModal.vue'
-import type { AuthServer, BedrockContentKind, StoredAccount, StoredFolder } from '../lib/types'
+import type {
+  AuthServer,
+  BedrockContentItem,
+  BedrockContentKind,
+  StoredAccount,
+  StoredFolder,
+} from '../lib/types'
 import { t } from '../lib/i18n'
 
 interface NavEntry {
@@ -385,100 +392,27 @@ async function refreshBedrockTab(tab: string) {
   }
 }
 
-/* ----- 基岩版实例选择页：侧栏是「文件夹列表」（每个实例 = 一个独立目录） ----- */
+/* ----- 基岩版实例选择页：侧栏是「文件夹列表」（一张卡 = 实例所在的文件夹） ----- */
 
 /** 当前选中的实例 id（写进界面偏好，和启动页共用）。 */
 const activeBedrockInstanceId = computed(() => readExtras(store.settings).bedrockInstanceId)
 
-/** 实例卡：名字 + 目录（读不到目录时退回提示，不显示空行）。 */
-const bedrockInstanceCards = computed(() =>
-  store.bedrockInstances.map((inst) => ({
-    inst,
-    dir: store.bedrockMounts[inst.id]?.instanceDir ?? '',
-    active: activeBedrockInstanceId.value === inst.id,
-  })),
-)
-
-/** 本机版本按版本号降序，第一项就是「用最新版本建实例」的目标。 */
-const latestBedrockPackage = computed(() => {
-  const list = [...store.bedrockPackages].sort((a, b) => {
-    const pa = a.version.split('.').map((n) => Number(n) || 0)
-    const pb = b.version.split('.').map((n) => Number(n) || 0)
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-      const d = (pb[i] ?? 0) - (pa[i] ?? 0)
-      if (d !== 0) return d
-    }
-    return 0
-  })
-  return list[0] ?? null
+/** 实例所在的文件夹：内核把每个实例放在 <数据根>/bedrock/instances/<id>，取任一个的上一级。 */
+const bedrockInstancesRoot = computed(() => {
+  for (const inst of store.bedrockInstances) {
+    const dir = store.bedrockMounts[inst.id]?.instanceDir
+    if (dir) return dir.replace(/[\\/][^\\/]+$/, '')
+  }
+  return ''
 })
-
-/** 建实例按钮的忙碌标记（同一时刻只建一个）。 */
-const creatingBedrockInstance = ref(false)
-
-async function saveBedrockChoice(patch: { bedrockInstanceId?: string; bedrockInstance?: string }) {
-  const extras = readExtras(store.settings)
-  try {
-    await store.saveSettings(extrasPatch({ ...extras, ...patch }))
-  } catch (e) {
-    toast.error(`保存选择失败：${(e as Error).message}`)
-  }
-}
-
-/** 点实例卡：选中它并回到启动页（与实例选择页的行点击同一个动作）。 */
-async function pickBedrockInstance(id: string) {
-  if (activeBedrockInstanceId.value !== id) {
-    await saveBedrockChoice({ bedrockInstanceId: id, bedrockInstance: '' })
-    void store.refreshBedrockMount(id)
-  }
-  store.setView('home')
-}
-
-/** 从最新本机版本建一个实例并选中（基岩版没有整合包，这里只建独立存档实例）。 */
-async function createBedrockInstanceFromLatest() {
-  const pkg = latestBedrockPackage.value
-  if (!pkg || creatingBedrockInstance.value) return
-  creatingBedrockInstance.value = true
-  try {
-    const label = pkg.channel === 'preview' ? '预览版' : pkg.channel === 'beta' ? 'Beta 版' : '正式版'
-    const inst = await store.createBedrockInstance(`${label} ${pkg.version}`, pkg.packageFamily)
-    if (!inst) return
-    await saveBedrockChoice({ bedrockInstanceId: inst.id, bedrockInstance: '' })
-    void store.refreshBedrockMount(inst.id)
-  } finally {
-    creatingBedrockInstance.value = false
-  }
-}
 
 async function openBedrockDir(path: string) {
   if (!path) return
   try {
     await call('open_folder_in_explorer', { path })
   } catch (e) {
-    toast.error(`打开目录失败：${(e as Error).message}`)
+    toast.error(t('bc.openDirFailed', { error: (e as Error).message }))
   }
-}
-
-/** 删除实例（二级确认；存档与资源包目录一起删）。 */
-async function removeBedrockInstance(id: string, name: string) {
-  const ok = await confirmDialog({
-    title: '删除基岩版实例',
-    message: `「${name}」的实例目录（存档 / 资源包）会一起删除，删掉无法恢复。`,
-    confirmText: '删除',
-    danger: true,
-  })
-  if (!ok) return
-  await store.deleteBedrockInstance(id)
-  if (activeBedrockInstanceId.value === id) await saveBedrockChoice({ bedrockInstanceId: '' })
-}
-
-/** 从侧栏进版本设置：先把目标实例选上，设置页才是对着它的。 */
-async function openBedrockSetupFor(id: string) {
-  if (activeBedrockInstanceId.value !== id) {
-    await saveBedrockChoice({ bedrockInstanceId: id, bedrockInstance: '' })
-    void store.refreshBedrockMount(id)
-  }
-  store.openSubPage({ kind: 'bedrockSetup' })
 }
 
 /* 菜单动作：先收起菜单再执行，避免菜单浮在已经切换的页面上 */
@@ -486,16 +420,48 @@ function openBedrockDirMenu(path: string) {
   folderMenuId.value = null
   void openBedrockDir(path)
 }
-function openBedrockSetupMenu(id: string) {
-  folderMenuId.value = null
-  void openBedrockSetupFor(id)
-}
-function removeBedrockInstanceMenu(id: string, name: string) {
-  folderMenuId.value = null
-  void removeBedrockInstance(id, name)
+
+/** 导入附属包（.mcaddon / .mcpack 这类）到当前实例：内核按包内容自己分到世界 / 资源包 / 行为包。 */
+const importingBedrock = ref(false)
+async function importBedrockPackage() {
+  const id = activeBedrockInstanceId.value
+  if (!id) {
+    toast.warning(t('bedrock.pickInstanceFirst'))
+    store.openSubPage({ kind: 'bedrockSelect' })
+    return
+  }
+  if (importingBedrock.value) return
+  const picked = await openDialog({
+    multiple: true,
+    filters: [
+      {
+        name: t('bedrock.packageFiles'),
+        extensions: ['mcaddon', 'mcpack', 'mcworld', 'mctemplate', 'mcmod'],
+      },
+    ],
+  })
+  const files = Array.isArray(picked) ? picked : picked ? [picked] : []
+  if (files.length === 0) return
+  importingBedrock.value = true
+  try {
+    let added: BedrockContentItem[] = []
+    for (const file of files) {
+      try {
+        added = added.concat(await store.importBedrockContent(id, file))
+      } catch (e) {
+        toast.warning(t('bc.importFailed', { error: (e as Error).message }))
+      }
+    }
+    if (added.length > 0) {
+      toast.success(t('bc.importedCount', { n: added.length }))
+      void store.routerPush(`/bedrock/${id}/${added[0].kind}`)
+    }
+  } finally {
+    importingBedrock.value = false
+  }
 }
 
-/* 进基岩实例选择页时，为每张实例卡读一次目录（只读状态查询，读完就缓存）。 */
+/* 进基岩实例选择页时读一次各实例目录：文件夹卡的路径与行内「当前生效」都从它算出来。 */
 watch(
   () => [sidePanelKind.value, store.bedrockInstances.length] as const,
   () => {
@@ -972,74 +938,50 @@ function selectFolder(f: StoredFolder) {
         </div>
       </div>
 
-      <!-- 基岩版实例选择页：侧栏换成文件夹列表（每个实例 = 一个独立目录 + 新建入口） -->
+      <!-- 基岩版实例选择页：侧栏与 Java 版同一块「文件夹列表」，卡里是实例所在的文件夹本身 -->
       <div v-else-if="sidePanelKind === 'bedrockSelect'" class="folder-panel">
         <div class="folder-section-title">{{ t('bedrock.folderList') }}</div>
 
-        <div
-          v-for="c in bedrockInstanceCards"
-          :key="c.inst.id"
-          class="folder-card"
-          :class="{ selected: c.active }"
-          @click="pickBedrockInstance(c.inst.id)"
-        >
+        <div class="folder-card">
           <div class="folder-head">
-            <span class="folder-name">{{ c.inst.name }}</span>
-            <!-- 与 Java 版一致：一张卡只留齿轮，其余动作（打开目录 / 版本设置 / 删除）进菜单 -->
+            <span class="folder-name">{{ t('bedrock.instancesFolder') }}</span>
             <button
               type="button"
               class="icon-btn"
-              :title="t('bedrock.instanceMenu')"
-              @click.stop="toggleFolderMenu(`bc:${c.inst.id}`)"
+              :title="t('bedrock.folderMenu')"
+              @click.stop="toggleFolderMenu('bc:root')"
             >
               <AlxIcon name="settings" :size="15" />
             </button>
           </div>
           <div class="folder-path">
-            {{ c.dir || t('bedrock.dirLoading') }}
-            <template v-if="c.active"> · {{ t('bedrock.inUse') }}</template>
+            {{ bedrockInstancesRoot || t('bedrock.dirLoading') }}
+            <template v-if="store.bedrockInstances.length">
+              · {{ t('bedrock.instanceCount', { n: store.bedrockInstances.length }) }}
+            </template>
           </div>
 
-          <!-- 设置菜单（点击别处自动收起） -->
-          <div v-if="folderMenuId === `bc:${c.inst.id}`" class="folder-menu" @click.stop>
-            <button type="button" @click="openBedrockDirMenu(c.dir)">{{ t('bedrock.openDir') }}</button>
-            <button type="button" @click="openBedrockSetupMenu(c.inst.id)">
-              {{ t('bedrock.instanceSetup') }}
-            </button>
-            <button type="button" class="danger" @click="removeBedrockInstanceMenu(c.inst.id, c.inst.name)">
-              {{ t('bedrock.deleteInstance') }}
+          <!-- 文件夹菜单（点击别处自动收起） -->
+          <div v-if="folderMenuId === 'bc:root'" class="folder-menu" @click.stop>
+            <button type="button" @click="openBedrockDirMenu(bedrockInstancesRoot)">
+              {{ t('bedrock.openFolder') }}
             </button>
           </div>
-        </div>
-
-        <div v-if="!bedrockInstanceCards.length" class="folder-empty">
-          {{ t('bedrock.noInstanceYet') }}
         </div>
 
         <div class="folder-section-title">{{ t('bedrock.addAndImport') }}</div>
-        <button
-          type="button"
-          class="add-account-item"
-          :disabled="!latestBedrockPackage || creatingBedrockInstance"
-          @click="createBedrockInstanceFromLatest"
-        >
+        <button type="button" class="add-account-item" @click="store.setView('download')">
           <AlxIcon name="plus" :size="18" />
           <span>
-            <span class="main">{{ t('bedrock.createInstance') }}</span>
-            <span class="sub">
-              {{
-                latestBedrockPackage
-                  ? t('bedrock.createInstanceSub', { version: latestBedrockPackage.version })
-                  : t('bedrock.createInstanceNoPackage')
-              }}
-            </span>
+            <span class="main">{{ t('bedrock.addInstance') }}</span>
+            <span class="sub">{{ t('bedrock.addInstanceSub') }}</span>
           </span>
         </button>
-        <button type="button" class="add-account-item" @click="store.setView('download')">
-          <AlxIcon name="download" :size="18" />
+        <button type="button" class="add-account-item" @click="importBedrockPackage">
+          <AlxIcon name="package" :size="18" />
           <span>
-            <span class="main">{{ t('bedrock.downloadBedrock') }}</span>
-            <span class="sub">{{ t('bedrock.downloadBedrockSub') }}</span>
+            <span class="main">{{ t('bedrock.importPackage') }}</span>
+            <span class="sub">{{ t('bedrock.importPackageSub') }}</span>
           </span>
         </button>
       </div>
