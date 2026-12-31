@@ -198,25 +198,14 @@ function recoverFromStageError() {
 }
 
 /**
- * Java 版 ↔ 基岩版切换时的换场：整窗盖一层薄幕 + 居中的平台名，
- * 幕布淡入再淡出（约 520ms），侧栏和内容同时轻微下移，切换这件事才看得出来。
+ * Java 版 ↔ 基岩版切换时的换场幕：整窗盖一层薄幕 + 居中的平台名。
+ *
+ * 幕的显隐由 store.platformSwapping 驱动，不是「平台值变了再补动画」——
+ * store.switchPlatform() 先把幕盖上来、等它完全遮住才换内容，所以用户
+ * 永远看不到内容已换、动画还没到的中间态。
  */
-/** 换场总时长：和 theme.css 里 .platform-swap-veil / -tag 的动画时长对齐，
- * 幕布退场后页面内部不会再有自己的动画排队，切换才是「一下到位」。 */
-const PLATFORM_SWAP_MS = 380
-const platformSwapLabel = ref('')
-let platformSwapTimer: number | undefined
-
-watch(
-  () => store.platform,
-  (next, prev) => {
-    if (!prev || next === prev) return
-    platformSwapLabel.value = next === 'bedrock' ? '基岩版' : 'Java 版'
-    if (platformSwapTimer) window.clearTimeout(platformSwapTimer)
-    platformSwapTimer = window.setTimeout(() => {
-      platformSwapLabel.value = ''
-    }, PLATFORM_SWAP_MS)
-  },
+const platformSwapLabel = computed(() =>
+  store.platformSwapping ? (store.platformSwapping === 'bedrock' ? '基岩版' : 'Java 版') : '',
 )
 
 /** 是否正在用自定义背景图（决定是否切到琉璃玻璃外观）。 */const hasWallpaper = computed(() => {

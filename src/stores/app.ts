@@ -497,6 +497,36 @@ export const useAppStore = defineStore('app', () => {
     if (next === 'bedrock') await refreshBedrock()
   }
 
+  /**
+   * 换场幕的淡入时长：幕先完全盖住窗口，之后才允许换内容。
+   * 与 theme.css 的 .platform-swap-veil-enter-active(180ms) 对齐。
+   */
+  const PLATFORM_VEIL_IN_MS = 190
+  /** 内容换好后再让幕停一下（给平台名留出被看到的时间），随后淡出。 */
+  const PLATFORM_VEIL_HOLD_MS = 170
+
+  /** 换场进行中（值 = 要切到的平台），非空时整窗盖幕。 */
+  const platformSwapping = ref<'' | 'java' | 'bedrock'>('')
+
+  /**
+   * 带换场的平台切换。
+   *
+   * 顺序必须是「幕先盖上 → 再换内容 → 幕退场」：以前是平台值一变就换内容、
+   * 换场幕同时才淡入，于是用户先看到内容跳掉、动画随后才来，观感是错乱的。
+   */
+  async function switchPlatform() {
+    if (platformSwapping.value) return
+    const target: 'java' | 'bedrock' = platform.value === 'bedrock' ? 'java' : 'bedrock'
+    platformSwapping.value = target
+    await new Promise((r) => setTimeout(r, PLATFORM_VEIL_IN_MS))
+    try {
+      await setPlatform(target)
+    } finally {
+      await new Promise((r) => setTimeout(r, PLATFORM_VEIL_HOLD_MS))
+      platformSwapping.value = ''
+    }
+  }
+
   /** 刷新本机已安装的基岩版（正式 / 预览）。 */
   async function refreshBedrock() {
     bedrockLoading.value = true
@@ -3565,6 +3595,8 @@ export const useAppStore = defineStore('app', () => {
     runningInstances,
     platform,
     setPlatform,
+    switchPlatform,
+    platformSwapping,
     bedrockPackages,
     bedrockLoading,
     refreshBedrock,

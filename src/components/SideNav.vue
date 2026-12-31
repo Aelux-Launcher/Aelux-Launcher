@@ -62,9 +62,9 @@ const refreshingAccount = ref(false)
 /** 转圈最短展示时长（ms）：刷新太快时动画不至一闪而过。 */
 const REFRESH_SPIN_MIN_MS = 700
 
-/** 平台切换：侧栏账户行的 Java 版 / 基岩版开关。 */
+/** 平台切换：侧栏账户行的 Java 版 / 基岩版开关（换场幕由 store 统一编排）。 */
 async function togglePlatform() {
-  await store.setPlatform(store.platform === 'bedrock' ? 'java' : 'bedrock')
+  await store.switchPlatform()
 }
 
 /* 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不需要再登一次。 */
