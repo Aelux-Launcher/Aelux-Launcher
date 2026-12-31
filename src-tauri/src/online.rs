@@ -638,6 +638,11 @@ fn hidden(cmd: &mut Command) {
     cmd.creation_flags(CREATE_NO_WINDOW);
 }
 
+/// 非 Windows 平台没有「隐藏控制台窗口」这件事：留个同名空实现，
+/// 免得带 cfg 的调用点散落在公共分支里时在 Linux/macOS 编不过。
+#[cfg(not(target_os = "windows"))]
+fn hidden(_cmd: &mut Command) {}
+
 fn create_log(path: &PathBuf) -> Result<File, String> {
     File::create(path).map_err(|e| format!("创建日志 {} 失败: {e}", path.display()))
 }
