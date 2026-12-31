@@ -2,7 +2,7 @@
 //!
 //! 流程：查清单（按渠道选最新 Release / 镜像聚合清单）→ 比对版本 →
 //! 后台下载 zip（复用内核下载任务，进度进任务面板）→ sha256 校验 →
-//! 解压暂存到 `aelux/update/staged/` → 下次启动「换身」：
+//! 解压暂存到 `.aelux/update/staged/` → 下次启动「换身」：
 //! 运行中的 exe/dll 不能覆盖但**可以重命名**——旧文件改名腾位置，
 //! 新文件移入，拉起新进程后清理 `.old`。
 //!
@@ -454,17 +454,23 @@ async fn futures_join_probe(
 
 /* ------------------------------ 路径工具 ------------------------------ */
 
-/// 启动器数据目录（镜像内核规则：根目录 → `aelux/`）。
+/// 启动器数据目录（镜像内核规则：根目录 → `.aelux/`）。
 /// 根目录：`AELUX_DATA_DIR` → exe 同级目录。
+///
+/// 改用 `.aelux` 之后这里必须同步：启动早期的换身流程拿到旧目录名 `aelux`
+/// 就会找不到 staged，表现为「下载完更新、重启却没换身」。
 fn resolve_data_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("AELUX_DATA_DIR") {
-        if !dir.trim().is_empty() {
-            return PathBuf::from(dir).join("aelux");
-        }
+    let root = match std::env::var("AELUX_DATA_DIR") {
+        Ok(dir) if !dir.trim().is_empty() => PathBuf::from(dir),
+        _ => exe_dir().unwrap_or_else(|_| PathBuf::from(".")),
+    };
+    let current = root.join(".aelux");
+    // 旧目录还没被内核迁移时，沿用旧名，避免两边都不认
+    if current.exists() || !root.join("aelux").exists() {
+        current
+    } else {
+        root.join("aelux")
     }
-    exe_dir()
-        .map(|dir| dir.join("aelux"))
-        .unwrap_or_else(|_| PathBuf::from("aelux"))
 }
 
 fn data_dir_runtime() -> PathBuf {
