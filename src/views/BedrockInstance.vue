@@ -13,6 +13,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import { toast } from '../lib/toast'
 import { confirmDialog } from '../lib/dialog'
+import { t } from '../lib/i18n'
 import { openDialog } from '../lib/dialogs'
 import type { BedrockContentItem, BedrockContentKind } from '../lib/types'
 import AlxIcon from '../components/AlxIcon.vue'
@@ -37,35 +38,35 @@ const KINDS: Array<{
 }> = [
   {
     key: 'worlds',
-    label: '世界',
+    label: 'bc.tabWorlds',
     icon: 'globe',
-    empty: '还没有世界。导入 .mcworld / .mctemplate，或在游戏里新建一个世界。',
+    empty: 'bc.emptyWorlds',
     extensions: ['mcworld', 'mctemplate'],
-    acceptLabel: '世界文件',
+    acceptLabel: 'bc.acceptWorlds',
   },
   {
     key: 'resourcepacks',
-    label: '资源包',
+    label: 'bc.tabResourcePacks',
     icon: 'image',
-    empty: '还没有资源包。导入 .mcpack / .mcaddon，游戏里就能直接启用。',
+    empty: 'bc.emptyResourcePacks',
     extensions: ['mcpack', 'mcaddon'],
-    acceptLabel: '资源包',
+    acceptLabel: 'bc.acceptResourcePacks',
   },
   {
     key: 'behaviorpacks',
-    label: '行为包',
+    label: 'bc.tabBehaviorPacks',
     icon: 'puzzle',
-    empty: '还没有行为包。导入 .mcpack / .mcaddon（带 data 模块的包会自动落到这里）。',
+    empty: 'bc.emptyBehaviorPacks',
     extensions: ['mcpack', 'mcaddon'],
-    acceptLabel: '行为包',
+    acceptLabel: 'bc.acceptBehaviorPacks',
   },
   {
     key: 'mods',
-    label: '模组',
+    label: 'bc.tabMods',
     icon: 'package',
-    empty: '还没有模组。导入 .mcmod，停用的模组会加 .disabled 后缀留在原处。',
+    empty: 'bc.emptyMods',
     extensions: ['mcmod'],
-    acceptLabel: '模组文件',
+    acceptLabel: 'bc.acceptMods',
   },
 ]
 
@@ -133,10 +134,10 @@ async function importFiles() {
         const added = await store.importBedrockContent(props.instanceId, file)
         done += added.length
       } catch (e) {
-        toast.warning(`导入失败：${(e as Error).message}`)
+        toast.warning(t('bc.importFailed', { error: (e as Error).message }))
       }
     }
-    if (done > 0) toast.success(`已导入 ${done} 项`)
+    if (done > 0) toast.success(t('bc.importedCount', { n: done }))
   } finally {
     importing.value = false
   }
@@ -148,25 +149,23 @@ async function toggleEnabled(item: BedrockContentItem) {
   try {
     await store.setBedrockContentEnabled(props.instanceId, item.dirName, !item.enabled)
   } catch (e) {
-    toast.error(`切换模组状态失败：${(e as Error).message}`)
+    toast.error(t('bc.toggleFailed', { error: (e as Error).message }))
   }
 }
 
 async function remove(item: BedrockContentItem) {
   const ok = await confirmDialog({
-    title: '删除内容',
-    message:
-      `将从实例里删除「${item.name}」，磁盘上的文件会一起删掉，无法恢复。` +
-      `\n\n位置：${item.path}`,
-    confirmText: '删除',
+    title: t('bc.deleteContentTitle'),
+    message: t('bc.deleteContentMessage', { name: item.name, path: item.path }),
+    confirmText: t('bc.delete'),
     danger: true,
   })
   if (!ok) return
   try {
     await store.deleteBedrockContent(props.instanceId, kind.value, item.dirName)
-    toast.success(`已删除「${item.name}」`)
+    toast.success(t('bc.deleted', { name: item.name }))
   } catch (e) {
-    toast.error(`删除失败：${(e as Error).message}`)
+    toast.error(t('bc.deleteFailed', { error: (e as Error).message }))
   }
 }
 
@@ -174,7 +173,7 @@ async function openDir(which: BedrockContentKind) {
   try {
     await store.openBedrockContentDir(props.instanceId, which)
   } catch (e) {
-    toast.error(`无法打开目录：${(e as Error).message}`)
+    toast.error(t('bc.openFolderFailed', { error: (e as Error).message }))
   }
 }
 
@@ -191,26 +190,26 @@ function subText(item: BedrockContentItem): string {
     <!-- 实例不存在（可能已被删除） -->
     <div v-if="!instance" class="empty-state">
       <AlxIcon name="alert-circle" :size="32" />
-      <span>实例不存在</span>
+      <span>{{ t('bc.instanceMissing') }}</span>
     </div>
 
     <template v-else>
       <!-- 实例抬头：名字 + 版本，避免进了内容页不知道看的是哪个实例 -->
       <div class="bedrock-content-head">
         <span class="bedrock-content-name">{{ instance.name }}</span>
-        <span class="bedrock-content-ver">{{ instance.version || '基岩版' }}</span>
+        <span class="bedrock-content-ver">{{ instance.version || t('bc.bedrockFallback') }}</span>
       </div>
 
       <!-- 搜索 + 工具行（与实例各管理页同一套版式） -->
       <div class="panel-toolbar">
-        <AlxSearchBar v-model="query" placeholder="搜索名称" />
+        <AlxSearchBar v-model="query" :placeholder="t('bc.searchPlaceholder')" />
         <div class="panel-actions">
           <button type="button" class="btn-sub" :disabled="loading" @click="reloadCurrent">
-            刷新
+            {{ t('common.refresh') }}
           </button>
-          <button type="button" class="btn-sub" @click="openDir(kind)">打开文件夹</button>
+          <button type="button" class="btn-sub" @click="openDir(kind)">{{ t('bc.openFolder') }}</button>
           <button type="button" class="btn-sub" :disabled="importing" @click="importFiles">
-            {{ importing ? '导入中…' : `导入${current.acceptLabel}` }}
+            {{ importing ? t('bc.importing') : t('bc.importLabel', { label: t(current.acceptLabel) }) }}
           </button>
         </div>
       </div>
@@ -219,14 +218,14 @@ function subText(item: BedrockContentItem): string {
         <template #head>
           <div class="bedrock-content-kind">
             <AlxIcon :name="current.icon" :size="16" />
-            <span>{{ current.label }}</span>
-            <span class="bedrock-content-count">{{ rows.length }} 项</span>
+            <span>{{ t(current.label) }}</span>
+            <span class="bedrock-content-count">{{ t('bc.itemCount', { n: rows.length }) }}</span>
           </div>
         </template>
 
         <div v-if="rows.length === 0" class="empty-state">
           <AlxIcon :name="current.icon" :size="32" />
-          <span>{{ loading ? '正在读取…' : current.empty }}</span>
+          <span>{{ loading ? t('bc.reading') : t(current.empty) }}</span>
         </div>
 
         <template v-else>
@@ -266,7 +265,7 @@ function subText(item: BedrockContentItem): string {
                   v-if="item.kind === 'mods' && !item.enabled"
                   class="resource-meta-item mod-disabled-tag"
                 >
-                  已停用
+                  {{ t('bc.disabled') }}
                 </span>
               </div>
             </div>
@@ -276,7 +275,7 @@ function subText(item: BedrockContentItem): string {
                 v-if="item.kind === 'mods'"
                 type="button"
                 class="icon-btn"
-                :title="item.enabled ? '停用（改名加 .disabled）' : '启用'"
+                :title="item.enabled ? t('bc.disableHint') : t('bc.enableHint')"
                 @click.stop="toggleEnabled(item)"
               >
                 <AlxIcon :name="item.enabled ? 'power' : 'check'" :size="16" />
@@ -284,7 +283,7 @@ function subText(item: BedrockContentItem): string {
               <button
                 type="button"
                 class="icon-btn"
-                title="打开所在位置"
+                :title="t('bc.openLocation')"
                 @click.stop="openDir(kind)"
               >
                 <AlxIcon name="folder" :size="16" />
@@ -292,7 +291,7 @@ function subText(item: BedrockContentItem): string {
               <button
                 type="button"
                 class="icon-btn mod-remove"
-                title="删除"
+                :title="t('bc.delete')"
                 @click.stop="remove(item)"
               >
                 <AlxIcon name="trash" :size="16" />

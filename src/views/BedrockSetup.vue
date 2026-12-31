@@ -18,12 +18,13 @@ import SettingGroup from '../components/SettingGroup.vue'
 import { toast } from '../lib/toast'
 import { call } from '../lib/bridge'
 import { extrasPatch, readExtras, type SettingsExtras } from './SettingsModel'
+import { t } from '../lib/i18n'
 import type { BedrockPackage, GameInstance } from '../lib/bindings'
 
 const store = useAppStore()
 
 function channelLabel(channel: string): string {
-  return channel === 'preview' ? '预览版' : '正式版'
+  return channel === 'preview' ? t('bc.channelPreview') : t('bc.channelRelease')
 }
 
 /** 本机包按版本号逐段降序，第一个就是默认启动的那个。 */
@@ -60,10 +61,10 @@ const mount = computed(() => (activeInstance.value ? store.bedrockMounts[activeI
 
 /** 启动目标下拉：实例优先，其次本机版本（共用存档）。 */
 const targetOptions = computed(() => [
-  ...store.bedrockInstances.map((i) => ({ value: `inst:${i.id}`, label: `实例 · ${i.name}` })),
+  ...store.bedrockInstances.map((i) => ({ value: `inst:${i.id}`, label: t('bc.dropdownInstance', { name: i.name }) })),
   ...sortedPackages.value.map((p) => ({
     value: `pkg:${p.packageFamily}`,
-    label: `${channelLabel(p.channel)} ${p.version}（共用存档）`,
+    label: t('bc.dropdownShared', { channel: channelLabel(p.channel), version: p.version }),
   })),
 ])
 
@@ -78,7 +79,7 @@ async function saveExtras(patch: Partial<SettingsExtras>) {
   try {
     await store.saveSettings(extrasPatch({ ...extras, ...patch }))
   } catch (e) {
-    toast.error(`保存失败：${(e as Error).message}`)
+    toast.error(t('bc.saveFailed', { error: (e as Error).message }))
   }
 }
 
@@ -103,9 +104,9 @@ async function mountNow() {
     const state = await call<null | Record<string, unknown>>('bedrock_instance_mount', { id: inst.id })
     void state
     await store.refreshBedrockMount(inst.id)
-    toast.success('已挂载到该实例')
+    toast.success(t('bc.mountDone'))
   } catch (e) {
-    toast.error(`挂载失败：${(e as Error).message}`)
+    toast.error(t('bc.mountFailed', { error: (e as Error).message }))
   } finally {
     mounting.value = false
   }
@@ -114,13 +115,13 @@ async function mountNow() {
 /** 打开实例目录 / 本机包安装位置 / 游戏数据目录。 */
 async function openDir(path: string | undefined) {
   if (!path) {
-    toast.error('路径还没读到，稍后再试')
+    toast.error(t('bc.pathNotReady'))
     return
   }
   try {
     await call('open_folder_in_explorer', { path })
   } catch (e) {
-    toast.error(`打开目录失败：${(e as Error).message}`)
+    toast.error(t('bc.openDirFailed', { error: (e as Error).message }))
   }
 }
 
@@ -159,18 +160,18 @@ onMounted(() => {
       class="empty-state"
     >
       <AlxIcon name="info" :size="32" />
-      <div>本机还没有基岩版，去「下载」页装一个版本后再回来</div>
-      <button type="button" class="btn-sub" @click="store.setView('download')">去下载</button>
+      <div>{{ t('bc.noBedrock') }}</div>
+      <button type="button" class="btn-sub" @click="store.setView('download')">{{ t('bc.goDownload') }}</button>
     </div>
 
     <template v-else>
       <!-- 启动目标 -->
-      <SettingGroup title="启动目标" :collapsible="false">
+      <SettingGroup :title="t('bc.startTarget')" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
-            启动的版本
+            {{ t('bc.launchVersion') }}
             <div class="setting-desc">
-              选实例用它自己的存档；选本机版本则用系统共用存档启动
+              {{ t('bc.launchVersionDesc') }}
             </div>
           </div>
           <AlxSelect
@@ -181,101 +182,101 @@ onMounted(() => {
         </div>
         <div class="setting-row">
           <div class="setting-label">
-            启动方式
+            {{ t('bc.launchMode') }}
             <div class="setting-desc">
               {{
                 activeInstance
-                  ? '启动前把实例目录挂到游戏数据位置，再拉起这个实例对应的商店包'
-                  : '直接拉起系统里已装好的商店包，不挂载任何实例目录'
+                  ? t('bc.launchModeInstanceDesc')
+                  : t('bc.launchModePackageDesc')
               }}
             </div>
           </div>
-          <span class="item-meta">{{ activeInstance ? '实例（独立存档）' : '本机版本（共用存档）' }}</span>
+          <span class="item-meta">{{ activeInstance ? t('bc.modeInstance') : t('bc.modePackage') }}</span>
         </div>
         <div class="setting-row">
           <div class="setting-label">
-            重新读取
-            <div class="setting-desc">重新枚举系统里已安装的基岩版包与实例状态</div>
+            {{ t('bc.reload') }}
+            <div class="setting-desc">{{ t('bc.reloadDesc') }}</div>
           </div>
           <button type="button" class="btn-sub" :disabled="refreshing" @click="refreshAll">
-            {{ refreshing ? '读取中…' : '重新读取' }}
+            {{ refreshing ? t('bc.loading') : t('bc.reload') }}
           </button>
         </div>
       </SettingGroup>
 
       <!-- 当前实例 -->
-      <SettingGroup v-if="activeInstance" title="当前实例" :collapsible="false">
+      <SettingGroup v-if="activeInstance" :title="t('bc.currentInstance')" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
-            实例名称
+            {{ t('bc.instanceName') }}
             <div class="setting-desc">{{ activeInstance.version }}</div>
           </div>
           <span class="item-meta">{{ activeInstance.name }}</span>
         </div>
         <div class="setting-row">
           <div class="setting-label">
-            存档隔离
-            <div class="setting-desc">存档 / 资源包都指向这个实例自己的目录</div>
+            {{ t('bc.saveIsolation') }}
+            <div class="setting-desc">{{ t('bc.saveIsolationDesc') }}</div>
           </div>
           <span class="item-meta">
-            {{ mount?.active ? '已生效' : mount ? '未生效，启动时自动挂上' : '读取中…' }}
+            {{ mount?.active ? t('bc.isolationActive') : mount ? t('bc.isolationPending') : t('bc.loading') }}
           </span>
         </div>
         <div class="setting-row">
           <div class="setting-label">
-            实例目录
-            <div class="setting-desc">{{ mount?.instanceDir || '读取中…' }}</div>
+            {{ t('bc.instanceDir') }}
+            <div class="setting-desc">{{ mount?.instanceDir || t('bc.loading') }}</div>
           </div>
           <div class="row-buttons">
-            <button type="button" class="btn-sub" @click="openDir(mount?.instanceDir)">打开目录</button>
+            <button type="button" class="btn-sub" @click="openDir(mount?.instanceDir)">{{ t('bc.openDir') }}</button>
             <button
               type="button"
               class="btn-sub"
               :disabled="mounting || mount?.active"
               @click="mountNow"
             >
-              {{ mount?.active ? '已挂载' : mounting ? '挂载中…' : '立即挂载' }}
+              {{ mount?.active ? t('bc.mounted') : mounting ? t('bc.mounting') : t('bc.mountNow') }}
             </button>
           </div>
         </div>
         <div class="setting-row">
           <div class="setting-label">
-            游戏数据目录
-            <div class="setting-desc">{{ mount?.localState || '读取中…' }}</div>
+            {{ t('bc.gameDataDir') }}
+            <div class="setting-desc">{{ mount?.localState || t('bc.loading') }}</div>
           </div>
           <div class="row-buttons">
-            <button type="button" class="btn-sub" @click="openDir(mount?.localState)">打开目录</button>
-            <button type="button" class="btn-sub" @click="manageContent">管理内容</button>
+            <button type="button" class="btn-sub" @click="openDir(mount?.localState)">{{ t('bc.openDir') }}</button>
+            <button type="button" class="btn-sub" @click="manageContent">{{ t('bc.manageContentAction') }}</button>
           </div>
         </div>
       </SettingGroup>
 
       <!-- 本机版本 -->
-      <SettingGroup v-if="activePackage" title="本机版本" :collapsible="false">
+      <SettingGroup v-if="activePackage" :title="t('bc.localVersion')" :collapsible="false">
         <div class="setting-row">
-          <div class="setting-label">通道</div>
+          <div class="setting-label">{{ t('bc.channel') }}</div>
           <span class="item-meta">{{ channelLabel(activePackage.channel) }}</span>
         </div>
         <div class="setting-row">
-          <div class="setting-label">版本号</div>
+          <div class="setting-label">{{ t('bc.versionCode') }}</div>
           <span class="item-meta">{{ activePackage.version }}</span>
         </div>
         <div class="setting-row">
           <div class="setting-label">
-            包类型
+            {{ t('bc.packageType') }}
             <div class="setting-desc">
-              {{ activePackage.gdk ? 'GDK（MSIXVC）包，必须在 Microsoft Store 授权下安装与解包' : 'UWP（appx）包' }}
+              {{ activePackage.gdk ? t('bc.gdkPackageDesc') : t('bc.uwpPackage') }}
             </div>
           </div>
           <span class="item-meta">{{ activePackage.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）' }}</span>
         </div>
         <div class="setting-row">
           <div class="setting-label">
-            安装位置
+            {{ t('bc.installLocation') }}
             <div class="setting-desc">{{ activePackage.installLocation }}</div>
           </div>
           <button type="button" class="btn-sub" @click="openDir(activePackage.installLocation)">
-            打开目录
+            {{ t('bc.openDir') }}
           </button>
         </div>
       </SettingGroup>
