@@ -187,8 +187,26 @@ function recoverFromStageError() {
   store.setView('home')
 }
 
-/** 是否正在用自定义背景图（决定是否切到琉璃玻璃外观）。 */
-const hasWallpaper = computed(() => {
+/**
+ * Java 版 ↔ 基岩版切换时的换场：整窗盖一层薄幕 + 居中的平台名，
+ * 幕布淡入再淡出（约 520ms），侧栏和内容同时轻微下移，切换这件事才看得出来。
+ */
+const platformSwapLabel = ref('')
+let platformSwapTimer: number | undefined
+
+watch(
+  () => store.platform,
+  (next, prev) => {
+    if (!prev || next === prev) return
+    platformSwapLabel.value = next === 'bedrock' ? '基岩版' : 'Java 版'
+    if (platformSwapTimer) window.clearTimeout(platformSwapTimer)
+    platformSwapTimer = window.setTimeout(() => {
+      platformSwapLabel.value = ''
+    }, 620)
+  },
+)
+
+/** 是否正在用自定义背景图（决定是否切到琉璃玻璃外观）。 */const hasWallpaper = computed(() => {
   const extras = readExtras(store.settings)
   return extras.backgroundMode === 'custom' && !!extras.backgroundPath
 })
@@ -313,7 +331,11 @@ async function openCrashFolder() {
 </script>
 
 <template>
-  <div class="aelux-app" :class="{ 'has-wallpaper': hasWallpaper }" :style="appStyle">
+  <div
+    class="aelux-app"
+    :class="{ 'has-wallpaper': hasWallpaper, 'is-platform-swap': !!platformSwapLabel }"
+    :style="appStyle"
+  >
     <TopHeader />
 
     <div class="main-body">
@@ -376,6 +398,13 @@ async function openCrashFolder() {
         </div>
       </div>
     </div>
+
+    <!-- 平台切换的换场幕：盖住整窗，中间写切换到的平台名 -->
+    <Transition name="platform-swap-veil">
+      <div v-if="platformSwapLabel" class="platform-swap-veil" aria-live="polite">
+        <div class="platform-swap-tag">{{ platformSwapLabel }}</div>
+      </div>
+    </Transition>
 
     <AlxModal
       :open="!!announcement"

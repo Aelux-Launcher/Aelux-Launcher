@@ -98,6 +98,12 @@ onUnmounted(() => {
       </button>
       <div v-if="isDocPage" class="logo logo--doc" :title="docTitle">{{ docTitle }}</div>
       <div v-else class="logo">Aelux</div>
+      <!-- 平台标签：跟着侧栏的 Java/基岩切换走，切换时淡入淡出 -->
+      <Transition v-if="!isDocPage" name="platform-badge" mode="out-in">
+        <span :key="store.platform" class="logo-badge">
+          {{ store.platform === 'bedrock' ? '基岩版' : 'Java 版' }}
+        </span>
+      </Transition>
       <span v-if="store.browserMode" class="tag">预览</span>
     </div>
 

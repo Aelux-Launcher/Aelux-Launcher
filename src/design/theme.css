@@ -3740,6 +3740,79 @@ select.filter-control { cursor: pointer; }
 .account-title-platform:focus-visible { opacity: 1; }
 .account-title-platform:hover { color: var(--text-main); background: var(--icon-bg); }
 .account-title-platform:active { background: var(--hover-bg); }
+/* Logo 后面的平台标签：Java 版 / 基岩版，切换时淡入淡出 */
+.logo-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  margin-left: -8px;
+  padding: 0 8px;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--text-sub);
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+/* 切换时先淡出再淡入，读起来像「换了一张标签」而不是硬跳 */
+.platform-badge-enter-active,
+.platform-badge-leave-active {
+  transition: opacity 160ms var(--alx-ease-out-fluent), transform 160ms var(--alx-ease-out-fluent);
+}
+.platform-badge-enter-from { opacity: 0; transform: translateY(-3px); }
+.platform-badge-leave-to { opacity: 0; transform: translateY(3px); }
+
+/* 平台切换换场：整窗盖一层幕 + 中间写平台名 */
+.platform-swap-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-color);
+  pointer-events: none;
+}
+.aelux-app.has-wallpaper .platform-swap-veil {
+  background: rgb(255 255 255 / 0.9);
+  backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+  -webkit-backdrop-filter: var(--glass-filter, blur(var(--glass-blur)));
+}
+[data-theme="dark"] .aelux-app.has-wallpaper .platform-swap-veil {
+  background: rgb(17 17 17 / 0.9);
+}
+.platform-swap-tag {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  color: var(--text-main);
+  animation: platform-swap-tag 520ms var(--alx-ease-out-fluent) both;
+}
+.platform-swap-veil-enter-active { animation: platform-veil 320ms var(--alx-ease-out-fluent) both; }
+.platform-swap-veil-leave-active { animation: platform-veil-out 260ms var(--alx-ease-in-fluent-weak) both; }
+@keyframes platform-veil {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes platform-veil-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+@keyframes platform-swap-tag {
+  0% { opacity: 0; transform: translateY(8px) scale(0.96); }
+  45% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 1; transform: none; }
+}
+/* 幕布盖住时，底下的侧栏与内容轻微下沉，换场结束再归位 */
+.aelux-app.is-platform-swap .main-body { animation: platform-swap-body 560ms var(--alx-ease-out-fluent) both; }
+@keyframes platform-swap-body {
+  0% { transform: none; opacity: 1; }
+  35% { transform: translateY(6px); opacity: 0.6; }
+  100% { transform: none; opacity: 1; }
+}
+
 /* 平台切换与刷新是两个动作，图标之间空开一段，避免看起来像一组 */
 .account-title-platform { margin-right: 10px; }
 
