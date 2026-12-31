@@ -27,8 +27,8 @@ export type GameWindowSize = 'fullscreen' | 'default' | 'launcher' | 'custom'
 export type QuickPlay = 'none' | 'multiplayer' | 'singleplayer' | 'realms'
 /** 内存管理（垃圾回收器） */
 export type GcMode = 'zgc' | 'generational-zgc' | 'g1' | 'tuned-g1' | 'none'
-/** 启动器更新通道 */
-export type UpdateChannel = 'release' | 'dev'
+/** 启动器更新通道（auto = 跟随当前安装的版本属于哪个通道） */
+export type UpdateChannel = 'auto' | 'release' | 'dev'
 /** 启动器更新源（auto = 并发测速择优，自建源加权优先） */
 export type UpdateSourcePref = 'auto' | 'self' | 'r2' | 'github'
 /** 背景图片来源（默认纯白底 / 自定义图片） */
@@ -53,8 +53,13 @@ export interface SettingsExtras {
   preLaunchCommand: string
   /** 自动配置内存（按系统总内存的一半分配，关闭后手动指定） */
   autoMemory: boolean
-  /** 启动器更新通道（正式版 / 开发版） */
+  /** 启动器更新通道（跟随当前版本 / 正式版 / 测试版） */
   updateChannel: UpdateChannel
+  /**
+   * 用户是否手动选过更新通道。
+   * false 时一直跟随「当前安装的启动器属于哪个通道」，旧的 release 默认值也不算手选。
+   */
+  updateChannelManual: boolean
   /** 更新源选择（auto / 自建服务器 / Cloudflare 镜像 / GitHub） */
   updateSource: UpdateSourcePref
   /** 自建更新源地址（根地址，如 https://updates.example.com；留空则不参与测速） */
@@ -134,7 +139,9 @@ const DEFAULT_EXTRAS: SettingsExtras = {
   windowTitle: '',
   preLaunchCommand: '',
   autoMemory: true,
-  updateChannel: 'release',
+  // 默认跟随本机安装的那个版本：装的是测试版就走测试通道，装的是正式版就走正式通道
+  updateChannel: 'auto',
+  updateChannelManual: false,
   updateSource: 'auto',
   // 自建源默认留空：没部署就不参与测速（旧默认值指向一台已失效的主机，每次检查都要白等一轮 TLS 超时）
   updateSelfBase: '',
@@ -218,7 +225,7 @@ export const QUICK_PLAY_OPTIONS: Array<{ value: QuickPlay; label: string }> = [
 
 export const GC_MODE_VALUES = ['zgc', 'generational-zgc', 'g1', 'tuned-g1', 'none'] as const
 
-export const UPDATE_CHANNEL_VALUES = ['release', 'dev'] as const
+export const UPDATE_CHANNEL_VALUES = ['auto', 'release', 'dev'] as const
 export const UPDATE_SOURCE_VALUES = ['auto', 'self', 'r2', 'github'] as const
 export const PLATFORM_VALUES = ['java', 'bedrock'] as const
 export const BEDROCK_CHANNEL_VALUES = ['release', 'beta', 'preview'] as const
@@ -319,6 +326,8 @@ export function readExtras(raw: unknown): SettingsExtras {
     typeof value === 'string' && (options as readonly string[]).includes(value) ? (value as T) : fallback
 
   out.updateChannel = pick(obj.updateChannel, UPDATE_CHANNEL_VALUES, out.updateChannel)
+  // 没有手选标记的老配置一律当作「自动跟随」，曾经写死的 release 默认值不再压住自动跟随
+  out.updateChannelManual = obj.updateChannelManual === true
   out.updateSource = pick(obj.updateSource, UPDATE_SOURCE_VALUES, out.updateSource)
   if (typeof obj.updateSelfBase === 'string') out.updateSelfBase = obj.updateSelfBase
   if (typeof obj.updateR2Base === 'string') out.updateR2Base = obj.updateR2Base
@@ -384,8 +393,9 @@ export const THEME_OPTIONS: Array<{ value: 'system' | 'light' | 'dark'; label: s
 
 /** 启动器更新通道选项 */
 export const UPDATE_CHANNEL_OPTIONS: Array<{ value: UpdateChannel; label: string }> = [
+  { value: 'auto', label: '跟随当前版本' },
   { value: 'release', label: '正式版' },
-  { value: 'dev', label: '开发版' },
+  { value: 'dev', label: '测试版' },
 ]
 
 /** 启动器更新源选项 */

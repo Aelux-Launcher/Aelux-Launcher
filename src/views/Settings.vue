@@ -111,8 +111,20 @@ function setExtra<K extends keyof SettingsExtras>(key: K, value: SettingsExtras[
   persistExtras()
 }
 
-/* ------------------------------ 界面语言 ------------------------------ */
+/**
+ * 启动器更新通道：选「跟随当前版本」只是清掉手选标记，选具体通道则记为手选。
+ * 这样除非用户主动切换，通道永远跟着本机安装的那个版本走。
+ */
+function onUpdateChannelValue(value: string) {
+  if (value === 'auto') {
+    extras.value = { ...extras.value, updateChannelManual: false }
+  } else {
+    extras.value = { ...extras.value, updateChannel: value as SettingsExtras['updateChannel'], updateChannelManual: true }
+  }
+  persistExtras()
+}
 
+/* ------------------------------ 界面语言 ------------------------------ */
 /** 「跟随系统」后面标出系统实际匹配到的语言，避免用户点了不知道会变成什么。 */
 const languageOptions = computed(() => {
   const systemLocale = detectSystemLocale()
@@ -1369,12 +1381,16 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             启动器更新版本
-            <div class="setting-desc">开发版包含尚未稳定的新功能</div>
+            <div class="setting-desc">
+              {{ store.updateChannelPref === 'auto'
+                ? `跟随当前版本：${store.appVersion}，走${store.installedChannel === 'dev' ? '测试版' : '正式版'}通道`
+                : (store.updateChannelPref === 'dev' ? '只检查测试版更新，正式版发布不会自动装' : '只检查正式版更新，测试版发布不会自动装') }}
+            </div>
           </div>
           <AlxSelect
-            :model-value="extras.updateChannel"
+            :model-value="store.updateChannelPref"
             :options="UPDATE_CHANNEL_OPTIONS"
-            @update:model-value="(v: string) => setExtra('updateChannel', v as SettingsExtras['updateChannel'])"
+            @update:model-value="onUpdateChannelValue"
           />
         </div>
         <div class="setting-row">

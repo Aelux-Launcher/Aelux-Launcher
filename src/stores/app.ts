@@ -11,6 +11,7 @@ import { router } from '../router'
 import { call, kvGet, isTauri } from '../lib/bridge'
 import { openDialog, saveDialog } from '../lib/dialogs'
 import type { Account, BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion, DeviceCodeSession, UpdateCheckResult } from '../lib/bindings'
+import type { UpdateChannel } from '../views/SettingsModel'
 import { readExtras } from '../views/SettingsModel'
 import { fetchOnlineSkinUrl } from '../lib/skins'
 import { toast } from '../lib/toast'
@@ -1396,6 +1397,24 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
+   * 本机装的是哪个通道的启动器：版本号带预发布后缀（`0.1.0-beta.5` / `-dev.2`）算测试版。
+   * 更新通道默认跟着它走，用户手动选过（updateChannelManual）才按手动值。
+   */
+  const installedChannel = computed<'release' | 'dev'>(() => (/-/.test(appVersion.value) ? 'dev' : 'release'))
+
+  /** 设置页下拉的当前值：没手选过就显示「跟随当前版本」。 */
+  const updateChannelPref = computed<UpdateChannel>(() => {
+    const extras = readExtras(settings.value)
+    return extras.updateChannelManual ? extras.updateChannel : 'auto'
+  })
+
+  /** 实际用于检查更新的通道（auto = 跟随 installedChannel）。 */
+  const effectiveUpdateChannel = computed<'release' | 'dev'>(() => {
+    const pref = updateChannelPref.value
+    return pref === 'release' || pref === 'dev' ? pref : installedChannel.value
+  })
+
+  /**
    * 检查更新：按设置里的渠道 / 更新源 / 自建与 R2 地址调用 `update_check`。
    * silent 时无更新不打扰；发现新版本时按「自动后台下载」设置走无痕流程，
    * 未开启自动下载且允许弹窗时才弹「发现新版本」。
@@ -1409,9 +1428,10 @@ export const useAppStore = defineStore('app', () => {
     updateState.value = 'checking'
     updateError.value = null
     const extras = readExtras(settings.value)
+    const channel = effectiveUpdateChannel.value
     try {
       const result = await call<UpdateCheckResult>('update_check', {
-        channel: extras.updateChannel === 'dev' ? 'dev' : 'release',
+        channel,
         source: extras.updateSource,
         selfBase: extras.updateSelfBase.trim(),
         r2Base: extras.updateR2Base.trim(),
@@ -1442,7 +1462,7 @@ export const useAppStore = defineStore('app', () => {
       const noRelease = /没有可用的更新版本|还没有.{0,6}渠道的发布|清单中没有/.test(message)
       if (noRelease) {
         if (!silent) {
-          const channelLabel = extras.updateChannel === 'dev' ? '开发版' : '正式版'
+          const channelLabel = channel === 'dev' ? '测试版' : '正式版'
           toast.info(`当前${channelLabel}渠道暂无新的更新包`)
         }
       } else if (!silent) {
@@ -3520,6 +3540,9 @@ export const useAppStore = defineStore('app', () => {
     updateError,
     stagedVersion,
     updatePrompt,
+    installedChannel,
+    updateChannelPref,
+    effectiveUpdateChannel,
     checkForUpdates,
     downloadUpdate,
     applyUpdateRestart,
