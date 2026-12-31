@@ -221,6 +221,17 @@ pub fn scan_folder_versions(path: String) -> Result<FolderScan, CoreError> {
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
+pub fn import_scanned_version(
+    folder: String,
+    version_id: String,
+) -> Result<GameInstance, CoreError> {
+    let value = invoke_sync(
+        "instances.import_version",
+        &serde_json::json!({ "folder": folder, "versionId": version_id }),
+    )?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
 pub fn clear_game_folder(path: String) -> Result<ClearFolderResult, CoreError> {
     let value = invoke_sync("folders.clear", &serde_json::json!({ "path": path }))?;
     serde_json::from_value(value).map_err(|e| e.to_string())
@@ -822,8 +833,12 @@ pub async fn import_modpack_url(
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
-pub async fn install_java(major: u32) -> Result<JavaInstallResult, CoreError> {
-    let value = invoke("java.install", &serde_json::json!({ "major": major })).await?;
+pub async fn install_java(major: u32, vendor: Option<String>) -> Result<JavaInstallResult, CoreError> {
+    let value = invoke(
+        "java.install",
+        &serde_json::json!({ "major": major, "vendor": vendor }),
+    )
+    .await?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 

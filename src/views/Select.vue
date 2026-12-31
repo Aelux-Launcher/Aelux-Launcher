@@ -144,12 +144,28 @@ function scannedDesc(v: ScannedVersion): string {
   return [kind ? `${kind} ${v.version}` : v.version, loaderText].filter(Boolean).join(', ')
 }
 
-/** 打开外部版本的目录（外部版本只读展示，不支持直接启动）。 */
+/** 打开外部版本的目录（外部版本本身只读，启动前需先导入为实例）。 */
 async function openScannedVersion(v: ScannedVersion) {
   try {
     await call('open_folder_in_explorer', { path: v.path })
   } catch (e) {
     toast.error(`打开失败：${(e as Error).message}`)
+  }
+}
+
+/** 把外部文件夹里扫到的版本导入为实例：只复制版本 json/jar，其余资源首次启动自动补齐。 */
+async function importScannedVersion(v: ScannedVersion) {
+  const folder = store.gameFolders.find((f) => f.id === store.selectedFolderId)
+  if (!folder?.path) {
+    toast.error('该文件夹路径不可用，无法导入')
+    return
+  }
+  try {
+    await call('import_scanned_version', { folder: folder.path, versionId: v.id })
+    await store.refreshInstances()
+    toast.success(`已导入 ${v.id}，可在「当前文件夹」里启动`)
+  } catch (e) {
+    toast.error(`导入失败：${(e as Error).message}`)
   }
 }
 
@@ -399,6 +415,14 @@ function openSettings(instance: GameInstance) {
                   </div>
                 </div>
                 <div class="item-actions" @click.stop>
+                  <button
+                    type="button"
+                    class="item-action"
+                    title="导入为实例"
+                    @click="importScannedVersion(v)"
+                  >
+                    <AlxIcon name="download" :size="16" />
+                  </button>
                   <button
                     type="button"
                     class="item-action"

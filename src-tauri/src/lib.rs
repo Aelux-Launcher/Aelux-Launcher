@@ -28,6 +28,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::get_minecraft_dir,
         commands::detect_official_minecraft,
         commands::scan_folder_versions,
+        commands::import_scanned_version,
         commands::clear_game_folder,
         commands::get_os_info,
         commands::system_memory,

@@ -95,6 +95,20 @@ pub async fn scan_folder_versions(path: String) -> Result<FolderScan, String> {
         .map_err(|e| format!("文件夹扫描任务失败：{e}"))?
 }
 
+/// 把外部文件夹里扫到的版本导入成实例（版本 json/jar 复制到本启动器游戏目录）。
+#[tauri::command]
+#[specta::specta]
+pub async fn import_scanned_version(
+    folder: String,
+    version_id: String,
+) -> Result<GameInstance, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        core_api::import_scanned_version(folder, version_id)
+    })
+    .await
+    .map_err(|e| format!("导入版本任务失败：{e}"))?
+}
+
 /// 清空游戏文件夹内容（当前 `.minecraft` 会一并清理实例描述）。
 #[tauri::command]
 #[specta::specta]
@@ -1013,8 +1027,11 @@ pub async fn import_modpack_url(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn install_java(major: u32) -> Result<JavaInstallResult, String> {
-    core_api::install_java(major).await
+pub async fn install_java(
+    major: u32,
+    vendor: Option<String>,
+) -> Result<JavaInstallResult, String> {
+    core_api::install_java(major, vendor).await
 }
 
 #[tauri::command]

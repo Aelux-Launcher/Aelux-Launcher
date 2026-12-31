@@ -2122,10 +2122,13 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 在线安装 Temurin JRE，并写回 javaPath 设置。 */
-  async function installJava(major: number): Promise<JavaInstallResult | null> {
+  /** 在线安装 Java 运行时（vendor：temurin / microsoft），并写回 javaPath 设置。 */
+  async function installJava(
+    major: number,
+    vendor: 'temurin' | 'microsoft' = 'temurin',
+  ): Promise<JavaInstallResult | null> {
     try {
-      const result = await call<JavaInstallResult>('install_java', { major })
+      const result = await call<JavaInstallResult>('install_java', { major, vendor })
       await saveSettings({ javaPath: result.runtime.path })
       toast.success(`Java ${major} 已安装：${result.runtime.path}`)
       return result

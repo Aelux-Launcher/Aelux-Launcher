@@ -21,6 +21,8 @@ export const commands = {
 	detectOfficialMinecraft: () => __TAURI_INVOKE<string | null>("detect_official_minecraft"),
 	/**  扫描游戏文件夹里的全部 Minecraft 版本（业务逻辑在 Aelux-Core）。 */
 	scanFolderVersions: (path: string) => typedError<FolderScan_Serialize, string>(__TAURI_INVOKE("scan_folder_versions", { path })),
+	/**  把外部文件夹里扫到的版本导入成实例（版本 json/jar 复制到本启动器游戏目录）。 */
+	importScannedVersion: (folder: string, versionId: string) => typedError<GameInstance_Serialize, string>(__TAURI_INVOKE("import_scanned_version", { folder, versionId })),
 	/**  清空游戏文件夹内容（当前 `.minecraft` 会一并清理实例描述）。 */
 	clearGameFolder: (path: string) => typedError<ClearFolderResult, string>(__TAURI_INVOKE("clear_game_folder", { path })),
 	getOsInfo: () => typedError<OsInfo, string>(__TAURI_INVOKE("get_os_info")),
@@ -163,7 +165,7 @@ export const commands = {
 	exportModpack: (instanceId: string) => typedError<string, string>(__TAURI_INVOKE("export_modpack", { instanceId })),
 	importModpack: (source: string, name: string | null) => typedError<ModpackImportResult_Serialize, string>(__TAURI_INVOKE("import_modpack", { source, name })),
 	importModpackUrl: (url: string, name: string | null) => typedError<ModpackImportResult_Serialize, string>(__TAURI_INVOKE("import_modpack_url", { url, name })),
-	installJava: (major: number) => typedError<JavaInstallResult, string>(__TAURI_INVOKE("install_java", { major })),
+	installJava: (major: number, vendor: string | null) => typedError<JavaInstallResult, string>(__TAURI_INVOKE("install_java", { major, vendor })),
 	probeJava: (path: string) => typedError<JavaRuntime, string>(__TAURI_INVOKE("probe_java", { path })),
 	readText: (path: string) => typedError<string | null, string>(__TAURI_INVOKE("read_text", { path })),
 	deletePath: (path: string) => typedError<null, string>(__TAURI_INVOKE("delete_path", { path })),

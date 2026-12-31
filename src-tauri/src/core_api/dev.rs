@@ -65,6 +65,19 @@ pub fn scan_folder_versions(path: String) -> Result<FolderScan, CoreError> {
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
+pub fn import_scanned_version(
+    folder: String,
+    version_id: String,
+) -> Result<GameInstance, CoreError> {
+    let value = serde_json::to_value(
+        core()
+            .import_scanned_version(&folder, &version_id)
+            .map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
 pub fn clear_game_folder(path: String) -> Result<ClearFolderResult, CoreError> {
     let value = serde_json::to_value(
         core()
@@ -580,9 +593,9 @@ pub fn cancel_download() -> Result<(), CoreError> {
     Ok(())
 }
 
-pub async fn install_java(major: u32) -> Result<JavaInstallResult, CoreError> {
+pub async fn install_java(major: u32, vendor: Option<String>) -> Result<JavaInstallResult, CoreError> {
     let result = core()
-        .install_java(major)
+        .install_java(major, vendor)
         .await
         .map_err(|e| e.to_string())?;
     to_dto(result)

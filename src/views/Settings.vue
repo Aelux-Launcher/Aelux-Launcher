@@ -512,6 +512,12 @@ async function pickJavaManually() {
 const javaDownloadOpen = ref(false)
 /** 选中的 Java 大版本（默认取最新可用版本）。 */
 const javaMajor = ref('21')
+/** 选中的 Java 发行版：Eclipse Temurin（走清华镜像）/ 微软 OpenJDK。 */
+const javaVendor = ref<'temurin' | 'microsoft'>('temurin')
+const JAVA_VENDORS = [
+  { value: 'temurin', label: 'Eclipse Temurin（Adoptium，清华镜像，体积小）' },
+  { value: 'microsoft', label: 'Microsoft OpenJDK（微软 CDN，完整 JDK）' },
+] as const
 /** 是否正在在线安装 Java。 */
 const javaDownloading = ref(false)
 /** 当前可下载的大版本（壳层向 Adoptium 查得；失败时用内置兜底列表）。 */
@@ -550,12 +556,12 @@ function openJavaDownload() {
   void loadJavaReleases()
 }
 
-/** 在线安装 Temurin JRE（内核下载 + 解压 + 探测），完成后写回 javaPath。 */
+/** 在线安装 Java 运行时（内核下载 + 解压 + 探测），完成后写回 javaPath。 */
 async function downloadJava() {
   if (javaDownloading.value) return
   javaDownloading.value = true
   try {
-    const result = await store.installJava(Number(javaMajor.value))
+    const result = await store.installJava(Number(javaMajor.value), javaVendor.value)
     if (result) {
       // 用内核探测到的完整信息（版本名 / 供应商 / 架构）建行，
       // 否则刚装完的那一行只显示「Java 21」，跟其它行信息量不对等。
@@ -1054,11 +1060,11 @@ async function clearDownloadCache() {
         <button type="button" class="btn-download" @click="pickJavaManually">添加 Java</button>
       </div>
 
-      <!-- 在线下载 Java：由 Adoptium 提供 Temurin JDK（唯一内置发行版） -->
+      <!-- 在线下载 Java：Adoptium / 微软 OpenJDK 两种发行版 -->
       <AlxModal :open="javaDownloadOpen" title="下载 Java" @close="javaDownloadOpen = false">
         <div class="modal-field">
           <span class="modal-field-label">发行版</span>
-          <span class="modal-field-value">Eclipse Temurin（Adoptium，JDK 含完整 JRE）</span>
+          <AlxSelect v-model="javaVendor" :options="JAVA_VENDORS" />
         </div>
         <div class="modal-field">
           <span class="modal-field-label">版本</span>
