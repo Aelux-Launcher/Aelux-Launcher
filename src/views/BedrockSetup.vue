@@ -146,11 +146,26 @@ async function mountNow() {
   try {
     await call<null | Record<string, unknown>>('bedrock_instance_mount', { id: inst.id })
     await store.refreshBedrockMount(inst.id)
-    toast.success(t('bc.mountDone'))
   } catch (e) {
     toast.error(t('bc.mountFailed', { error: (e as Error).message }))
   } finally {
     mounting.value = false
+  }
+}
+
+/** 摘掉挂载：游戏数据目录还给系统共用存档（有备份就还原原名）。 */
+const unmounting = ref(false)
+async function unmountNow() {
+  const inst = activeInstance.value
+  if (!inst || unmounting.value) return
+  unmounting.value = true
+  try {
+    await call<null | Record<string, unknown>>('bedrock_instance_unmount', { id: inst.id })
+    await store.refreshBedrockMount(inst.id)
+  } catch (e) {
+    toast.error(t('bc.unmountFailed', { error: (e as Error).message }))
+  } finally {
+    unmounting.value = false
   }
 }
 
@@ -278,6 +293,15 @@ onMounted(() => {
               @click="mountNow"
             >
               {{ mounting ? t('bc.mounting') : t('bc.mountNow') }}
+            </button>
+            <button
+              v-else
+              type="button"
+              class="btn-sub"
+              :disabled="unmounting"
+              @click="unmountNow"
+            >
+              {{ unmounting ? t('bc.unmounting') : t('bc.unmountNow') }}
             </button>
             <button type="button" class="btn-sub" @click="openDir(mount?.localState)">{{ t('bc.openDir') }}</button>
           </div>

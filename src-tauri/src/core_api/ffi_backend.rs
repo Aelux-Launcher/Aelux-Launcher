@@ -597,6 +597,11 @@ pub fn bedrock_instance_mount(id: String) -> Result<BedrockMount, CoreError> {
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
+pub fn bedrock_instance_unmount(id: String) -> Result<BedrockMount, CoreError> {
+    let value = invoke_sync("bedrock.instance_unmount", &serde_json::json!({ "id": id }))?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
 pub fn bedrock_instance_status(id: String) -> Result<BedrockMount, CoreError> {
     let value = invoke_sync("bedrock.instance_status", &serde_json::json!({ "id": id }))?;
     serde_json::from_value(value).map_err(|e| e.to_string())

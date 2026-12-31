@@ -898,6 +898,15 @@ pub async fn bedrock_instance_mount(id: String) -> Result<BedrockMount, String> 
         .map_err(|e| format!("挂载基岩版实例失败：{e}"))?
 }
 
+/// 摘掉挂载，把游戏数据目录还给系统共用存档（有备份就还原原名）。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_instance_unmount(id: String) -> Result<BedrockMount, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_instance_unmount(id))
+        .await
+        .map_err(|e| format!("取消挂载基岩版实例失败：{e}"))?
+}
+
 /// 读实例的数据目录挂载状态（只读，不建立联接）。
 #[tauri::command]
 #[specta::specta]

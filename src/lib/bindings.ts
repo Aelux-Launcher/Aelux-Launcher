@@ -152,6 +152,8 @@ export const commands = {
 	bedrockInstanceCreate: (name: string, packageFamily: string) => typedError<GameInstance_Serialize, string>(__TAURI_INVOKE("bedrock_instance_create", { name, packageFamily })),
 	/**  把实例设成当前生效的数据目录（只挂载，不启动游戏）。 */
 	bedrockInstanceMount: (id: string) => typedError<BedrockMount, string>(__TAURI_INVOKE("bedrock_instance_mount", { id })),
+	/**  摘掉挂载，把游戏数据目录还给系统共用存档（有备份就还原原名）。 */
+	bedrockInstanceUnmount: (id: string) => typedError<BedrockMount, string>(__TAURI_INVOKE("bedrock_instance_unmount", { id })),
 	/**  读实例的数据目录挂载状态（只读，不建立联接）。 */
 	bedrockInstanceStatus: (id: string) => typedError<BedrockMount, string>(__TAURI_INVOKE("bedrock_instance_status", { id })),
 	/**  挂载后启动基岩版实例。 */
