@@ -24,6 +24,7 @@ const ResourceDetail = () => import('../views/ResourceDetail.vue')
 const HelpDetail = () => import('../views/HelpDetail.vue')
 const VersionDetail = () => import('../views/VersionDetail.vue')
 const Accounts = () => import('../views/Accounts.vue')
+const BedrockInstance = () => import('../views/BedrockInstance.vue')
 
 const LAST_ROUTE_KEY = 'aelux:last-route'
 
@@ -99,6 +100,13 @@ export const router = createRouter({
     { path: '/help/:entryId', name: 'help', component: HelpDetail, meta: { sub: 'help' } },
     { path: '/version/:versionId', name: 'version', component: VersionDetail, meta: { sub: 'version' } },
     { path: '/accounts', name: 'accounts', component: Accounts, meta: { sub: 'accounts' } },
+    // 基岩版实例内容页：世界 / 资源包 / 行为包 / 模组
+    {
+      path: '/bedrock/:instanceId/:tab?',
+      name: 'bedrock',
+      component: BedrockInstance,
+      meta: { sub: 'bedrock' },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/home' },
   ],
 })

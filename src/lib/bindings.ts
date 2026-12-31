@@ -158,6 +158,16 @@ export const commands = {
 	bedrockInstanceLaunch: (id: string) => typedError<BedrockMount, string>(__TAURI_INVOKE("bedrock_instance_launch", { id })),
 	/**  删除基岩版实例（先摘数据目录联接，有备份就还原）。 */
 	bedrockInstanceDelete: (id: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_instance_delete", { id })),
+	/**  基岩版实例里的内容列表（worlds / resourcepacks / behaviorpacks / mods）。 */
+	bedrockContentList: (instanceId: string, kind: string) => typedError<BedrockContentItem_Serialize[], string>(__TAURI_INVOKE("bedrock_content_list", { instanceId, kind })),
+	/**  按扩展名导入内容包（.mcworld / .mcpack / .mcaddon / .mcmod）。 */
+	bedrockContentImport: (instanceId: string, source: string) => typedError<BedrockContentItem_Serialize[], string>(__TAURI_INVOKE("bedrock_content_import", { instanceId, source })),
+	/**  删除一条基岩版内容。 */
+	bedrockContentDelete: (instanceId: string, kind: string, dirName: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_content_delete", { instanceId, kind, dirName })),
+	/**  启用 / 停用一个基岩模组，返回改名后的目录名。 */
+	bedrockContentSetEnabled: (instanceId: string, dirName: string, enabled: boolean) => typedError<string, string>(__TAURI_INVOKE("bedrock_content_set_enabled", { instanceId, dirName, enabled })),
+	/**  基岩版内容目录（打开目录用）。 */
+	bedrockContentDir: (instanceId: string, kind: string) => typedError<string, string>(__TAURI_INVOKE("bedrock_content_dir", { instanceId, kind })),
 	requiredJava: (mcVersion: string) => __TAURI_INVOKE<number>("required_java", { mcVersion }),
 	getInstanceDir: (id: string) => typedError<string, string>(__TAURI_INVOKE("get_instance_dir", { id })),
 	/**  列出实例里某一类本地内容（目录遍历，模组多时也不阻塞界面）。 */
@@ -242,6 +252,47 @@ export type AuthServer = {
 	id: string,
 	name: string,
 	url: string,
+};
+
+/**  基岩版实例里的一条内容（世界 / 资源包 / 行为包 / 模组）。 */
+export type BedrockContentItem = BedrockContentItem_Serialize | BedrockContentItem_Deserialize;
+
+/**  基岩版实例里的一条内容（世界 / 资源包 / 行为包 / 模组）。 */
+export type BedrockContentItem_Deserialize = {
+	/**  磁盘上的目录名（删除 / 启停按它定位） */
+	dirName: string,
+	/**  展示名（manifest 的 header.name、世界的 levelname.txt） */
+	name: string,
+	/**  worlds / resourcepacks / behaviorpacks / mods */
+	kind: string,
+	path: string,
+	/**  目录字节数（用 f64：specta 不导出 64 位整数，与实际内容大小精度无损） */
+	sizeBytes: number | null,
+	modifiedSecs: number | null,
+	/**  是否启用（只有模组能停用） */
+	enabled: boolean,
+	detail?: string | null,
+	/**  内容自带图标（已编码成 data URI） */
+	icon?: string | null,
+};
+
+/**  基岩版实例里的一条内容（世界 / 资源包 / 行为包 / 模组）。 */
+export type BedrockContentItem_Serialize = {
+	/**  磁盘上的目录名（删除 / 启停按它定位） */
+	dirName: string,
+	/**  展示名（manifest 的 header.name、世界的 levelname.txt） */
+	name: string,
+	/**  worlds / resourcepacks / behaviorpacks / mods */
+	kind: string,
+	path: string,
+	/**  目录字节数（用 f64：specta 不导出 64 位整数，与实际内容大小精度无损） */
+	sizeBytes: number | null,
+	modifiedSecs: number | null,
+	/**  是否启用（只有模组能停用） */
+	enabled: boolean,
+	detail?: string,
+	/**  内容自带图标（已编码成 data URI） */
+	icon?: string,
 };
 
 /**  基岩版安装包直链（CDN 带签名，会过期，每次下载前现取）。 */

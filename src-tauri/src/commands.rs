@@ -9,7 +9,7 @@ use crate::online::{self, OnlineRuntime, OnlineStartArgs};
 use crate::frp::{self, FrpRuntime, FrpStartArgs, FrpStatus};
 use crate::terracotta::{self, TcRuntime, TcStatus};
 use crate::dto::{
-    BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion,
+    BedrockContentItem, BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, CrashReport, DeviceCodeSession,
     EasyTierStatus, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
     LaunchOutcome, LauncherConfig, LocalContentItem, LogFile, ModUpdate, ModpackImportResult,
@@ -923,6 +923,71 @@ pub async fn bedrock_instance_delete(id: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || core_api::bedrock_instance_delete(id))
         .await
         .map_err(|e| format!("删除基岩版实例失败：{e}"))?
+}
+
+/// 基岩版实例里的内容列表（worlds / resourcepacks / behaviorpacks / mods）。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_content_list(
+    instance_id: String,
+    kind: String,
+) -> Result<Vec<BedrockContentItem>, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_content_list(instance_id, kind))
+        .await
+        .map_err(|e| format!("读取基岩版内容失败：{e}"))?
+}
+
+/// 按扩展名导入内容包（.mcworld / .mcpack / .mcaddon / .mcmod）。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_content_import(
+    instance_id: String,
+    source: String,
+) -> Result<Vec<BedrockContentItem>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        core_api::bedrock_content_import(instance_id, source)
+    })
+    .await
+    .map_err(|e| format!("导入基岩版内容失败：{e}"))?
+}
+
+/// 删除一条基岩版内容。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_content_delete(
+    instance_id: String,
+    kind: String,
+    dir_name: String,
+) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        core_api::bedrock_content_delete(instance_id, kind, dir_name)
+    })
+    .await
+    .map_err(|e| format!("删除基岩版内容失败：{e}"))?
+}
+
+/// 启用 / 停用一个基岩模组，返回改名后的目录名。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_content_set_enabled(
+    instance_id: String,
+    dir_name: String,
+    enabled: bool,
+) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        core_api::bedrock_content_set_enabled(instance_id, dir_name, enabled)
+    })
+    .await
+    .map_err(|e| format!("切换模组状态失败：{e}"))?
+}
+
+/// 基岩版内容目录（打开目录用）。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_content_dir(instance_id: String, kind: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_content_dir(instance_id, kind))
+        .await
+        .map_err(|e| format!("读取基岩版内容目录失败：{e}"))?
 }
 
 #[tauri::command]

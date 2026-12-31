@@ -28,6 +28,8 @@ import type {
   GameInstance,
   InstallResult,
   InstanceTab,
+  BedrockContentItem,
+  BedrockContentKind,
   JavaInstallResult,
   LaunchOutcome,
   LaunchResult,
@@ -143,6 +145,12 @@ export const useAppStore = defineStore('app', () => {
         kind: 'instance',
         instanceId: String(route.value.params.instanceId ?? ''),
         tab: String(route.value.params.tab ?? 'overall') as InstanceTab,
+      }
+    if (meta.sub === 'bedrock')
+      return {
+        kind: 'bedrock',
+        instanceId: String(route.value.params.instanceId ?? ''),
+        tab: String(route.value.params.tab ?? 'worlds') as BedrockContentKind,
       }
     if (meta.sub === 'resource')
       return {
@@ -585,8 +593,84 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 基岩版版本清单（正式 / 预览两通道，内核侧带半小时缓存）。 */
-  const bedrockVersions = ref<BedrockVersion[]>([])
+  /* ---------------- 基岩版实例内容（世界 / 资源包 / 行为包 / 模组） ---------------- */
+  /**
+   * 内容清单缓存：`<实例id>:<类型>` → 条目数组。
+   * 内容是磁盘目录扫描，切分段时才读一次，导入 / 删除后只重读受影响的类型。
+   */
+  const bedrockContent = ref<Record<string, BedrockContentItem[]>>({})
+  const bedrockContentLoading = ref(false)
+
+  function bedrockContentOf(instanceId: string, kind: BedrockContentKind) {
+    return bedrockContent.value[`${instanceId}:${kind}`] ?? []
+  }
+
+  /** 读某一类内容（force=false 时已有缓存直接复用）。 */
+  async function refreshBedrockContent(instanceId: string, kind: BedrockContentKind, force = false) {
+    const key = `${instanceId}:${kind}`
+    if (!force && bedrockContent.value[key]) return bedrockContent.value[key]
+    bedrockContentLoading.value = true
+    try {
+      const items = await call<BedrockContentItem[]>('bedrock_content_list', { instanceId, kind })
+      bedrockContent.value = { ...bedrockContent.value, [key]: items }
+      return items
+    } catch (e) {
+      bedrockContent.value = { ...bedrockContent.value, [key]: [] }
+      toast.warning(`读取内容失败：${(e as Error).message}`)
+      return []
+    } finally {
+      bedrockContentLoading.value = false
+    }
+  }
+
+  /** 一次刷新四类内容（导入可能同时落进资源包与行为包，没法只看一类）。 */
+  async function refreshBedrockContentAll(instanceId: string) {
+    bedrockContentLoading.value = true
+    try {
+      const kinds: BedrockContentKind[] = ['worlds', 'resourcepacks', 'behaviorpacks', 'mods']
+      const lists = await Promise.all(
+        kinds.map((kind) =>
+          call<BedrockContentItem[]>('bedrock_content_list', { instanceId, kind }).catch(() => []),
+        ),
+      )
+      const next = { ...bedrockContent.value }
+      kinds.forEach((kind, i) => {
+        next[`${instanceId}:${kind}`] = lists[i] ?? []
+      })
+      bedrockContent.value = next
+    } finally {
+      bedrockContentLoading.value = false
+    }
+  }
+
+  /** 导入内容包（.mcworld / .mcpack / .mcaddon / .mcmod），返回导入的条目。 */
+  async function importBedrockContent(instanceId: string, source: string) {
+    const items = await call<BedrockContentItem[]>('bedrock_content_import', {
+      instanceId,
+      source,
+    })
+    await refreshBedrockContentAll(instanceId)
+    return items
+  }
+
+  async function deleteBedrockContent(instanceId: string, kind: BedrockContentKind, dirName: string) {
+    await call('bedrock_content_delete', { instanceId, kind, dirName })
+    await refreshBedrockContent(instanceId, kind, true)
+  }
+
+  /** 启用 / 停用一个模组（停用 = 目录加 .disabled 后缀，游戏就不会加载）。 */
+  async function setBedrockContentEnabled(instanceId: string, dirName: string, enabled: boolean) {
+    await call('bedrock_content_set_enabled', { instanceId, dirName, enabled })
+    await refreshBedrockContent(instanceId, 'mods', true)
+  }
+
+  /** 打开某一类内容的所在目录（目录不存在时内核会建好）。 */
+  async function openBedrockContentDir(instanceId: string, kind: BedrockContentKind) {
+    const path = await call<string>('bedrock_content_dir', { instanceId, kind })
+    await call('open_folder_in_explorer', { path })
+  }
+
+  /** 基岩版版本清单（正式 / 预览两通道，内核侧带半小时缓存）。 */  const bedrockVersions = ref<BedrockVersion[]>([])
   const bedrockVersionsLoading = ref(false)
   async function refreshBedrockVersions(force = false) {
     if (bedrockVersionsLoading.value) return
@@ -3386,6 +3470,15 @@ export const useAppStore = defineStore('app', () => {
     launchBedrockInstance,
     deleteBedrockInstance,
     refreshBedrockMount,
+    bedrockContent,
+    bedrockContentLoading,
+    bedrockContentOf,
+    refreshBedrockContent,
+    refreshBedrockContentAll,
+    importBedrockContent,
+    deleteBedrockContent,
+    setBedrockContentEnabled,
+    openBedrockContentDir,
     bedrockVersions,
     bedrockVersionsLoading,
     refreshBedrockVersions,
@@ -3488,6 +3581,8 @@ function subPath(p: SubPage): string {
       return '/tasks'
     case 'instance':
       return `/instance/${p.instanceId}/${p.tab}`
+    case 'bedrock':
+      return `/bedrock/${p.instanceId}/${p.tab}`
     case 'resource': {
       const query = new URLSearchParams({ title: p.title })
       if (p.gameVersion) query.set('version', p.gameVersion)

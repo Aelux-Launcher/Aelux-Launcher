@@ -439,8 +439,19 @@ function chooseBedrockPackage(packageFamily: string) {
   bedrockPickOpen.value = false
 }
 
-/** 删除实例：它的存档目录会一起删掉，先要一句确认。 */
-async function removeBedrockInstance(inst: { id: string; name: string }) {
+/** 进入实例内容页（世界 / 资源包 / 行为包 / 模组），顺手把这个实例选上。 */
+function manageBedrockInstance(inst: { id: string }) {
+  const extras = readExtras(store.settings)
+  if (extras.bedrockInstanceId !== inst.id) {
+    store
+      .saveSettings(extrasPatch({ ...extras, bedrockInstanceId: inst.id, bedrockInstance: '' }))
+      .catch((e: unknown) => toast.error(`保存选择失败：${(e as Error).message}`))
+  }
+  bedrockPickOpen.value = false
+  void store.routerPush(`/bedrock/${inst.id}/worlds`)
+}
+
+/** 删除实例：它的存档目录会一起删掉，先要一句确认。 */async function removeBedrockInstance(inst: { id: string; name: string }) {
   const ok = await confirmDialog({
     title: '删除基岩版实例',
     message: `「${inst.name}」的实例目录（存档 / 资源包）会一起删除，删掉无法恢复。`,
@@ -756,6 +767,14 @@ watch(
               <span class="bedrock-pick-sub">
                 {{ store.bedrockMounts[inst.id]?.active ? '当前生效（存档已指向它）' : '独立存档 · 启动时挂上' }}
               </span>
+            </button>
+            <button
+              type="button"
+              class="bedrock-pick-del"
+              title="管理内容（世界 / 资源包 / 行为包 / 模组）"
+              @click="manageBedrockInstance(inst)"
+            >
+              <AlxIcon name="folder" :size="14" />
             </button>
             <button
               type="button"

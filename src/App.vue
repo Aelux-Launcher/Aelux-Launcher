@@ -51,6 +51,7 @@ const ResourceDetail = defineAsyncComponent(() => import('./views/ResourceDetail
 const HelpDetail = defineAsyncComponent(() => import('./views/HelpDetail.vue'))
 const VersionDetail = defineAsyncComponent(() => import('./views/VersionDetail.vue'))
 const Accounts = defineAsyncComponent(() => import('./views/Accounts.vue'))
+const BedrockInstance = defineAsyncComponent(() => import('./views/BedrockInstance.vue'))
 
 const COMPONENTS: Record<string, Component> = {
   home: Home,
@@ -64,6 +65,7 @@ const COMPONENTS: Record<string, Component> = {
   help: HelpDetail,
   version: VersionDetail,
   accounts: Accounts,
+  bedrock: BedrockInstance,
 }
 
 const store = useAppStore()
@@ -80,6 +82,7 @@ function stageKey(r: (typeof route.value)): string {
   const name = String(r.name ?? 'home')
   // tab 不进 key：实例子页切换只换面板，不整层重挂（否则每次点子页都全页重载）
   if (name === 'instance') return `instance:${r.params.instanceId}`
+  if (name === 'bedrock') return `bedrock:${r.params.instanceId}`
   if (name === 'resource') return `resource:${r.params.projectId}`
   if (name === 'help') return `help:${r.params.entryId}`
   if (name === 'version') return `version:${r.params.versionId}`
@@ -94,6 +97,8 @@ function stageProps(r: (typeof route.value)): Record<string, unknown> {
   const name = String(r.name ?? 'home')
   if (name === 'instance')
     return { instanceId: String(r.params.instanceId ?? ''), tab: String(r.params.tab ?? 'overall') }
+  if (name === 'bedrock')
+    return { instanceId: String(r.params.instanceId ?? ''), tab: String(r.params.tab ?? 'worlds') }
   if (name === 'resource')
     return {
       resourceKind: String(r.params.kind ?? 'mod'),

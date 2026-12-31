@@ -14,7 +14,7 @@ use serde_json::Value;
 use tauri::Manager;
 
 use crate::dto::{
-    BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion,
+    BedrockContentItem, BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
     FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
     LauncherConfig, LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
@@ -610,6 +610,62 @@ pub fn bedrock_instance_launch(id: String) -> Result<BedrockMount, CoreError> {
 pub fn bedrock_instance_delete(id: String) -> Result<(), CoreError> {
     invoke_sync("bedrock.instance_delete", &serde_json::json!({ "id": id }))?;
     Ok(())
+}
+
+/* ------------------- 基岩版内容（世界 / 资源包 / 模组） ------------------- */
+
+pub fn bedrock_content_list(
+    instance_id: String,
+    kind: String,
+) -> Result<Vec<BedrockContentItem>, CoreError> {
+    let value = invoke_sync(
+        "bedrock.content_list",
+        &serde_json::json!({ "instanceId": instance_id, "kind": kind }),
+    )?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_content_import(
+    instance_id: String,
+    source: String,
+) -> Result<Vec<BedrockContentItem>, CoreError> {
+    let value = invoke_sync(
+        "bedrock.content_import",
+        &serde_json::json!({ "instanceId": instance_id, "source": source }),
+    )?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_content_delete(
+    instance_id: String,
+    kind: String,
+    dir_name: String,
+) -> Result<(), CoreError> {
+    invoke_sync(
+        "bedrock.content_delete",
+        &serde_json::json!({ "instanceId": instance_id, "kind": kind, "dirName": dir_name }),
+    )?;
+    Ok(())
+}
+
+pub fn bedrock_content_set_enabled(
+    instance_id: String,
+    dir_name: String,
+    enabled: bool,
+) -> Result<String, CoreError> {
+    let value = invoke_sync(
+        "bedrock.content_set_enabled",
+        &serde_json::json!({ "instanceId": instance_id, "dirName": dir_name, "enabled": enabled }),
+    )?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_content_dir(instance_id: String, kind: String) -> Result<String, CoreError> {
+    let value = invoke_sync(
+        "bedrock.content_dir",
+        &serde_json::json!({ "instanceId": instance_id, "kind": kind }),
+    )?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
 pub fn required_java(mc_version: String) -> u32 {

@@ -511,6 +511,29 @@ fn default_instance_kind() -> String {
     "java".to_string()
 }
 
+/// 基岩版实例里的一条内容（世界 / 资源包 / 行为包 / 模组）。
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BedrockContentItem {
+    /// 磁盘上的目录名（删除 / 启停按它定位）
+    pub dir_name: String,
+    /// 展示名（manifest 的 header.name、世界的 levelname.txt）
+    pub name: String,
+    /// worlds / resourcepacks / behaviorpacks / mods
+    pub kind: String,
+    pub path: String,
+    /// 目录字节数（用 f64：specta 不导出 64 位整数，与实际内容大小精度无损）
+    pub size_bytes: f64,
+    pub modified_secs: f64,
+    /// 是否启用（只有模组能停用）
+    pub enabled: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// 内容自带图标（已编码成 data URI）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+}
+
 /// 基岩版安装包直链（CDN 带签名，会过期，每次下载前现取）。
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

@@ -7,7 +7,7 @@ use aelux_core::CoreApi;
 use serde_json::Value;
 
 use crate::dto::{
-    BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion,
+    BedrockContentItem, BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
     FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
     LauncherConfig, LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
@@ -447,6 +447,56 @@ pub fn bedrock_instance_launch(id: String) -> Result<BedrockMount, CoreError> {
 pub fn bedrock_instance_delete(id: String) -> Result<(), CoreError> {
     core()
         .bedrock_instance_delete(&id)
+        .map_err(|e| e.to_string())
+}
+
+/* ------------------- 基岩版内容（世界 / 资源包 / 模组） ------------------- */
+
+pub fn bedrock_content_list(
+    instance_id: String,
+    kind: String,
+) -> Result<Vec<BedrockContentItem>, CoreError> {
+    let list = core()
+        .bedrock_content_list(&instance_id, &kind)
+        .map_err(|e| e.to_string())?;
+    let value = serde_json::to_value(list).map_err(|e| e.to_string())?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_content_import(
+    instance_id: String,
+    source: String,
+) -> Result<Vec<BedrockContentItem>, CoreError> {
+    let list = core()
+        .bedrock_content_import(&instance_id, &source)
+        .map_err(|e| e.to_string())?;
+    let value = serde_json::to_value(list).map_err(|e| e.to_string())?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_content_delete(
+    instance_id: String,
+    kind: String,
+    dir_name: String,
+) -> Result<(), CoreError> {
+    core()
+        .bedrock_content_delete(&instance_id, &kind, &dir_name)
+        .map_err(|e| e.to_string())
+}
+
+pub fn bedrock_content_set_enabled(
+    instance_id: String,
+    dir_name: String,
+    enabled: bool,
+) -> Result<String, CoreError> {
+    core()
+        .bedrock_content_set_enabled(&instance_id, &dir_name, enabled)
+        .map_err(|e| e.to_string())
+}
+
+pub fn bedrock_content_dir(instance_id: String, kind: String) -> Result<String, CoreError> {
+    core()
+        .bedrock_content_dir(&instance_id, &kind)
         .map_err(|e| e.to_string())
 }
 

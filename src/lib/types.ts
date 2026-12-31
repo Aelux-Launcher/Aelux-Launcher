@@ -430,11 +430,34 @@ export type InstanceTab =
   | 'schematic'
   | 'export'
 
+/** 基岩版实例里可管理的内容类型（也是内容页的分段 key）。 */
+export type BedrockContentKind = 'worlds' | 'resourcepacks' | 'behaviorpacks' | 'mods'
+
+/** 基岩版实例里的一条内容（世界 / 资源包 / 行为包 / 模组）。 */
+export interface BedrockContentItem {
+  /** 磁盘上的目录名，删除与启停按它定位 */
+  dirName: string
+  /** 展示名（manifest 的 header.name、世界的 levelname.txt） */
+  name: string
+  kind: BedrockContentKind
+  path: string
+  sizeBytes: number
+  modifiedSecs: number
+  /** 是否启用（只有模组能停用） */
+  enabled: boolean
+  /** 副信息：包版本、世界种子目录等 */
+  detail?: string
+  /** 内容自带图标（data URI） */
+  icon?: string
+}
+
 /** 详情页（进入后顶栏出现返回按钮）。 */
 export type SubPage =
   | { kind: 'select' }
   | { kind: 'tasks' }
   | { kind: 'instance'; instanceId: string; tab: InstanceTab }
+  /** 基岩版实例内容页（世界 / 资源包 / 行为包 / 模组） */
+  | { kind: 'bedrock'; instanceId: string; tab: BedrockContentKind }
   | {
       kind: 'resource'
       resourceKind: ResourceKind
