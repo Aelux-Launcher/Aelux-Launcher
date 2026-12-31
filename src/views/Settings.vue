@@ -292,11 +292,28 @@ function formatGb(gb: number) {
   return `${Math.round(gb * 10) / 10} GB`
 }
 
-/** 手动分配内存下限 / 上限（上限不超过系统总内存的一半）。 */
+/**
+ * 手动分配值越界时纠正一次：
+ * 内存被换过（或数据来自另一台机器）时，落盘值可能超过「系统总内存的一半」，
+ * 这时滑块会被 max 卡住、显示值与落盘值不一致。读不到总内存时不做判断。
+ */
+function normalizeMemory() {
+  if (extras.value.autoMemory || totalMemoryMb.value <= 0) return
+  const [min, max] = memoryRange.value
+  const current = store.settings.memoryMb
+  if (current >= min && current <= max) return
+  const fixed = clampMemoryMb(current, totalMemoryMb.value)
+  void store.saveSettings({ memoryMb: fixed })
+  toast.warning(
+    `分配内存 ${current} MB 超出允许范围（${min}–${max} MB），已调整为 ${formatGb(fixed / 1024)}`,
+  )
+}
+
+/** 手动分配内存下限 / 上限（上限不超过系统总内存的一半，读不到总内存时与钳制逻辑保持一致 4096）。 */
 const memoryRange = computed<[number, number]>(() => {
   const ceiling = totalMemoryMb.value > 1024
     ? Math.max(1024, Math.floor(totalMemoryMb.value / 2 / 256) * 256)
-    : 8192
+    : 4096
   return [512, ceiling]
 })
 
@@ -415,6 +432,7 @@ onMounted(() => {
         void store.saveSettings({ memoryMb: recommended })
       }
     }
+    normalizeMemory()
   })()
   // 已保存的自定义窗口图标：进入设置页时重新应用一次
   if (isTauri && extras.value.iconPath) {
@@ -441,6 +459,11 @@ async function confirmRemoveJava() {
   if (!target) return
   javas.value = javas.value.filter((item) => item.path !== target.path)
   removeTarget.value = null
+  // 被移除的正好是当前指定给游戏用的那个：一并清空，让内核回落到自动挑选，
+  // 否则「列表里已经没有它」和「启动仍用它」会互相矛盾。
+  if (store.settings.javaPath && store.settings.javaPath === target.path) {
+    await store.saveSettings({ javaPath: '' }).catch(() => {})
+  }
   if (!hiddenJavaPaths.value.includes(target.path)) {
     hiddenJavaPaths.value = [...hiddenJavaPaths.value, target.path]
   }
@@ -513,9 +536,13 @@ async function loadJavaReleases() {
   if (javaReleases.value.length === 0) {
     javaReleases.value = FALLBACK_JAVA_MAJORS.map((v) => ({ value: String(v), label: `Java ${v}` }))
   }
-  // 默认选中最新的 LTS 档（21 / 17 / 21 之类按可用版本就近取）
+  // 默认选中 LTS 档（21 → 17 → 11 → 8 → 最高可用），而不是无脑选最高版本：
+  // 大版本越高并不越适合所有整合包，21 仍是当前覆盖面最好的选择。
+  // 只在「当前选择已不可下载」时才改，避免每次打开弹窗都覆盖用户上一次的选择。
   if (!javaReleases.value.some((o) => o.value === javaMajor.value)) {
-    javaMajor.value = javaReleases.value[javaReleases.value.length - 1].value
+    const LTS_ORDER = ['21', '17', '11', '8']
+    const picked = LTS_ORDER.find((v) => javaReleases.value.some((o) => o.value === v))
+    javaMajor.value = picked ?? javaReleases.value[javaReleases.value.length - 1].value
   }
 }
 
@@ -531,9 +558,18 @@ async function downloadJava() {
   try {
     const result = await store.installJava(Number(javaMajor.value))
     if (result) {
+      // 用内核探测到的完整信息（版本名 / 供应商 / 架构）建行，
+      // 否则刚装完的那一行只显示「Java 21」，跟其它行信息量不对等。
+      const runtime = result.runtime
       javas.value = [
-        ...javas.value.filter((j) => j.path !== result.runtime.path),
-        { major: result.runtime.major, path: result.runtime.path },
+        ...javas.value.filter((j) => j.path !== runtime.path),
+        {
+          major: runtime.major,
+          path: runtime.path,
+          version: runtime.version,
+          vendor: runtime.vendor,
+          arch: runtime.arch,
+        },
       ]
       // 新装的 Java 不在旧扫描缓存里，后台重扫一次，避免下次进入页面看不到
       void javaManager.refresh()
