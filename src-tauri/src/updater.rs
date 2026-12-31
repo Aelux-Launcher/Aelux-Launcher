@@ -200,7 +200,7 @@ fn join_base(base: &str, file: &str) -> String {
 
 fn http_client(timeout: Duration) -> reqwest::Result<reqwest::Client> {
     reqwest::Client::builder()
-        .user_agent("aelux-launcher-updater")
+        .user_agent(crate::HTTP_USER_AGENT)
         .connect_timeout(Duration::from_secs(3))
         .timeout(timeout)
         .build()

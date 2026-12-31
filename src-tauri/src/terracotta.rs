@@ -147,7 +147,7 @@ pub async fn install() -> Result<TcStatus, String> {
     fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败: {e}"))?;
 
     let client = reqwest::Client::builder()
-        .user_agent("aelux-launcher")
+        .user_agent(crate::HTTP_USER_AGENT)
         .timeout(Duration::from_secs(120))
         .build()
         .map_err(|e| format!("网络初始化失败: {e}"))?;
@@ -333,6 +333,26 @@ async fn get(port: u16, path: &str) -> Result<String, String> {
         return Err(format!("{}（{status}）", text.trim()));
     }
     Ok(text)
+}
+
+/// 官方公共节点里实测可用的一台（2026-12-31 返回 `tcp://183.66.27.22:39409`）。
+///
+/// 陶瓦自带的节点表里还有已失效的条目（如 `/node2` 目前 302 到空地址，
+/// EasyTier 会报 `Invalid Url: no valid connector url found`，整局落到 exception），
+/// 所以开房/加入时先把自己实测能用的这台排在最前面，让选路优先拿到活节点。
+const DEFAULT_PUBLIC_NODES: &[&str] = &["https://etnode.zkitefly.eu.org/node1"];
+
+/// 默认节点在前、用户自定义节点在后，按字符串去重。
+fn with_default_nodes(nodes: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = DEFAULT_PUBLIC_NODES.iter().map(|n| (*n).to_string()).collect();
+    for node in nodes {
+        let node = node.trim();
+        if node.is_empty() || out.iter().any(|n| n == node) {
+            continue;
+        }
+        out.push(node.to_string());
+    }
+    out
 }
 
 /// 把 `public_nodes` 拼成查询串（可重复传入，与陶瓦内置公共节点合并）。
@@ -615,7 +635,7 @@ pub async fn terracotta_host(
     if let Some(p) = player.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) {
         query.push_str(&format!("player={}", urlencode(&p)));
     }
-    query.push_str(&nodes_query(&nodes));
+    query.push_str(&nodes_query(&with_default_nodes(&nodes)));
     get(port, &query).await.map_err(|e| {
         if e.contains("400") {
             "邀请码格式不对，或当前不在待机状态".into()
@@ -645,7 +665,7 @@ pub async fn terracotta_guest(
     if let Some(p) = player.map(|p| p.trim().to_string()).filter(|p| !p.is_empty()) {
         query.push_str(&format!("&player={}", urlencode(&p)));
     }
-    query.push_str(&nodes_query(&nodes));
+    query.push_str(&nodes_query(&with_default_nodes(&nodes)));
     get(port, &query).await.map_err(|e| {
         if e.contains("400") {
             "邀请码无效，或当前不在待机状态".into()

@@ -171,7 +171,7 @@ pub async fn install() -> Result<FrpStatus, String> {
 
     // 版本不写死：问 GitHub 要当前最新 tag，接口不通就直接报错，不猜版本号。
     let client = reqwest::Client::builder()
-        .user_agent("aelux-launcher")
+        .user_agent(crate::HTTP_USER_AGENT)
         .timeout(Duration::from_secs(60))
         .build()
         .map_err(|e| format!("网络初始化失败: {e}"))?;

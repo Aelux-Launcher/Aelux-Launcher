@@ -11,6 +11,13 @@ mod updater;
 
 use tauri_specta::{collect_commands, Builder};
 
+/// 对外 HTTP 请求统一 UA：BMCLAPI / Bugg / MCIM 等镜像按「启动器名 + 版本号」识别接入方。
+pub(crate) const HTTP_USER_AGENT: &str = concat!(
+    "AeluxLauncher/",
+    env!("CARGO_PKG_VERSION"),
+    " (+https://github.com/Aelux-Launcher/Aelux-Launcher)"
+);
+
 /// specta 构建器：命令清单 + TS 绑定导出（run 与测试共用同一份）。
 fn specta_builder() -> Builder<tauri::Wry> {
     Builder::<tauri::Wry>::new().commands(collect_commands![
