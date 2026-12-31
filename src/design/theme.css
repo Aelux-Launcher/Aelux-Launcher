@@ -787,6 +787,7 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 /* 底部动作行：结束启动 / 结束游戏（当前实例）+ 实例选择 + 版本设置。
    启动进度面板与常规面板共用这一行，位置固定在侧栏最下方。 */
 .launch-actions {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2398,7 +2399,16 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 }
 
 /* 圆形结束按钮：只有图标，直径与动作行按钮同高，避免把一排按钮挤变形 */
+/* 结束游戏：不占动作行的宽度，浮在动作行右侧的页面留白里。
+   原来它作为 flex 子项插在「实例选择 / 版本设置」后面，两个按钮各被挤掉 40px，
+   视觉上像是被这个圆钮占了位置。改成绝对定位后两个按钮各占一半（等宽），
+   圆钮贴在动作行右端外侧，仍与这一排垂直居中。
+   `translate` 而不是 transform 负责垂直居中，给 :active 的 scale 留出位置。 */
 .btn-stop-icon {
+  position: absolute;
+  right: -48px;
+  top: 50%;
+  translate: 0 -50%;
   flex: 0 0 auto;
   width: 40px;
   height: 40px;
