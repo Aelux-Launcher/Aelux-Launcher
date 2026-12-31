@@ -192,6 +192,11 @@ function isRunning(id: string): boolean {
   return store.runningInstances.some((r) => r.instanceId === id)
 }
 
+/** 该实例在跑的进程数（多开同一实例会有多个）。 */
+function runningCount(id: string): number {
+  return store.runningInstances.filter((r) => r.instanceId === id).length
+}
+
 /** 行内结束：启动中 → 取消启动；运行中 → 结束游戏进程（与首页同一个入口）。 */
 async function stopInRow(instance: GameInstance) {
   const ok = await store.stopInstance(instance.id)
@@ -290,7 +295,9 @@ function openSettings(instance: GameInstance) {
                   <div class="item-title">
                     {{ i.name }}
                     <span v-if="isLaunching(i.id)" class="run-badge run-badge-launch">启动中</span>
-                    <span v-else-if="isRunning(i.id)" class="run-badge">游戏中</span>
+                    <span v-else-if="isRunning(i.id)" class="run-badge">
+                      游戏中{{ runningCount(i.id) > 1 ? ` ×${runningCount(i.id)}` : '' }}
+                    </span>
                   </div>
                   <div class="item-desc">{{ instanceDesc(i) }}</div>
                 </div>

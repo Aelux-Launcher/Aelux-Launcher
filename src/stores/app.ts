@@ -854,13 +854,10 @@ export const useAppStore = defineStore('app', () => {
         } else if (ev.type === 'Message') {
           pushLaunchLog(`[${ev.level}] ${ev.text}`)
           if (ev.level === 'error') toast.error(ev.text)
-          // 游戏退出 → 清掉运行中标记（首页停止按钮随之隐藏）
+          // 游戏退出 → 重新向内核取运行表（同一实例可能还有别的进程在跑，不能按实例整体删）
           const exit = parseExitMessage(ev.text)
           if (exit) {
-            runningInstances.value = runningInstances.value.filter(
-              (r) => r.instanceId !== exit.instanceId,
-            )
-            syncRunningPoll()
+            void syncAfterGameExit()
             // 非 0 退出码 → 弹窗展示崩溃日志（用户主动结束进程时跳过）
             if (exit.code !== 0) {
               if (intentionallyKilled.delete(exit.instanceId)) return
@@ -873,12 +870,8 @@ export const useAppStore = defineStore('app', () => {
             }
           }
         } else if (ev.type === 'GameExited') {
-          // 结构化退出事件：清运行标记 + 执行「游戏退出后」可见性策略
-          runningInstances.value = runningInstances.value.filter(
-            (r) => r.instanceId !== ev.instanceId,
-          )
-          syncRunningPoll()
-          void applyLauncherVisibility('on-game-exit')
+          // 结构化退出事件：同步运行表 + 全部进程都退出后才执行「游戏退出后」可见性策略
+          void syncAfterGameExit()
         }
     }
   }
@@ -1157,8 +1150,9 @@ export const useAppStore = defineStore('app', () => {
       // 内核在游戏窗口出现（或兜底超时）后才返回，期间由轮询 / 事件流推进进度
       const outcome = await call<LaunchOutcome>('launch_instance', { id })
       stopLaunchPoll(id)
+      // 同一实例可以多开：按 pid 记账，不能清掉该实例其他仍在跑的进程
       runningInstances.value = [
-        ...runningInstances.value.filter((r) => r.instanceId !== id),
+        ...runningInstances.value.filter((r) => r.pid !== outcome.pid),
         { instanceId: id, pid: outcome.pid },
       ]
       // 有游戏在跑了：这时才需要开启运行态兜底轮询
@@ -1290,6 +1284,13 @@ export const useAppStore = defineStore('app', () => {
     syncRunningPoll()
   }
 
+  /** 游戏退出后的同步：向内核取真实运行表；全部进程都退出后才执行「游戏退出后」策略。
+   *  同一实例多开时，单个进程退出不代表该实例结束，不能按实例整体清空。 */
+  async function syncAfterGameExit() {
+    await refreshRunningInstances()
+    if (runningInstances.value.length === 0) void applyLauncherVisibility('on-game-exit')
+  }
+
   /* --------------------------- 运行状态轮询兜底 ---------------------------
    * 事件（LaunchProgress / GameExited）现在走内核 → 壳层 Channel，能实时到达；
    * 轮询只作为「进程没了但事件丢了」的兜底，并且只在真的有游戏在跑时才开：
@@ -1330,12 +1331,17 @@ export const useAppStore = defineStore('app', () => {
     }
 
     // 运行中 → 已消失：玩家自己在游戏里退出（主动结束的不再重复提示）
-    const gone = before.filter((r) => !stillRunning(r.instanceId))
+    // 多开时同一实例可能有多条进程记录，按实例去重，只提示 / 触发一次
+    const goneIds = new Set(
+      before
+        .filter((r) => !stillRunning(r.instanceId))
+        .map((r) => r.instanceId),
+    )
     runningInstances.value = list
-    for (const g of gone) {
-      if (intentionallyKilled.delete(g.instanceId)) continue
-      if (cancelledLaunches.delete(g.instanceId)) continue
-      pushLaunchLog(`[启动] ${g.instanceId} 已退出`)
+    for (const id of goneIds) {
+      if (intentionallyKilled.delete(id)) continue
+      if (cancelledLaunches.delete(id)) continue
+      pushLaunchLog(`[启动] ${id} 已退出`)
       void applyLauncherVisibility('on-game-exit')
     }
     syncRunningPoll()

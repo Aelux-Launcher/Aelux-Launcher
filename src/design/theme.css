@@ -83,7 +83,7 @@ svg {
  *   右：最小化 / 关闭
  * ========================================================================== */
 .top-header {
-  height: 60px;
+  height: 48px;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -513,21 +513,23 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   flex-direction: row;
   justify-content: flex-end;
   align-items: center;
-  padding-right: 6%;
+  padding-right: 8%;
   overflow: hidden;
 }
 
-/* 启动页侧栏（登录 + 档案 + 动作） */
+/* 启动页侧栏（登录 + 档案 + 动作 + 底部动作行） */
 .launch-side {
   width: 340px;
   height: 100%;
   display: flex;
   flex-direction: column;
+  justify-content: space-between;
   padding: 16px 0;
 }
 .launch-side-normal {
   width: 100%;
-  height: 100%;
+  flex: 1 1 auto;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -539,7 +541,7 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
    面板只在启动进行中显示；失败改由全局弹窗展示，面板随即收起。 */
 .launch-progress-panel {
   width: 100%;
-  height: 100%;
+  flex: 1 1 auto;
   min-height: 0;
   padding: 8px 2px;
   display: flex;
@@ -740,7 +742,7 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   background-color: var(--text-main);
   color: var(--bg-color);
   border: none;
-  border-radius: 8px;
+  border-radius: 6px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -755,19 +757,20 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .btn-launch .main-text { font-size: 18px; font-weight: 700; margin-bottom: 2px; }
 .btn-launch .sub-text { font-size: 12px; opacity: 0.6; }
 
-/* 启动中 / 运行中：同一个主按钮变成「结束启动 / 结束游戏」（尺寸完全一致，红色语义） */
-.btn-launch.btn-launch-stop {
-  background-color: transparent;
-  color: var(--danger);
-  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+/* 底部动作行：结束启动 / 结束游戏（当前实例）+ 实例选择 + 版本设置。
+   启动进度面板与常规面板共用这一行，位置固定在侧栏最下方。 */
+.sub-buttons,
+.launch-actions { display: flex; gap: 12px; }
+.launch-actions {
+  width: 100%;
+  margin-top: auto;
 }
-.btn-launch.btn-launch-stop:hover {
-  opacity: 1;
-  background: rgba(217, 48, 37, 0.08);
-  border-color: var(--danger);
+.launch-actions .btn-sub {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
-
-.sub-buttons { display: flex; gap: 12px; }
 .btn-sub {
   flex: 1;
   height: 40px;
@@ -2359,39 +2362,6 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   background: rgba(217, 48, 37, 0.13);
 }
 
-/* 结束游戏（启动进度面板，信息行下方居中）：
-   与应用内其他次级按钮（`.btn-sub`）同一规格——40px 高、6px 圆角、13px 字号，
-   不再是小胶囊（那版只有 6px 上下内边距、12.5px 字，视觉上明显比标准按钮小一圈） */
-.launch-stop {
-  margin-top: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-width: 132px;
-  height: 40px;
-  padding: 0 22px;
-  border: 1px solid color-mix(in srgb, var(--danger) 42%, transparent);
-  border-radius: 6px;
-  background: transparent;
-  color: var(--danger);
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background var(--alx-dur-hover) ease, border-color var(--alx-dur-hover) ease,
-    color var(--alx-dur-hover) ease, transform var(--alx-dur-hover) ease;
-}
-.launch-stop:hover {
-  color: var(--danger);
-  border-color: var(--danger);
-  background: rgba(217, 48, 37, 0.07);
-}
-.launch-stop:active {
-  transform: scale(0.98);
-  background: rgba(217, 48, 37, 0.13);
-}
-.launch-stop:disabled { opacity: 0.55; cursor: default; }
 
 /* 安装失败提示卡片（任务管理页） */
 .install-error-card {

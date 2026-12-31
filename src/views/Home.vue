@@ -285,21 +285,29 @@ watch(
 )
 
 /* ------------------------------ 结束游戏按钮 ------------------------------
- * 启动中 / 运行中时，主按钮直接变成「结束启动 / 结束游戏」（同尺寸），
- * 不再挤在副按钮行里；多开时结束的对象由 stopTarget 按当前实例决定。
- * 启动器重启后进入首页时同步一次运行列表。 */
+ * 底部动作行（与「实例选择 / 版本设置」同一排、同一位置）：
+ *   · 当前实例启动中 → 只显示「结束启动」；
+ *   · 当前实例有进程在跑 → 先显示「结束游戏」，后面仍是实例选择 / 版本设置；
+ *   · 都没有 → 只有实例选择 / 版本设置。
+ * 主按钮保持「启动游戏」，同一实例可以反复启动（多开），不再被结束按钮占用。 */
 
-/** 结束按钮作用的对象：优先当前实例（多开时不再被别的实例抢走）。 */
-const stopTarget = computed(() => {
-  const id = selected.value?.id
-  if (id) {
-    const state = store.launchStateOf(id)
-    if (state && !state.done) return id
-    if (store.runningInstances.some((r) => r.instanceId === id)) return id
-  }
-  // 没有当前实例在跑：回落到任一运行中的实例
-  return store.runningInstances[0]?.instanceId ?? null
+/** 当前实例在跑的进程数（多开可能大于 1）。 */
+const runningCount = computed(() => {
+  const id = store.selectedInstance?.id
+  if (!id) return 0
+  return store.runningInstances.filter((r) => r.instanceId === id).length
 })
+
+/** 结束按钮作用的对象：只针对当前实例，不再回落到别的运行中实例。 */
+const stopTarget = computed(() => {
+  const id = store.selectedInstance?.id
+  if (!id) return null
+  if (launching.value) return id
+  return runningCount.value > 0 ? id : null
+})
+
+/** 是不是「启动中」那种结束（文案区分：结束启动 / 结束游戏）。 */
+const stopIsLaunch = computed(() => launching.value)
 
 async function handleStopGame() {
   const id = stopTarget.value
@@ -361,11 +369,7 @@ onMounted(() => {
               <span class="v">{{ launchIndeterminate ? '启动中' : `${launchPct} %` }}</span>
             </div>
           </div>
-          <!-- 结束游戏：跟在信息行下方居中，不再用右下角浮标遮挡其他控件 -->
-          <button type="button" class="launch-stop" @click="handleStopGame">
-            <AlxIcon name="power" :size="14" />
-            <span>{{ store.launchActive ? '结束启动' : '结束游戏' }}</span>
-          </button>
+          <!-- 结束按钮不放这里：统一放在底部动作行（与实例选择 / 版本设置同排） -->
         </div>
       </section>
 
@@ -424,27 +428,8 @@ onMounted(() => {
               </button>
             </template>
 
-            <!-- 启动 / 结束同槽位（与 PCL 一致）：启动中或运行中时这个主按钮就是结束入口，
-                 尺寸与「启动游戏」完全相同，不再是副按钮里挤出来的小按钮 -->
+            <!-- 主按钮永远是启动：同一实例可以反复启动（多开），结束入口在底部动作行 -->
             <button
-              v-if="stopTarget"
-              type="button"
-              class="btn-launch btn-launch-stop"
-              @click="handleStopGame"
-            >
-              <span class="main-text">{{ launching ? '结束启动' : '结束游戏' }}</span>
-              <span class="sub-text">
-                {{
-                  selected
-                    ? selected.name === selected.version
-                      ? `[${selectedLoader}] ${selected.version}`
-                      : selected.name
-                    : '当前运行中的实例'
-                }}
-              </span>
-            </button>
-            <button
-              v-else
               type="button"
               class="btn-launch"
               :disabled="!selected"
@@ -461,13 +446,30 @@ onMounted(() => {
                 }}
               </span>
             </button>
-
-            <div class="sub-buttons">
-              <button type="button" class="btn-sub" @click="openSelect">实例选择</button>
-              <button type="button" class="btn-sub" @click="openInstanceSetup">版本设置</button>
-            </div>
           </div>
         </div>
+      </div>
+
+      <!-- 底部动作行：结束启动 / 结束游戏（当前实例）+ 实例选择 + 版本设置。
+           启动进度面板与常规面板共用这一行，位置固定在页面最下方。 -->
+      <div class="launch-actions">
+        <button
+          v-if="stopTarget"
+          type="button"
+          class="btn-sub btn-stop"
+          @click="handleStopGame"
+        >
+          <AlxIcon name="power" :size="14" />
+          <span>{{
+            stopIsLaunch
+              ? '结束启动'
+              : runningCount > 1
+                ? `结束游戏 ×${runningCount}`
+                : '结束游戏'
+          }}</span>
+        </button>
+        <button type="button" class="btn-sub" @click="openSelect">实例选择</button>
+        <button type="button" class="btn-sub" @click="openInstanceSetup">版本设置</button>
       </div>
     </div>
 
