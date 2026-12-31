@@ -85,8 +85,7 @@ const THANKS: Array<{ title: string; desc: string; url: string; icon: IconName; 
 /** 法律信息折叠面板展开态。 */
 const legalOpen = ref(false)
 
-/** 与 Rust 侧 reqwest 客户端一致的 UA：启动器名 + 版本号，镜像方据此识别接入方。 */
-const userAgent = computed(() => `AeluxLauncher/${store.appVersion}`)
+/** 与 Rust 侧 reqwest 客户端一致的 UA：启动器名 + 版本号，镜像方据此识别接入方。 */
 
 /** 版权起始年份；当前年份大于起始年份时显示区间。 */
 const COPYRIGHT_START = 2026
@@ -376,10 +375,6 @@ onBeforeUnmount(() => store.setInnerBack(null))
             <span>打开</span>
           </button>
         </div>
-        <p class="setting-note thanks-note">
-          接入要求：BMCLAPI、Bugg、MCIM 都要求请求头带启动器名与版本号（{{ userAgent }}）；BMCLAPI 的版本清单路径是
-          <code>/mc/game/version_manifest_v2.json</code>，MCIM 需先在它的接入登记 issue 里留下启动器名与 UA。
-        </p>
       </SettingGroup>
 
       <SettingGroup title="法律信息" :collapsible="false">
