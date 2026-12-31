@@ -14,7 +14,7 @@ use serde_json::Value;
 use tauri::Manager;
 
 use crate::dto::{
-    BedrockPackage, BedrockVersion,
+    BedrockDownload, BedrockPackage, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
     FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
     LauncherConfig, LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
@@ -543,8 +543,8 @@ pub fn bedrock_list() -> Result<Vec<BedrockPackage>, CoreError> {
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
-pub fn bedrock_versions() -> Result<Vec<BedrockVersion>, CoreError> {
-    let value = invoke_sync("bedrock.versions", &Value::Null)?;
+pub fn bedrock_versions(force: bool) -> Result<Vec<BedrockVersion>, CoreError> {
+    let value = invoke_sync("bedrock.versions", &serde_json::json!({ "force": force }))?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
@@ -554,6 +554,19 @@ pub fn bedrock_launch(package_family: String) -> Result<(), CoreError> {
         &serde_json::json!({ "packageFamily": package_family }),
     )?;
     Ok(())
+}
+
+pub fn bedrock_resolve(update_id: String) -> Result<BedrockDownload, CoreError> {
+    let value = invoke_sync(
+        "bedrock.resolve",
+        &serde_json::json!({ "updateId": update_id }),
+    )?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_install(path: String) -> Result<String, CoreError> {
+    let value = invoke_sync("bedrock.install", &serde_json::json!({ "path": path }))?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
 pub fn required_java(mc_version: String) -> u32 {

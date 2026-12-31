@@ -9,7 +9,7 @@ use crate::online::{self, OnlineRuntime, OnlineStartArgs};
 use crate::frp::{self, FrpRuntime, FrpStartArgs, FrpStatus};
 use crate::terracotta::{self, TcRuntime, TcStatus};
 use crate::dto::{
-    BedrockPackage, BedrockVersion,
+    BedrockDownload, BedrockPackage, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, CrashReport, DeviceCodeSession,
     EasyTierStatus, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
     LaunchOutcome, LauncherConfig, LocalContentItem, LogFile, ModUpdate, ModpackImportResult,
@@ -827,8 +827,8 @@ pub async fn bedrock_list() -> Result<Vec<BedrockPackage>, String> {
 
 #[tauri::command]
 #[specta::specta]
-pub async fn bedrock_versions() -> Result<Vec<BedrockVersion>, String> {
-    core_api::bedrock_versions()
+pub async fn bedrock_versions(force: Option<bool>) -> Result<Vec<BedrockVersion>, String> {
+    core_api::bedrock_versions(force.unwrap_or(false))
         .await
         .map_err(|e| format!("基岩版版本清单获取失败：{e}"))
 }
@@ -839,6 +839,22 @@ pub async fn bedrock_launch(package_family: String) -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(move || core_api::bedrock_launch(package_family))
         .await
         .map_err(|e| format!("基岩版启动失败：{e}"))?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_resolve(update_id: String) -> Result<BedrockDownload, String> {
+    core_api::bedrock_resolve(update_id)
+        .await
+        .map_err(|e| format!("取基岩版下载地址失败：{e}"))
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_install(path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_install(path))
+        .await
+        .map_err(|e| format!("安装基岩版失败：{e}"))?
 }
 
 #[tauri::command]

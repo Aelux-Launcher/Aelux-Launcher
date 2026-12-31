@@ -88,7 +88,7 @@ function openAccountEntry() {
     return
   }
   openAccounts()
-}
+}
 async function refreshAccountView() {
   if (refreshingAccount.value) return
   refreshingAccount.value = true
@@ -190,14 +190,40 @@ const BASE_GROUP: Array<{ title: string; items: NavEntry[] }> = [
 /** 当前侧栏应显示的模块：详情页保持来源模块，否则跟随路由。 */
 const sideModule = computed(() => store.sideModule)
 
-const groups = computed(() =>
-  sideModule.value === 'home' ? BASE_GROUP : (GROUPS[sideModule.value] ?? []),
-)
+/** 当前是否在基岩版：侧栏内容要跟着平台换，不能留 Java 才有的入口。 */
+const groups = computed(() => {
+  if (sideModule.value === 'home') return BASE_GROUP
+  const base = GROUPS[sideModule.value] ?? []
+  if (!isBedrock.value) return base
+  // 基岩版：下载页只有商店包版本清单；资源（模组 / 光影…）与 Java 版不是一套东西，先不给入口
+  if (sideModule.value === 'download') {
+    return [{ title: '游戏', items: [{ key: 'original', label: '基岩版', icon: 'minecraft' }] }]
+  }
+  // 基岩版：Java 运行时管理无意义，只留启动器级设置
+  if (sideModule.value === 'settings') {
+    return base.map((g) =>
+      g.title === '游戏'
+        ? { title: '游戏', items: [{ key: 'global', label: '全局设置', icon: 'settings' }] }
+        : g,
+    )
+  }
+  // 基岩版：联机 / 房间走的是 Java 实例的隧道，先收起
+  if (sideModule.value === 'more') {
+    return base
+      .map((g) => (g.title === '社区' ? { title: g.title, items: [] } : g))
+      .filter((g) => g.items.length > 0)
+  }
+  return base
+})
 
 /** 当前高亮的分类 key（下载 / 设置 / 更多各自的子项）。 */
 const activeKey = computed(() => {
   const m = sideModule.value
-  if (m === 'download') return String(store.route.params.cat ?? store.navState.download)
+  if (m === 'download') {
+    // 基岩版的下载页只有一个列表，不看路由里的 Java 分类
+    if (isBedrock.value) return 'original'
+    return String(store.route.params.cat ?? store.navState.download)
+  }
   if (m === 'settings') return String(store.route.params.sec ?? store.navState.settings)
   if (m === 'more') return String(store.route.params.sec ?? store.navState.more)
   return ''
@@ -241,7 +267,10 @@ async function refreshCategory(key: string) {
   refreshingKey.value = key
   const started = performance.now()
   try {
-    if (key === 'original') {
+    if (isBedrock.value) {
+      // 基岩版只有一个清单：刷新就是重新读商店版本库（内核侧有半小时缓存，主动刷新也要它去拉网络）
+      await store.refreshBedrockVersions(true)
+    } else if (key === 'original') {
       // 用户主动点刷新：跳过 5 分钟缓存新鲜度，直接拉网络。
       await store.loadVersions(true)
       if (store.versionsError) toast.error(`版本列表刷新失败：${store.versionsError}`)

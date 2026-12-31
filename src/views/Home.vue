@@ -320,10 +320,10 @@ async function handleStopGame() {
 }
 
 /* ---------------------------- 基岩版右栏 ---------------------------- */
-/** 基岩模式下一次刷新本机已装版本与版本清单。 */
-function refreshBedrockAll() {
+/** 基岩模式下一次刷新本机已装版本与版本清单（手动点刷新才强制走网络）。 */
+function refreshBedrockAll(force = false) {
   void store.refreshBedrock()
-  void store.refreshBedrockVersions()
+  void store.refreshBedrockVersions(force)
 }
 
 /** 基岩版只支持微软账户：没登就触发设备码登录，登过直接复用。 */
@@ -343,9 +343,16 @@ const bedrockLatestRelease = computed(
 onMounted(() => {
   // 同步运行中列表：停止按钮的显隐依赖它（启动器重启后仍能结束残留进程）
   void store.refreshRunningInstances()
-  // 上次停在基岩版：进页面就把本机已安装的包读出来
-  if (store.platform === 'bedrock') refreshBedrockAll()
 })
+
+// 平台是异步从设置里读出来的：挂载那一刻可能还是 java，等它真的变成基岩版再读本机包与清单。
+watch(
+  () => store.platform,
+  (p) => {
+    if (p === 'bedrock') refreshBedrockAll()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
@@ -410,7 +417,7 @@ onMounted(() => {
             aria-label="重新读取本机基岩版与版本清单"
             title="重新读取本机基岩版与版本清单"
             :disabled="store.bedrockLoading || store.bedrockVersionsLoading"
-            @click="refreshBedrockAll"
+            @click="refreshBedrockAll(true)"
           >
             <AlxIcon
               name="refresh"
@@ -420,37 +427,42 @@ onMounted(() => {
           </button>
         </div>
 
-        <!-- 账户与清单概况：沿用 Java 侧的信息行样式，两边的行距一致 -->
-        <div class="launch-info bedrock-info">
-          <div class="launch-info-row">
-            <span class="k">账户</span>
-            <span v-if="store.bedrockAccount" class="v">{{ store.bedrockAccount.username }}</span>
-            <button v-else type="button" class="bedrock-inline-btn" @click="loginBedrockAccount">
-              登录微软账户
-            </button>
-          </div>
-          <div class="launch-info-row">
-            <span class="k">版本清单</span>
-            <span class="v">
-              <template v-if="store.bedrockVersionsLoading">读取中</template>
-              <template v-else-if="!store.bedrockVersions.length">未读取</template>
-              <template v-else>正式 {{ bedrockReleaseCount }} · 预览 {{ bedrockPreviewCount }}</template>
+        <!-- 账户：与 Java 版共用同一个微软账户，Java 侧登录过这里直接就是已登录 -->
+        <div class="bedrock-account">
+          <div class="avatar">
+            <span v-if="store.bedrockAccount" class="bedrock-avatar-initial">
+              {{ store.bedrockAccount.username.slice(0, 1).toUpperCase() }}
             </span>
+            <AlxIcon v-else name="user" :size="20" />
           </div>
-          <div class="launch-info-row">
-            <span class="k">最新正式</span>
-            <span class="v">{{ bedrockLatestRelease }}</span>
+          <div class="bedrock-account-info">
+            <div class="bedrock-account-name">
+              {{ store.bedrockAccount ? store.bedrockAccount.username : '未登录微软账户' }}
+            </div>
+            <div class="bedrock-account-sub">
+              {{ store.bedrockAccount ? '与 Java 版共用同一个微软账户' : '基岩版只认微软账户' }}
+            </div>
           </div>
+          <button
+            v-if="!store.bedrockAccount"
+            type="button"
+            class="bedrock-inline-btn"
+            @click="loginBedrockAccount"
+          >
+            登录
+          </button>
         </div>
 
-        <!-- 本机已装的基岩版本：一张卡一个版本，点卡直接启动 -->
+        <!-- 实例：本机已装的商店包，一张卡一个版本，点卡直接启动 -->
         <div class="bedrock-block">
-          <div class="bedrock-section-title">本机已装</div>
-          <div v-if="store.bedrockLoading" class="bedrock-hint">正在读取本机安装信息…</div>
-          <div v-else-if="!store.bedrockPackages.length" class="bedrock-hint">
-            本机还没有可用的基岩版。
+          <div class="bedrock-section-title">
+            本机已装
+            <span v-if="store.bedrockPackages.length" class="bedrock-count">
+              {{ store.bedrockPackages.length }}
+            </span>
           </div>
-          <template v-else>
+          <div v-if="store.bedrockLoading" class="bedrock-hint">正在读取本机安装信息…</div>
+          <template v-else-if="store.bedrockPackages.length">
             <button
               v-for="pkg in store.bedrockPackages"
               :key="pkg.packageFamily"
@@ -467,6 +479,33 @@ onMounted(() => {
               </span>
             </button>
           </template>
+          <div v-else class="bedrock-empty">
+            <div class="bedrock-hint">本机还没有可用的基岩版。</div>
+            <button
+              type="button"
+              class="btn-launch bedrock-download-entry"
+              @click="store.setView('download')"
+            >
+              <span class="main-text">下载基岩版</span>
+              <span class="sub-text">在下载页选一个版本装进本机</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 清单概况压到底部，与 Java 侧的进度信息行同一位置 -->
+        <div class="launch-info bedrock-info">
+          <div class="launch-info-row">
+            <span class="k">版本清单</span>
+            <span class="v">
+              <template v-if="store.bedrockVersionsLoading">读取中</template>
+              <template v-else-if="!store.bedrockVersions.length">未读取</template>
+              <template v-else>正式 {{ bedrockReleaseCount }} · 预览 {{ bedrockPreviewCount }}</template>
+            </span>
+          </div>
+          <div class="launch-info-row">
+            <span class="k">最新正式</span>
+            <span class="v">{{ bedrockLatestRelease }}</span>
+          </div>
         </div>
       </section>
 

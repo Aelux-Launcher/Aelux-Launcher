@@ -484,3 +484,12 @@ pub struct BedrockPackage {
     /// 1.21.120 起为 GDK（MSIXVC）包
     pub gdk: bool,
 }
+
+/// 基岩版安装包直链（CDN 带签名，会过期，每次下载前现取）。
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BedrockDownload {
+    pub url: String,
+    /// sha1（十六进制）；投递接口给 sha256 时为空
+    pub sha1: Option<String>,
+}

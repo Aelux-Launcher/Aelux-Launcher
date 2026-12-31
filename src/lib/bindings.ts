@@ -140,8 +140,10 @@ export const commands = {
 	 */
 	scanJava: () => typedError<JavaRuntime[], string>(__TAURI_INVOKE("scan_java")),
 	bedrockList: () => typedError<BedrockPackage[], string>(__TAURI_INVOKE("bedrock_list")),
-	bedrockVersions: () => typedError<BedrockVersion[], string>(__TAURI_INVOKE("bedrock_versions")),
+	bedrockVersions: (force: boolean | null) => typedError<BedrockVersion[], string>(__TAURI_INVOKE("bedrock_versions", { force })),
 	bedrockLaunch: (packageFamily: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_launch", { packageFamily })),
+	bedrockResolve: (updateId: string) => typedError<BedrockDownload_Serialize, string>(__TAURI_INVOKE("bedrock_resolve", { updateId })),
+	bedrockInstall: (path: string) => typedError<string, string>(__TAURI_INVOKE("bedrock_install", { path })),
 	requiredJava: (mcVersion: string) => __TAURI_INVOKE<number>("required_java", { mcVersion }),
 	getInstanceDir: (id: string) => typedError<string, string>(__TAURI_INVOKE("get_instance_dir", { id })),
 	/**  列出实例里某一类本地内容（目录遍历，模组多时也不阻塞界面）。 */
@@ -226,6 +228,23 @@ export type AuthServer = {
 	id: string,
 	name: string,
 	url: string,
+};
+
+/**  基岩版安装包直链（CDN 带签名，会过期，每次下载前现取）。 */
+export type BedrockDownload = BedrockDownload_Serialize | BedrockDownload_Deserialize;
+
+/**  基岩版安装包直链（CDN 带签名，会过期，每次下载前现取）。 */
+export type BedrockDownload_Deserialize = {
+	url: string,
+	/**  sha1（十六进制）；投递接口给 sha256 时为空 */
+	sha1?: string | null,
+};
+
+/**  基岩版安装包直链（CDN 带签名，会过期，每次下载前现取）。 */
+export type BedrockDownload_Serialize = {
+	url: string,
+	/**  sha1（十六进制）；投递接口给 sha256 时为空 */
+	sha1: string | null,
 };
 
 /**  本机已安装的基岩版包（正式 / 预览）。 */

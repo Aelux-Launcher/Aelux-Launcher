@@ -3744,8 +3744,8 @@ select.filter-control { cursor: pointer; }
 /* 平台切换与刷新是两个动作，图标之间空开一段，避免看起来像一组 */
 .account-title-platform { margin-right: 10px; }
 
-/* 基岩版右栏：本机已安装的商店版本列表（未装时只给指引，不做假开关） */
-.bedrock-panel { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 0; max-height: 100%; overflow-y: auto; }
+/* 基岩版右栏：本机已安装的商店版本列表（未装时给一个真入口，不做假开关） */
+.bedrock-panel { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 0; height: 100%; min-height: 0; }
 .bedrock-head { display: flex; align-items: center; justify-content: space-between; }
 .bedrock-title { font-size: 13px; font-weight: 700; color: var(--text-main); }
 .bedrock-refresh {
@@ -3759,6 +3759,20 @@ select.filter-control { cursor: pointer; }
 .bedrock-refresh:disabled { cursor: default; }
 .bedrock-refresh svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .bedrock-hint { font-size: 12.5px; line-height: 1.7; color: var(--text-sub); }
+
+/* 账户区：与 Java 侧头像同一行结构，右侧给登录入口，未登录不留空行 */
+.bedrock-account { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+/* 面板里的头像要收成小方块：全局 .avatar 是 80px 大块，放进右栏会撑出一大片空白 */
+.bedrock-account .avatar {
+  width: 44px; height: 44px; margin-bottom: 0;
+  border-radius: 12px; background: var(--icon-bg); border: 1px solid var(--border-light);
+  color: var(--text-sub);
+}
+.bedrock-avatar-initial { font-size: 15px; font-weight: 700; color: var(--text-main); }
+.bedrock-account-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.bedrock-account-name { font-size: 13px; font-weight: 600; color: var(--text-main); }
+.bedrock-account-sub { font-size: 11.5px; color: var(--text-sub); }
+
 .bedrock-launch {
   display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
   padding: 11px 14px; border: 1px solid var(--border-light); border-radius: 10px;
@@ -3769,9 +3783,9 @@ select.filter-control { cursor: pointer; }
 .bedrock-launch-main { font-size: 13px; font-weight: 600; color: var(--text-main); }
 .bedrock-launch-sub { font-size: 11.5px; color: var(--text-sub); }
 
-/* 基岩版没装包时，把空态提示放到右栏中间，不留一大片空白 */
-.bedrock-panel.is-empty { justify-content: center; }
-.bedrock-panel.is-empty .bedrock-hint { max-width: 250px; }
+/* 本机没装基岩版：空态给一个真按钮（下载页选版本），不写「去商店装」 */
+.bedrock-empty { display: flex; flex-direction: column; gap: 10px; }
+.bedrock-download-entry { width: 100%; }
 /* 基岩版右栏的分段与行 */
 .bedrock-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .bedrock-row-k { color: var(--text-sub); }
@@ -3781,8 +3795,10 @@ select.filter-control { cursor: pointer; }
   font-family: inherit; font-size: 12.5px; font-weight: 600;
   color: var(--text-main); text-decoration: underline; text-underline-offset: 3px;
 }
-.bedrock-block { display: flex; flex-direction: column; gap: 8px; }
-.bedrock-section-title { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: var(--text-sub); }
+/* 已装列表撑满中间，清单概况贴到底部，跟 Java 侧的信息行同一位置 */
+.bedrock-block { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 0; overflow-y: auto; }
+.bedrock-section-title { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: var(--text-sub); }
+.bedrock-count { font-size: 11px; font-weight: 600; color: var(--text-sub); }
 /* 基岩侧的账户 / 清单概况沿用 Java 的信息行，行宽撑满面板 */
 .bedrock-info { width: 100%; }
 .bedrock-info .bedrock-inline-btn { font-size: 12px; }
@@ -3795,3 +3811,19 @@ select.filter-control { cursor: pointer; }
 .bedrock-info .launch-info-row { grid-template-columns: 72px minmax(0, 1fr); gap: 8px; }
 .bedrock-info .launch-info-row .k { text-align: left; }
 .bedrock-info .launch-info-row .v { text-align: right; }
+
+/* 下载页 · 基岩版：通道切换与版本行（与 Java 页的行高、按钮尺寸保持一致） */
+.bedrock-download-card { display: flex; flex-direction: column; gap: 12px; }
+.bedrock-download-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.bedrock-download-desc { margin-top: 6px; font-size: 12px; line-height: 1.7; color: var(--text-sub); }
+.bedrock-channel-row { display: flex; align-items: center; gap: 8px; }
+.bedrock-channel {
+  padding: 5px 14px; border: 1px solid var(--border-light); border-radius: 999px;
+  background: transparent; cursor: pointer; font-family: inherit;
+  font-size: 12.5px; color: var(--text-sub);
+  transition: color var(--alx-dur-hover), border-color var(--alx-dur-hover), background var(--alx-dur-hover);
+}
+.bedrock-channel:hover { color: var(--text-main); border-color: var(--text-main); }
+.bedrock-channel.active { color: var(--bg-color); background: var(--text-main); border-color: var(--text-main); }
+.bedrock-version-row { cursor: default; }
+.bedrock-installed-tag { font-size: 12px; font-weight: 600; color: var(--text-sub); flex: none; }

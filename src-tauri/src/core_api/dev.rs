@@ -7,7 +7,7 @@ use aelux_core::CoreApi;
 use serde_json::Value;
 
 use crate::dto::{
-    BedrockPackage, BedrockVersion,
+    BedrockDownload, BedrockPackage, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
     FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
     LauncherConfig, LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
@@ -370,14 +370,29 @@ pub fn bedrock_list() -> Result<Vec<BedrockPackage>, CoreError> {
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
-pub async fn bedrock_versions() -> Result<Vec<BedrockVersion>, CoreError> {
-    let value = serde_json::to_value(core().bedrock_versions().await).map_err(|e| e.to_string())?;
+pub async fn bedrock_versions(force: bool) -> Result<Vec<BedrockVersion>, CoreError> {
+    // 注意先 `?` 把 Result 拆开再序列化：直接 to_value(Result) 会得到 {"Ok": [...]}，
+    // 反序列化回 Vec 时报 "invalid type: map, expected a sequence"。
+    let list = core().bedrock_versions(force).await.map_err(|e| e.to_string())?;
+    let value = serde_json::to_value(list).map_err(|e| e.to_string())?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
 pub fn bedrock_launch(package_family: String) -> Result<(), CoreError> {
     core()
         .bedrock_launch(&package_family)
+        .map_err(|e| e.to_string())
+}
+
+pub async fn bedrock_resolve(update_id: String) -> Result<BedrockDownload, CoreError> {
+    let download = core().bedrock_resolve(&update_id).await.map_err(|e| e.to_string())?;
+    let value = serde_json::to_value(download).map_err(|e| e.to_string())?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_install(path: String) -> Result<String, CoreError> {
+    core()
+        .bedrock_install(&path)
         .map_err(|e| e.to_string())
 }
 

@@ -10,7 +10,7 @@ import { defineStore } from 'pinia'
 import { router } from '../router'
 import { call, kvGet, isTauri } from '../lib/bridge'
 import { openDialog, saveDialog } from '../lib/dialogs'
-import type { Account, BedrockPackage, BedrockVersion, DeviceCodeSession, UpdateCheckResult } from '../lib/bindings'
+import type { Account, BedrockDownload, BedrockPackage, BedrockVersion, DeviceCodeSession, UpdateCheckResult } from '../lib/bindings'
 import { readExtras } from '../views/SettingsModel'
 import { fetchOnlineSkinUrl } from '../lib/skins'
 import { toast } from '../lib/toast'
@@ -513,11 +513,11 @@ export const useAppStore = defineStore('app', () => {
   const bedrockVersions = ref<BedrockVersion[]>([])
   const bedrockVersionsLoading = ref(false)
 
-  async function refreshBedrockVersions() {
+  async function refreshBedrockVersions(force = false) {
     if (bedrockVersionsLoading.value) return
     bedrockVersionsLoading.value = true
     try {
-      bedrockVersions.value = await call<BedrockVersion[]>('bedrock_versions')
+      bedrockVersions.value = await call<BedrockVersion[]>('bedrock_versions', { force })
     } catch (e) {
       toast.warning(`基岩版版本清单读取失败：${(e as Error).message}`)
     } finally {
@@ -525,8 +525,57 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不重复登录。 */
-  const bedrockAccount = computed<StoredAccount | null>(
+  /**
+   * 正在下载并安装的基岩版版本号（空串表示空转）。
+   * 同一时间只跑一条：appx 动辄几百 MB，重复点会互相抢带宽。
+   */
+  const bedrockInstalling = ref('')
+
+  /**
+   * 下载并安装一个基岩版（UWP appx 通道）。
+   *
+   * 直链靠商店更新 ID 现取（CDN 签名会过期，不能缓存），下完交给系统包安装器
+   * `Add-AppxPackage`，装完刷新「本机已装」。1.21.120 起的 GDK（MSIXVC）包
+   * 直链同样能解析，但安装方式还没接，先明确拦住，不做半截假按钮。
+   */
+  async function installBedrockVersion(version: BedrockVersion) {
+    if (bedrockInstalling.value) return
+    if (version.gdk) {
+      toast.warning(`${version.version} 是 GDK（MSIXVC）包，安装方式还没接，先装老 UWP 版本`)
+      return
+    }
+    bedrockInstalling.value = version.version
+    const fileName = `Minecraft-${version.version}-${version.channel}.appx`
+    try {
+      const info = await call<BedrockDownload>('bedrock_resolve', {
+        updateId: version.updateId,
+      })
+      const taskId = beginDownloadTask(fileName, info.url)
+      try {
+        const path = await call<string>('download_file', {
+          url: info.url,
+          dest: `installers/bedrock/${fileName}`,
+          sha1: info.sha1 ?? null,
+          taskId,
+          name: fileName,
+          versionId: null,
+        })
+        settleDownloadTask(taskId, 'done')
+        await call('bedrock_install', { path })
+        toast.success(`基岩版 ${version.version} 已安装`)
+        await refreshBedrock()
+      } catch (e) {
+        settleDownloadTask(taskId, 'failed', (e as Error).message)
+        throw e
+      }
+    } catch (e) {
+      toast.error(`基岩版 ${version.version} 没能装上：${(e as Error).message}`)
+    } finally {
+      bedrockInstalling.value = ''
+    }
+  }
+
+  /** 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不重复登录。 */  const bedrockAccount = computed<StoredAccount | null>(
     () => accounts.value.find((a) => a.type === 'microsoft') ?? null,
   )
 
@@ -3224,6 +3273,8 @@ export const useAppStore = defineStore('app', () => {
     bedrockVersions,
     bedrockVersionsLoading,
     refreshBedrockVersions,
+    bedrockInstalling,
+    installBedrockVersion,
     bedrockAccount,
     refreshRunningInstances,
     loadVersions,

@@ -1,4 +1,4 @@
-﻿<script setup lang="ts">
+<script setup lang="ts">
 /**
  * 下载页（极简黑白主题）：
  *   cat 由外壳路由参数传入（original / modpack / mod / world / resourcepack / datapack / shader）。
@@ -413,12 +413,148 @@ function goPage(page: number) {
 function retrySearch() {
   void store.searchResources(true, true)
 }
+
+/* --------------------------- 基岩版（商店包） --------------------------- */
+
+/** 当前看哪个通道：正式 / 预览（面板参考 Java 页的分组，不混在一起）。 */
+const bedrockChannel = ref<'release' | 'preview'>('release')
+
+/** 一次最多渲染多少条：基岩版有 400+ 版本，全量渲染会卡列表。 */
+const bedrockLimit = ref(20)
+
+const bedrockList = computed(() =>
+  store.bedrockVersions.filter((v) => v.channel === bedrockChannel.value),
+)
+
+const bedrockVisible = computed(() => bedrockList.value.slice(0, bedrockLimit.value))
+
+const bedrockHidden = computed(() => Math.max(0, bedrockList.value.length - bedrockLimit.value))
+
+/** 本机已装的版本号集合：列表上直接标「已安装」，不用点进去才知道。 */
+const bedrockInstalled = computed(() => new Set(store.bedrockPackages.map((p) => p.version)))
+
+function switchBedrockChannel(next: 'release' | 'preview') {
+  bedrockChannel.value = next
+  bedrockLimit.value = 20
+}
+
+function showMoreBedrock() {
+  bedrockLimit.value += 40
+}
+
+/** 切到基岩版且清单还没读过时自动拉一次（切回来不重复请求，内核有缓存）。 */
+watch(
+  () => store.platform,
+  (p) => {
+    if (p === 'bedrock' && store.bedrockVersions.length === 0) void store.refreshBedrockVersions()
+  },
+  { immediate: true },
+)
 </script>
 
 <template>
   <div class="page-view active sub-page download-page">
+    <!-- ============ 基岩版（商店包，与 Java 页面同构但只做基岩版的事） ============ -->
+    <template v-if="store.platform === 'bedrock'">
+      <div class="version-card bedrock-download-card">
+        <div class="bedrock-download-head">
+          <div>
+            <div class="version-card-title">基岩版</div>
+            <div class="bedrock-download-desc">
+              直接下商店包并装进本机，不从 Microsoft Store 启动；1.21.120 起换成 GDK（MSIXVC）包，安装方式还没接，这里先只开老 UWP 版本。
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn-download btn-ghost"
+            :disabled="store.bedrockVersionsLoading"
+            @click="store.refreshBedrockVersions(true)"
+          >
+            {{ store.bedrockVersionsLoading ? '正在读取…' : '刷新清单' }}
+          </button>
+        </div>
+
+        <div class="bedrock-channel-row">
+          <button
+            type="button"
+            class="bedrock-channel"
+            :class="{ active: bedrockChannel === 'release' }"
+            @click="switchBedrockChannel('release')"
+          >
+            正式版
+          </button>
+          <button
+            type="button"
+            class="bedrock-channel"
+            :class="{ active: bedrockChannel === 'preview' }"
+            @click="switchBedrockChannel('preview')"
+          >
+            预览版
+          </button>
+          <span class="bedrock-count">共 {{ bedrockList.length }} 个</span>
+        </div>
+      </div>
+
+      <div v-if="store.bedrockVersionsLoading && store.bedrockVersions.length === 0" class="download-page-loading">
+        <AlxLoading text="正在读取基岩版版本清单…" />
+      </div>
+
+      <div v-else-if="bedrockList.length === 0" class="empty-state">
+        <AlxIcon name="alert-circle" :size="32" />
+        <div>没有读到基岩版版本清单</div>
+        <button type="button" class="btn-download btn-ghost" @click="store.refreshBedrockVersions(true)">重试</button>
+      </div>
+
+      <div v-else class="version-card">
+        <div
+          v-for="v in bedrockVisible"
+          :key="`${v.version}-${v.channel}`"
+          class="list-item version-row bedrock-version-row"
+        >
+          <div class="item-left">
+            <div class="item-icon">
+              <img :src="versionRowIcon(v.channel === 'preview' ? 'snapshot' : 'release')" width="20" height="20" alt="" />
+            </div>
+            <div class="item-info">
+              <div class="item-title">{{ v.version }}</div>
+              <div class="item-desc">
+                {{ v.channel === 'preview' ? '预览版' : '正式版' }}
+                <template v-if="bedrockInstalled.has(v.version)"> · 本机已安装</template>
+                <template v-else-if="v.gdk"> · GDK（MSIXVC）包，安装还没接</template>
+              </div>
+            </div>
+          </div>
+          <button
+            v-if="!bedrockInstalled.has(v.version)"
+            type="button"
+            class="btn-download"
+            :disabled="!!store.bedrockInstalling || v.gdk"
+            @click="store.installBedrockVersion(v)"
+          >
+            {{
+              store.bedrockInstalling === v.version
+                ? '安装中…'
+                : v.gdk
+                  ? '暂不支持'
+                  : '下载并安装'
+            }}
+          </button>
+          <span v-else class="bedrock-installed-tag">已安装</span>
+        </div>
+
+        <button
+          v-if="bedrockHidden > 0"
+          type="button"
+          class="version-group-more"
+          @click="showMoreBedrock"
+        >
+          显示更多（还剩 {{ bedrockHidden }} 个）
+        </button>
+      </div>
+    </template>
+
     <!-- ============ 原版游戏下载 ============ -->
-    <template v-if="!isResource">
+    <template v-else-if="!isResource">
       <!-- 版本清单加载中：占满整页并居中 -->
       <div v-if="store.versionsLoading" class="download-page-loading">
         <AlxLoading text="正在从版本清单源拉取可下载版本…" />
