@@ -139,8 +139,10 @@ function setLauncherLanguage(value: string) {
 /**
  * 基岩版安装包下载源。
  *
- * 同一份安装包在近十个 CDN 域名上都有副本（`assets1.xboxlive.cn` 这类国内节点、
- * `d1.xboxlive.com` 这类国际节点），哪条最快跟运营商、时段都有关，所以默认实测择优。
+ * 基岩包是微软的签名直链（tlu.dl.delivery.mp.microsoft.com），另外近十个 CDN 域名
+ * （`assets1.xboxlive.cn` 这类国内节点、`d1.xboxlive.com` 这类国际节点）在别的地区
+ * 可能能加速，但签名 query 不通用，实测多数返回 403/404。所以默认先走原直链、
+ * 只在它明显偏慢时才去测那几个节点，谁也不保证有收益。
  */
 type BedrockSourceMode = 'auto' | 'mirror' | 'official'
 const BEDROCK_SOURCE_OPTIONS = [
@@ -1254,7 +1256,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             下载源
-            <div class="setting-desc">同一份安装包按实测速度挑的 CDN 节点</div>
+            <div class="setting-desc">优先官方直链，明显偏慢时再测备用节点</div>
           </div>
           <AlxSelect
             :model-value="bedrockSource"
