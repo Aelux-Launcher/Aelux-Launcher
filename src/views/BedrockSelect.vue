@@ -201,7 +201,7 @@ onMounted(() => {
             >
               <div class="item-left">
                 <div class="item-icon">
-                  <AlxIcon name="minecraft" :size="20" />
+                  <AlxIcon name="bedrock-block" :size="20" />
                 </div>
                 <div class="item-info">
                   <div class="item-title">
@@ -257,7 +257,7 @@ onMounted(() => {
             >
               <div class="item-left">
                 <div class="item-icon">
-                  <AlxIcon name="minecraft" :size="20" />
+                  <AlxIcon name="bedrock-block" :size="20" />
                 </div>
                 <div class="item-info">
                   <div class="item-title">

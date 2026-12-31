@@ -618,16 +618,14 @@ async function installBedrockToInstance() {
     const files = await loadBedrockFiles(idNum)
     const file = pickInstallable(files, BC_CAT_BY_KIND[props.resourceKind] ?? 'world')
     if (!file) throw new Error('这个项目没有可直接下载的内容包')
-    const path = await call<string>('download_file', {
-      url: file.downloadUrl,
-      dest: `cache/bedrock/${file.fileName}`,
-      sha1: null,
-      taskId: null,
-      name: `${project.value?.title ?? ''} · ${file.name}`,
-      versionId: null,
-    })
-    const imported = await store.importBedrockContent(inst.id, path)
+    const imported = await store.installBedrockContent(
+      inst.id,
+      file,
+      `${project.value?.title ?? ''} · ${file.name}`,
+    )
     toast.success(`已导入 ${imported.length} 项到「${inst.name}」`)
+    // 直接跳到对应内容页：导完能看见落到了哪一类，不用自己再找
+    if (imported.length > 0) void store.routerPush(`/bedrock/${inst.id}/${imported[0].kind}`)
   } catch (e) {
     toast.error(`导入失败：${(e as Error).message}`)
   } finally {
