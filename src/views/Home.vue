@@ -356,18 +356,12 @@ const bedrockOthers = computed(() =>
 /** 主按钮副标题：说明启动的是哪个版本 / 哪个实例，以及存档此刻指着谁。 */
 const bedrockPrimaryLabel = computed(() => {
   const inst = bedrockActiveInstance.value
-  if (inst) {
-    // 实例名默认就带版本（「正式版 1.26.7101.0」），这里只补存档状态与实例总数
-    const mount = bedrockActiveMount.value
-    const state = mount ? (mount.active ? '存档已指向该实例' : '启动时挂上该实例') : '存档状态读取中…'
-    const total = store.bedrockInstances.length > 1 ? ` · 共 ${store.bedrockInstances.length} 个实例` : ''
-    return `实例 · ${inst.name} · ${state}${total}`
-  }
+  // 副标题只说「这次启动的是什么」：实例名自带版本，存档状态与实例总数留在选择页
+  if (inst) return `实例 · ${inst.name}`
   const p = bedrockPrimary.value
   if (!p) return ''
-  const label = p.channel === 'preview' ? '预览版' : '正式版'
-  const more = bedrockOthers.value.length ? ` · 共 ${store.bedrockPackages.length} 个版本` : ''
-  return `${label} ${p.version}${more}`
+  const label = p.channel === 'preview' ? '预览版' : p.channel === 'beta' ? 'Beta 版' : '正式版'
+  return `${label} ${p.version}`
 })
 
 /* 基岩版实例：一个实例 = 一套独立目录（存档 / 资源包），启动前挂到游戏数据位置。
@@ -375,12 +369,6 @@ const bedrockPrimaryLabel = computed(() => {
 const bedrockActiveInstance = computed(() => {
   const id = readExtras(store.settings).bedrockInstanceId
   return id ? store.bedrockInstances.find((i) => i.id === id) ?? null : null
-})
-
-/** 当前实例的数据目录挂载状态（读一次，避免每次渲染都查磁盘）。 */
-const bedrockActiveMount = computed(() => {
-  const id = bedrockActiveInstance.value?.id
-  return id ? store.bedrockMounts[id] ?? null : null
 })
 
 /** 主按钮：选中了实例就启动实例（自带存档隔离），否则直接用系统里的包。 */
