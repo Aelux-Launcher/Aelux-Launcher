@@ -182,11 +182,37 @@ jobs:
             launcher-update.json
           if-no-files-found: warn
 
+      # 发版说明：只认手写文件 `.github/release-notes/<tag>.md`（与内核仓库同样写法），
+      # 不再让 GitHub 把 commit message 原样堆进 Release 正文。
+      - name: 读取发版说明
+        id: notes
+        shell: pwsh
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          $file = ".github/release-notes/$env:TAG.md"
+          if (Test-Path $file) {
+            "file=$file" >> $env:GITHUB_OUTPUT
+          } else {
+            $fallback = "release-notes.md"
+            @(
+              "## 本次更新"
+              ""
+              "- 版本 $env:TAG"
+              ""
+              "> 没有找到 .github/release-notes/$env:TAG.md，请在仓库里补一份发版说明后重发。"
+            ) -join "`n" | Set-Content -Path $fallback -Encoding utf8
+            "file=$fallback" >> $env:GITHUB_OUTPUT
+            "::warning::缺少手写发版说明 .github/release-notes/$env:TAG.md，已用占位正文发布"
+          }
+
       - name: 创建 GitHub Release 并上传便携包
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ${{ steps.meta.outputs.tag }}
+          body_path: ${{ steps.notes.outputs.file }}
+          generate_release_notes: false
           prerelease: ${{ steps.meta.outputs.channel == 'beta' }}
           files: |
             ${{ steps.meta.outputs.zip }}
