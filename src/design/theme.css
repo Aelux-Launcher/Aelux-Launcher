@@ -738,13 +738,14 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .action-group { display: flex; flex-direction: column; gap: 12px; }
 
 /* 主启动按钮：黑描边 + 透明底。整块填黑太重、也把页面的层次压平了，
-   改成描边按钮后与「实例选择 / 版本设置」同属一类，交互时只做底色与描边变化 */
+   改成描边按钮后与「实例选择 / 版本设置」同属一类，交互时只做底色与描边变化。
+   描边取 1px：2px 在 64px 高的按钮上显得笨重，和下面 1px 的次按钮也不成系统 */
 .btn-launch {
   width: 100%;
   height: 64px;
   background-color: transparent;
   color: var(--text-main);
-  border: 2px solid var(--text-main);
+  border: 1px solid var(--text-main);
   border-radius: 6px;
   cursor: pointer;
   display: flex;
