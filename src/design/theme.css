@@ -524,6 +524,7 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  gap: 14px;
   padding: 16px 0;
 }
 .launch-side-normal {
