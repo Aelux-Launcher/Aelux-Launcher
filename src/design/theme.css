@@ -146,6 +146,17 @@ svg {
   letter-spacing: -0.5px;
 }
 
+/* 帮助文章页：Logo 位置放文章标题，字号收到正文标题的尺度 */
+.logo--doc {
+  max-width: 52vw;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
 .window-controls {
   display: flex;
   gap: 20px;

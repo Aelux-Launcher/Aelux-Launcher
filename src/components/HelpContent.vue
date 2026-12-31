@@ -152,34 +152,36 @@ function noteIcon(tone?: string) {
 </template>
 
 <style scoped>
+/* 阅读版式：正文里不出现第二层边框。提示、键值、表格、折叠都用间距/字重/底色区分，
+   只有真需要横向滚动时才保留容器，避免「框中框」。 */
 .help-content {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 16px;
 }
 .help-p {
   margin: 0;
   font-size: 14px;
-  line-height: 1.85;
+  line-height: 1.9;
   color: var(--text-main);
 }
 .help-h {
-  margin: 6px 0 0;
-  font-size: 14px;
+  margin: 10px 0 -6px;
+  font-size: 15px;
   font-weight: 700;
   color: var(--text-main);
 }
 .help-steps,
 .help-list {
   margin: 0;
-  padding-left: 20px;
+  padding-left: 22px;
   font-size: 14px;
-  line-height: 1.85;
+  line-height: 1.9;
   color: var(--text-main);
 }
 .help-steps li,
 .help-list li {
-  margin: 0 0 6px;
+  margin: 0 0 8px;
 }
 .help-steps li:last-child,
 .help-list li:last-child {
@@ -187,17 +189,13 @@ function noteIcon(tone?: string) {
 }
 .help-note {
   display: flex;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 8px;
-  border: 1px solid var(--border-light);
-  background: var(--hover-bg);
+  gap: 8px;
   font-size: 13px;
-  line-height: 1.7;
+  line-height: 1.75;
 }
 .help-note-icon {
   flex: none;
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--text-sub);
 }
 .help-note-tip .help-note-icon {
@@ -217,22 +215,17 @@ function noteIcon(tone?: string) {
 .help-kv {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  border: 1px solid var(--border-light);
-  border-radius: 8px;
-  overflow: hidden;
+  gap: 6px;
 }
 .help-kv-row {
   display: flex;
-  gap: 12px;
-  padding: 10px 14px;
-  background: var(--bg-color);
-  font-size: 13px;
-  line-height: 1.6;
+  gap: 14px;
+  font-size: 13.5px;
+  line-height: 1.7;
 }
 .help-kv-key {
   flex: none;
-  width: 96px;
+  width: 92px;
   color: var(--text-sub);
 }
 .help-kv-val {
@@ -240,36 +233,31 @@ function noteIcon(tone?: string) {
 }
 .help-table-wrap {
   overflow-x: auto;
-  border: 1px solid var(--border-light);
-  border-radius: 8px;
 }
 .help-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 13.5px;
 }
 .help-table th,
 .help-table td {
-  padding: 9px 14px;
+  padding: 7px 12px 7px 0;
   text-align: left;
   border-bottom: 1px solid var(--border-light);
 }
 .help-table th {
   font-weight: 600;
   color: var(--text-sub);
-  background: var(--hover-bg);
+  border-bottom-color: var(--text-main);
 }
 .help-table tbody tr:last-child td {
   border-bottom: 0;
 }
-.help-details {
-  border: 1px solid var(--border-light);
-  border-radius: 8px;
-  padding: 0 14px;
-}
 .help-details-summary {
-  padding: 10px 0;
-  font-size: 13px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--text-main);
   cursor: pointer;
@@ -280,8 +268,6 @@ function noteIcon(tone?: string) {
 }
 .help-details-summary::before {
   content: '›';
-  display: inline-block;
-  width: 14px;
   color: var(--text-sub);
   transition: transform var(--alx-dur-hover) ease;
 }
@@ -289,12 +275,12 @@ function noteIcon(tone?: string) {
   transform: rotate(90deg);
 }
 .help-details-body {
-  padding: 2px 0 14px;
+  padding: 12px 0 0 14px;
 }
 .help-code {
   margin: 0;
   padding: 12px 14px;
-  border-radius: 8px;
+  border-radius: 6px;
   background: var(--hover-bg);
   font-size: 12.5px;
   line-height: 1.6;

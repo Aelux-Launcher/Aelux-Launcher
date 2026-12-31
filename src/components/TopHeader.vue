@@ -7,13 +7,25 @@
  * 拖动：显式调用 startDragging()（排除按钮等交互元素），属性保留作为双保险。
  * 全屏：F11 切换，Esc 退出；标题栏双击仍按系统习惯最大化（窗口状态恢复由内核处理）。
  */
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { call, isTauri } from '../lib/bridge'
 import { useAppStore } from '../stores/app'
+import { findHelpEntry } from '../views/help'
 import AlxIcon from './AlxIcon.vue'
 
 const store = useAppStore()
+
+const route = useRoute()
+
+/** 顶栏标题：帮助文章页把 Logo 位置换成文章标题（读文章时不需要品牌露出）。 */
+const docTitle = computed(() => {
+  if (route.name !== 'help') return ''
+  const entry = findHelpEntry(String(route.params.entryId ?? ''))
+  return entry?.title ?? String(route.query.title ?? '')
+})
+const isDocPage = computed(() => Boolean(docTitle.value))
 
 const fullscreen = ref(false)
 
@@ -84,7 +96,8 @@ onUnmounted(() => {
       >
         <AlxIcon name="arrow-left" :size="18" />
       </button>
-      <div class="logo">Aelux</div>
+      <div v-if="isDocPage" class="logo logo--doc" :title="docTitle">{{ docTitle }}</div>
+      <div v-else class="logo">Aelux</div>
       <span v-if="store.browserMode" class="tag">预览</span>
     </div>
 

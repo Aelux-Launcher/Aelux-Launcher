@@ -69,9 +69,10 @@ const COMPONENTS: Record<string, Component> = {
 const store = useAppStore()
 const route = computed(() => router.currentRoute.value)
 
-/** 任务页 / 资源详情页是全屏视图：隐藏左侧导航，只保留顶栏 + 页面内容。 */
+/** 任务页 / 资源详情页 / 帮助文章页是全屏视图：隐藏左侧导航，只保留顶栏 + 页面内容。
+ *  帮助文章页隐藏左栏是为了让正文占满宽度，读教程时不用挤在窄列里。 */
 const isFullPage = computed(
-  () => route.value.name === 'tasks' || route.value.name === 'resource',
+  () => route.value.name === 'tasks' || route.value.name === 'resource' || route.value.name === 'help',
 )
 
 /** 舞台内容键：同键视为同一页（用于判定是否需要切换动画）。 */
