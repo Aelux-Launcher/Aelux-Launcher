@@ -1287,6 +1287,9 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   flex: none;
 }
 .setting-memory-value { text-align: right; flex: none; }
+/* 界面语言：下拉 + 当前生效语言，横向一行、不换行抖动 */
+.setting-controls.language-row { gap: 10px; }
+.language-effective { flex: none; white-space: nowrap; }
 .setting-row-bar { padding: 0 16px 16px; }
 /* 整行提示（如「分配内存超过可用内存」）：不占左右两栏，紧贴上一行下方 */
 .setting-row.setting-row-warn { padding: 0 16px 14px; }
@@ -2712,6 +2715,14 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .filter-field-name { flex: 1 1 240px; }
 .filter-field-version { flex: 1.4 1 0; }
 .filter-field-source { flex: 0 0 150px; }
+/* 基岩版资源页的类型由侧栏入口决定：这里只显示当前类型，不做页内二次切换 */
+.filter-field-type { flex: 0 0 110px; }
+.filter-static {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-main);
+  padding: 7px 0;
+}
 .filter-label {
   font-size: 11px;
   color: var(--text-sub);
@@ -3791,10 +3802,11 @@ select.filter-control { cursor: pointer; }
   font-weight: 800;
   letter-spacing: 0.5px;
   color: var(--text-main);
-  animation: platform-swap-tag 520ms var(--alx-ease-out-fluent) both;
+  animation: platform-swap-tag 360ms var(--alx-ease-out-fluent) both;
 }
-.platform-swap-veil-enter-active { animation: platform-veil 320ms var(--alx-ease-out-fluent) both; }
-.platform-swap-veil-leave-active { animation: platform-veil-out 260ms var(--alx-ease-in-fluent-weak) both; }
+/* 时长与 App.vue 的 PLATFORM_SWAP_MS 对齐：幕布进退各 180/160ms，中间停留由 JS 计时器控制 */
+.platform-swap-veil-enter-active { animation: platform-veil 180ms var(--alx-ease-out-fluent) both; }
+.platform-swap-veil-leave-active { animation: platform-veil-out 160ms var(--alx-ease-in-fluent-weak) both; }
 @keyframes platform-veil {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -3808,12 +3820,14 @@ select.filter-control { cursor: pointer; }
   45% { opacity: 1; transform: translateY(0) scale(1); }
   100% { opacity: 1; transform: none; }
 }
-/* 幕布盖住时，底下的侧栏与内容轻微下沉，换场结束再归位 */
-.aelux-app.is-platform-swap .main-body { animation: platform-swap-body 560ms var(--alx-ease-out-fluent) both; }
-@keyframes platform-swap-body {
-  0% { transform: none; opacity: 1; }
-  35% { transform: translateY(6px); opacity: 0.6; }
-  100% { transform: none; opacity: 1; }
+/* 换场期间冻结舞台内的入场 / 悬停动画：幕布已经退场、卡片列表还在各自慢慢动，
+   是「切换看着不整齐」的根因。幕布是独立层，不在 .alx-stage 里，所以不受影响。 */
+.aelux-app.is-platform-swap .alx-stage,
+.aelux-app.is-platform-swap .alx-stage * {
+  animation-duration: 0ms !important;
+  animation-delay: 0ms !important;
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
 }
 
 /* 平台切换与刷新是两个动作，图标之间空开一段，避免看起来像一组 */

@@ -25,6 +25,7 @@ import { toasts, toast } from './lib/toast'
 import { copyText } from './lib/clipboard'
 import { call, isTauri } from './lib/bridge'
 import { readExtras } from './views/SettingsModel'
+import { resolveLocale, setActiveLocale } from './lib/i18n'
 import { convertFileSrc } from '@tauri-apps/api/core'
 import Home from './views/Home.vue'
 import DeviceLoginModal from './components/DeviceLoginModal.vue'
@@ -200,6 +201,9 @@ function recoverFromStageError() {
  * Java 版 ↔ 基岩版切换时的换场：整窗盖一层薄幕 + 居中的平台名，
  * 幕布淡入再淡出（约 520ms），侧栏和内容同时轻微下移，切换这件事才看得出来。
  */
+/** 换场总时长：和 theme.css 里 .platform-swap-veil / -tag 的动画时长对齐，
+ * 幕布退场后页面内部不会再有自己的动画排队，切换才是「一下到位」。 */
+const PLATFORM_SWAP_MS = 380
 const platformSwapLabel = ref('')
 let platformSwapTimer: number | undefined
 
@@ -211,7 +215,7 @@ watch(
     if (platformSwapTimer) window.clearTimeout(platformSwapTimer)
     platformSwapTimer = window.setTimeout(() => {
       platformSwapLabel.value = ''
-    }, 620)
+    }, PLATFORM_SWAP_MS)
   },
 )
 
@@ -287,6 +291,11 @@ function onShortcut(e: KeyboardEvent) {
   e.stopPropagation()
 }
 
+/** 按偏好应用界面语言（system 用系统区域匹配；未知语言回退简体中文）。 */
+function applyLauncherLanguage(preference: string) {
+  setActiveLocale(resolveLocale(preference))
+}
+
 onMounted(() => {
   // 刷新后不还原上次的滚动位置：页面回到顶部。
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
@@ -295,7 +304,11 @@ onMounted(() => {
   document.addEventListener('keydown', onShortcut, { capture: true })
   document.addEventListener('scroll', onStageScroll, { capture: true, passive: true })
   resetStageScroll()
+  // 界面语言：先按「跟随系统」铺一次，设置读完后再按用户偏好校正（切换即时，不重载）
+  applyLauncherLanguage(readExtras(store.settings).launcherLanguage)
   void store.init().then(() => {
+    // 设置是异步读盘/读内核的，读完再应用一次真实偏好
+    applyLauncherLanguage(readExtras(store.settings).launcherLanguage)
     // 启动时恢复自定义窗口图标
     const icon = readExtras(store.settings).iconPath
     if (isTauri && icon) void call('set_window_icon', { path: icon }).catch(() => {})
@@ -305,6 +318,15 @@ onMounted(() => {
     showPreviewTip.value = false
   }, 3000)
 })
+
+// 语言偏好从任何入口改（设置页、未来命令面板…）都在这里统一生效
+watch(
+  () => readExtras(store.settings).launcherLanguage,
+  (next, prev) => {
+    if (!prev || next === prev) return
+    applyLauncherLanguage(next)
+  },
+)
 
 onBeforeUnmount(() => {
   document.removeEventListener('contextmenu', onContextMenu, { capture: true })
