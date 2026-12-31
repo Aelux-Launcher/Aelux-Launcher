@@ -824,10 +824,15 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不重复登录。 */
-  const bedrockAccount = computed<StoredAccount | null>(
-    () => accounts.value.find((a) => a.type === 'microsoft') ?? null,
-  )
+  /** 基岩版只认微软账户：优先跟随当前选中的账户，切账户后基岩版一起换人。 */
+  const bedrockAccount = computed<StoredAccount | null>(() => {
+    const cur = session.value
+    if (cur && cur.type === 'microsoft') {
+      const hit = accounts.value.find((a) => a.type === 'microsoft' && a.username === cur.username)
+      if (hit) return hit
+    }
+    return accounts.value.find((a) => a.type === 'microsoft') ?? null
+  })
 
   /* --------------------------------- 联机 --------------------------------- */
   /** 联机广场房间（自己的房间排在最前）。 */

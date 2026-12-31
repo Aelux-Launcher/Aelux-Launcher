@@ -353,15 +353,19 @@ const bedrockOthers = computed(() =>
   bedrockSorted.value.filter((p) => p.packageFamily !== bedrockPrimary.value?.packageFamily),
 )
 
-/** 主按钮副标题：说明启动的是哪个版本 / 哪个实例，以及存档此刻指着谁。 */
+/** 主按钮副标题：只说这次启动的是哪个版本（实例名放 title，不跟着偏好跳）。 */
 const bedrockPrimaryLabel = computed(() => {
-  const inst = bedrockActiveInstance.value
-  // 副标题只说「这次启动的是什么」：实例名自带版本，存档状态与实例总数留在选择页
-  if (inst) return `实例 · ${inst.name}`
   const p = bedrockPrimary.value
   if (!p) return ''
   const label = p.channel === 'preview' ? '预览版' : p.channel === 'beta' ? 'Beta 版' : '正式版'
   return `${label} ${p.version}`
+})
+
+/** 主按钮 title：版本安装位置 + 当前实例，悬停才看，不占按钮正面的字。 */
+const bedrockPrimaryTitle = computed(() => {
+  const p = bedrockPrimary.value
+  const inst = bedrockActiveInstance.value
+  return [p?.installLocation ?? '', inst ? `实例：${inst.name}` : ''].filter(Boolean).join('\n')
 })
 
 /* 基岩版实例：一个实例 = 一套独立目录（存档 / 资源包），启动前挂到游戏数据位置。
@@ -371,8 +375,17 @@ const bedrockActiveInstance = computed(() => {
   return id ? store.bedrockInstances.find((i) => i.id === id) ?? null : null
 })
 
-/** 主按钮：选中了实例就启动实例（自带存档隔离），否则直接用系统里的包。 */
-function launchPrimaryBedrock() {
+/** 主按钮：没登录微软账户先提示并带到账户页；登录了就正常启动。 */
+async function launchPrimaryBedrock() {
+  if (!store.bedrockAccount) {
+    const go = await confirmDialog({
+      title: '需要登录微软账户',
+      message: '基岩版要用微软账户才能启动。现在去账户页登录？',
+      confirmText: '去登录',
+    })
+    if (go) microsoftModalOpen.value = true
+    return
+  }
   const inst = bedrockActiveInstance.value
   if (inst) {
     void store.launchBedrockInstance(inst.id)
@@ -509,7 +522,7 @@ watch(
               v-else
               type="button"
               class="btn-launch"
-              :title="bedrockPrimary?.installLocation"
+              :title="bedrockPrimaryTitle"
               :disabled="!!store.bedrockLaunching"
               @click="launchPrimaryBedrock"
             >
