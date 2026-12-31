@@ -405,7 +405,7 @@ onUnmounted(() => {
 
     <template v-if="onlineActive">
       <div class="room-acts">
-        <button type="button" class="btn-download" :disabled="p2pBusy" @click="doStopP2p">停止组网</button>
+        <button type="button" class="btn-download btn-stop-soft" :disabled="p2pBusy" @click="doStopP2p">停止组网</button>
       </div>
       <details v-if="p2pLogs.length" class="fold">
         <summary>日志（{{ p2pLogs.length }} 行）</summary>
@@ -522,7 +522,7 @@ onUnmounted(() => {
 
       <div class="room-acts">
         <button type="button" class="btn-download btn-ghost" :disabled="tcBusy" @click="doTcIdle">返回待机</button>
-        <button type="button" class="btn-download" :disabled="tcBusy" @click="doTcStop">关闭陶瓦</button>
+        <button type="button" class="btn-download btn-stop-soft" :disabled="tcBusy" @click="doTcStop">关闭陶瓦</button>
       </div>
     </template>
 
@@ -539,7 +539,7 @@ onUnmounted(() => {
         <button
           v-if="tcRuntime?.running"
           type="button"
-          class="btn-download btn-ghost acts-end"
+          class="btn-download btn-stop-soft acts-end"
           :disabled="tcBusy"
           @click="doTcStop"
         >
@@ -594,7 +594,7 @@ onUnmounted(() => {
         <button type="button" class="btn-download btn-ghost" @click="copy(frpRuntime.target, '联机地址')">
           <AlxIcon name="copy" :size="14" /> 复制联机地址
         </button>
-        <button type="button" class="btn-download" :disabled="frpBusy" @click="doStopTunnel">停止隧道</button>
+        <button type="button" class="btn-download btn-stop-soft" :disabled="frpBusy" @click="doStopTunnel">停止隧道</button>
       </div>
       <details v-if="frpLogs.length" class="fold">
         <summary>日志（{{ frpLogs.length }} 行）</summary>
@@ -711,6 +711,27 @@ onUnmounted(() => {
   flex-wrap: wrap;
   gap: 8px;
   padding: 0 16px;
+}
+/* 停止 / 关闭这类动作只是「收起来」，不该和「创建房间」一样是实心黑块：
+   改成红描边软按钮，和首页的「结束启动」同一套语言。 */
+.btn-stop-soft {
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--danger) 42%, transparent);
+  color: var(--danger);
+}
+.btn-stop-soft:hover {
+  opacity: 1;
+  background: rgba(217, 48, 37, 0.07);
+  border-color: var(--danger);
+  color: var(--danger);
+}
+.btn-stop-soft:active {
+  transform: scale(0.98);
+  background: rgba(217, 48, 37, 0.13);
+}
+.btn-stop-soft:disabled:hover {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--danger) 42%, transparent);
 }
 .acts-end {
   margin-left: auto;
