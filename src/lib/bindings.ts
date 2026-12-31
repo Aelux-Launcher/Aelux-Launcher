@@ -55,6 +55,18 @@ export const commands = {
 	onlineStop: () => typedError<OnlineRuntime, string>(__TAURI_INVOKE("online_stop")),
 	/**  组网日志尾部（排障用）。 */
 	onlineLog: (lines: number | null, room: string | null) => typedError<string[], string>(__TAURI_INVOKE("online_log", { lines, room })),
+	/**  FRP 客户端是否就位（自建 / SakuraFrp / OpenFrp）。 */
+	frpStatus: (provider: string) => typedError<FrpStatus, string>(__TAURI_INVOKE("frp_status", { provider })),
+	/**  下载官方 frpc（只有自建模式会真正联网下载）。 */
+	frpInstall: (provider: string) => typedError<FrpStatus, string>(__TAURI_INVOKE("frp_install", { provider })),
+	/**  FRP 运行态轮询。 */
+	frpRuntime: (provider: string) => typedError<FrpRuntime, string>(__TAURI_INVOKE("frp_runtime", { provider })),
+	/**  拉起 frpc（内部会先收掉上一个实例）。 */
+	frpStart: (args: FrpStartArgs_Deserialize) => typedError<FrpRuntime, string>(__TAURI_INVOKE("frp_start", { args })),
+	frpStop: () => typedError<FrpRuntime, string>(__TAURI_INVOKE("frp_stop")),
+	frpLog: (lines: number | null, provider: string | null) => typedError<string[], string>(__TAURI_INVOKE("frp_log", { lines, provider })),
+	/**  打开 frpc 存放目录（让用户把面板下载的 exe 丢进去）。 */
+	frpOpenDir: (provider: string) => typedError<null, string>(__TAURI_INVOKE("frp_open_dir", { provider })),
 	loaderVersions: (loader: string, mcVersion: string) => typedError<string[], string>(__TAURI_INVOKE("loader_versions", { loader, mcVersion })),
 	modApiVersions: (api: string, mcVersion: string) => typedError<string[], string>(__TAURI_INVOKE("mod_api_versions", { api, mcVersion })),
 	authStartDeviceFlow: () => typedError<DeviceCodeSession, string>(__TAURI_INVOKE("auth_start_device_flow")),
@@ -229,6 +241,68 @@ export type FolderScan_Deserialize = {
 export type FolderScan_Serialize = {
 	root: string,
 	versions: ScannedVersion_Serialize[],
+};
+
+/**  运行态。 */
+export type FrpRuntime = {
+	provider: string,
+	installed: boolean,
+	running: boolean,
+	/**  展示用的「隧道/节点」摘要。 */
+	target: string,
+	logPath: string,
+	hint: string,
+	error: string,
+};
+
+/**  启动参数。 */
+export type FrpStartArgs = FrpStartArgs_Serialize | FrpStartArgs_Deserialize;
+
+/**  启动参数。 */
+export type FrpStartArgs_Deserialize = {
+	provider: string,
+	/**  SakuraFrp 访问密钥 / OpenFrp 用户密钥 / 自建 frps 的 auth.token。 */
+	key: string,
+	/**  隧道 ID（第三方平台）；自建时留空。 */
+	tunnel: string,
+	/**  自建：服务器地址。 */
+	server: string,
+	/**  自建：服务器端口（默认 7000）。 */
+	serverPort?: number | null,
+	/**  自建：远程端口（玩家用「服务器地址:这个端口」连进来）。 */
+	remotePort?: number | null,
+	/**  本地端口（Minecraft 局域网端口，默认 25565）。 */
+	localPort?: number | null,
+};
+
+/**  启动参数。 */
+export type FrpStartArgs_Serialize = {
+	provider: string,
+	/**  SakuraFrp 访问密钥 / OpenFrp 用户密钥 / 自建 frps 的 auth.token。 */
+	key: string,
+	/**  隧道 ID（第三方平台）；自建时留空。 */
+	tunnel: string,
+	/**  自建：服务器地址。 */
+	server: string,
+	/**  自建：服务器端口（默认 7000）。 */
+	serverPort: number | null,
+	/**  自建：远程端口（玩家用「服务器地址:这个端口」连进来）。 */
+	remotePort: number | null,
+	/**  本地端口（Minecraft 局域网端口，默认 25565）。 */
+	localPort: number | null,
+};
+
+/**  frpc 客户端是否就位。 */
+export type FrpStatus = {
+	provider: string,
+	/**  找到可执行的 frpc。 */
+	installed: boolean,
+	/**  客户端所在目录（给界面展示与「打开文件夹」）。 */
+	dir: string,
+	/**  实际用到的可执行文件路径（未就位时为空串）。 */
+	frpcPath: string,
+	/**  没就位时告诉用户该做什么。 */
+	hint: string,
 };
 
 /**  游戏实例。 */

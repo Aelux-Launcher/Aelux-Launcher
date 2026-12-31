@@ -6,6 +6,7 @@
 
 use crate::core_api;
 use crate::online::{self, OnlineRuntime, OnlineStartArgs};
+use crate::frp::{self, FrpRuntime, FrpStartArgs, FrpStatus};
 use crate::dto::{
     Account, AccountSession, AuthServer, ClearFolderResult, CrashReport, DeviceCodeSession,
     EasyTierStatus, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
@@ -367,6 +368,78 @@ pub async fn online_log(lines: Option<u32>, room: Option<String>) -> Result<Vec<
     tauri::async_runtime::spawn_blocking(move || online::online_log(lines, room))
         .await
         .map_err(|e| format!("日志读取失败：{e}"))?
+}
+
+/// FRP 客户端是否就位（自建 / SakuraFrp / OpenFrp）。
+#[tauri::command]
+#[specta::specta]
+pub async fn frp_status(provider: String) -> Result<FrpStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || frp::frp_status(&provider))
+        .await
+        .map_err(|e| format!("FRP 状态查询失败：{e}"))?
+}
+
+/// 下载官方 frpc（只有自建模式会真正联网下载）。
+#[tauri::command]
+#[specta::specta]
+pub async fn frp_install(provider: String) -> Result<FrpStatus, String> {
+    frp::install(&provider).await
+}
+
+/// FRP 运行态轮询。
+#[tauri::command]
+#[specta::specta]
+pub async fn frp_runtime(provider: String) -> Result<FrpRuntime, String> {
+    tauri::async_runtime::spawn_blocking(move || frp::frp_runtime(&provider))
+        .await
+        .map_err(|e| format!("FRP 状态查询失败：{e}"))?
+}
+
+/// 拉起 frpc（内部会先收掉上一个实例）。
+#[tauri::command]
+#[specta::specta]
+pub async fn frp_start(args: FrpStartArgs) -> Result<FrpRuntime, String> {
+    tauri::async_runtime::spawn_blocking(move || frp::frp_start(args))
+        .await
+        .map_err(|e| format!("FRP 启动任务失败：{e}"))?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn frp_stop() -> Result<FrpRuntime, String> {
+    tauri::async_runtime::spawn_blocking(frp::frp_stop)
+        .await
+        .map_err(|e| format!("FRP 停止任务失败：{e}"))?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn frp_log(lines: Option<u32>, provider: Option<String>) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || frp::frp_log(lines, provider))
+        .await
+        .map_err(|e| format!("日志读取失败：{e}"))?
+}
+
+/// 打开 frpc 存放目录（让用户把面板下载的 exe 丢进去）。
+#[tauri::command]
+#[specta::specta]
+pub async fn frp_open_dir(provider: String) -> Result<(), String> {
+    let dir = frp::status(&provider).dir;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("创建目录失败：{e}"))?;
+    let mut cmd = if cfg!(windows) {
+        let mut c = std::process::Command::new("explorer");
+        c.arg(&dir);
+        c
+    } else if cfg!(target_os = "macos") {
+        let mut c = std::process::Command::new("open");
+        c.arg(&dir);
+        c
+    } else {
+        let mut c = std::process::Command::new("xdg-open");
+        c.arg(&dir);
+        c
+    };
+    cmd.spawn().map(|_| ()).map_err(|e| format!("打开目录失败：{e}"))
 }
 
 #[tauri::command]

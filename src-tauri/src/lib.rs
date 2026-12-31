@@ -4,6 +4,7 @@ mod commands;
 mod core_api;
 mod dialog;
 mod dto;
+mod frp;
 mod online;
 mod updater;
 
@@ -33,6 +34,13 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::online_start,
         commands::online_stop,
         commands::online_log,
+        commands::frp_status,
+        commands::frp_install,
+        commands::frp_runtime,
+        commands::frp_start,
+        commands::frp_stop,
+        commands::frp_log,
+        commands::frp_open_dir,
         commands::loader_versions,
         commands::mod_api_versions,
         commands::auth_start_device_flow,
