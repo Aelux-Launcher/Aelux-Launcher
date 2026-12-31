@@ -15,7 +15,7 @@ import AccountAvatar from './AccountAvatar.vue'
 import AuthServerModal from './AuthServerModal.vue'
 import AuthLoginModal from './AuthLoginModal.vue'
 import MicrosoftLoginModal from './MicrosoftLoginModal.vue'
-import type { AuthServer, StoredAccount, StoredFolder } from '../lib/types'
+import type { AuthServer, BedrockContentKind, StoredAccount, StoredFolder } from '../lib/types'
 
 interface NavEntry {
   key: string
@@ -289,10 +289,12 @@ async function refreshCategory(key: string) {
 
 /* ------------------- 子页侧栏面板（子页替换导航区） ------------------- */
 
-/** 当前是否处于带侧栏面板的子页（版本选择 / 账户管理 / 版本设置）。 */
+/** 当前是否处于带侧栏面板的子页（版本选择 / 账户管理 / 版本设置 / 基岩版各页）。 */
 const sidePanelKind = computed(() => {
   const kind = store.subPage?.kind
-  return kind === 'select' || kind === 'accounts' || kind === 'instance' ? kind : null
+  if (kind === 'select' || kind === 'accounts' || kind === 'instance') return kind
+  if (kind === 'bedrock' || kind === 'bedrockSelect' || kind === 'bedrockSetup') return 'bedrock'
+  return null
 })
 
 /* ----- 版本设置页：左栏切换 版本概览 / 游戏设置 / 自动安装 / 模组 / 资源包 / 世界 / 原理图 / 导出 ----- */
@@ -313,6 +315,55 @@ const instanceTab = computed(() => {
   const page = store.subPage
   return page && page.kind === 'instance' ? page.tab : 'overall'
 })
+
+/* ----- 基岩版：左栏切换 世界 / 资源包 / 行为包 / 模组，另给实例选择与版本设置入口 ----- */
+
+const BEDROCK_TABS = [
+  { key: 'worlds', label: '世界', icon: 'globe' },
+  { key: 'resourcepacks', label: '资源包', icon: 'image' },
+  { key: 'behaviorpacks', label: '行为包', icon: 'puzzle' },
+  { key: 'mods', label: '模组', icon: 'package' },
+] as const
+
+/** 当前处在哪个基岩版页（内容页 / 实例选择 / 版本设置）。 */
+const bedrockPanel = computed(() => {
+  const page = store.subPage
+  if (!page) return null
+  return page.kind === 'bedrock' || page.kind === 'bedrockSelect' || page.kind === 'bedrockSetup'
+    ? page.kind
+    : null
+})
+
+const bedrockInstanceId = computed(() => {
+  const page = store.subPage
+  return page && page.kind === 'bedrock' ? page.instanceId : ''
+})
+
+const bedrockTab = computed(() => {
+  const page = store.subPage
+  return page && page.kind === 'bedrock' ? page.tab : 'worlds'
+})
+
+function gotoBedrockTab(tab: string) {
+  const id = bedrockInstanceId.value
+  if (!id) return
+  void store.routerPush(`/bedrock/${id}/${tab}`)
+}
+
+/** 内容页的重新加载（只刷当前这一类，别把四类一起重读）。 */
+const refreshingBedrockTab = ref<string | null>(null)
+async function refreshBedrockTab(tab: string) {
+  const id = bedrockInstanceId.value
+  if (!id || refreshingBedrockTab.value) return
+  refreshingBedrockTab.value = tab
+  try {
+    await store.refreshBedrockContent(id, tab as BedrockContentKind, true)
+  } catch (e) {
+    toast.warning(`重新加载失败：${(e as Error).message}`)
+  } finally {
+    refreshingBedrockTab.value = null
+  }
+}
 
 /* ----- 版本选择页：文件夹列表 ----- */
 
@@ -716,6 +767,65 @@ function selectFolder(f: StoredFolder) {
                 :class="{ spinning: refreshingKey === item.key }"
               />
             </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 基岩版：实例内容四类 + 实例选择 / 版本设置入口（Java 版同一套 nav-group 版式） -->
+      <div v-else-if="sidePanelKind === 'bedrock'">
+        <div v-if="bedrockInstanceId" class="nav-group active">
+          <div class="nav-title">实例内容</div>
+          <div
+            v-for="item in BEDROCK_TABS"
+            :key="item.key"
+            role="button"
+            tabindex="0"
+            :class="['nav-item', bedrockTab === item.key ? 'active' : '']"
+            @click="gotoBedrockTab(item.key)"
+            @keydown.enter.prevent="gotoBedrockTab(item.key)"
+            @keydown.space.prevent="gotoBedrockTab(item.key)"
+          >
+            <AlxIcon :name="item.icon" :size="20" class="nav-icon" />
+            {{ item.label }}
+            <button
+              v-if="bedrockTab === item.key"
+              type="button"
+              class="nav-item-action"
+              :title="`重新加载${item.label}`"
+              :disabled="refreshingBedrockTab !== null"
+              @click.stop="refreshBedrockTab(item.key)"
+            >
+              <AlxIcon
+                name="refresh"
+                :size="15"
+                :class="{ spinning: refreshingBedrockTab === item.key }"
+              />
+            </button>
+          </div>
+        </div>
+        <div class="nav-group active">
+          <div class="nav-title">基岩版</div>
+          <div
+            role="button"
+            tabindex="0"
+            :class="['nav-item', bedrockPanel === 'bedrockSelect' ? 'active' : '']"
+            @click="store.openSubPage({ kind: 'bedrockSelect' })"
+            @keydown.enter.prevent="store.openSubPage({ kind: 'bedrockSelect' })"
+            @keydown.space.prevent="store.openSubPage({ kind: 'bedrockSelect' })"
+          >
+            <AlxIcon name="grid" :size="20" class="nav-icon" />
+            实例选择
+          </div>
+          <div
+            role="button"
+            tabindex="0"
+            :class="['nav-item', bedrockPanel === 'bedrockSetup' ? 'active' : '']"
+            @click="store.openSubPage({ kind: 'bedrockSetup' })"
+            @keydown.enter.prevent="store.openSubPage({ kind: 'bedrockSetup' })"
+            @keydown.space.prevent="store.openSubPage({ kind: 'bedrockSetup' })"
+          >
+            <AlxIcon name="settings" :size="20" class="nav-icon" />
+            版本设置
           </div>
         </div>
       </div>

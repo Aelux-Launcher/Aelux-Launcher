@@ -90,12 +90,6 @@ const rows = computed(() => {
 const loading = computed(() => store.bedrockContentLoading)
 const importing = ref(false)
 
-const counts = computed<Record<string, number>>(() => {
-  const map: Record<string, number> = {}
-  for (const k of KINDS) map[k.key] = store.bedrockContentOf(props.instanceId, k.key).length
-  return map
-})
-
 /** 读四类内容（数量徽标要一起显示，顺带把当前分段刷好）。 */
 async function loadAll() {
   if (!props.instanceId) return
@@ -184,10 +178,6 @@ async function openDir(which: BedrockContentKind) {
   }
 }
 
-function goto(tab: BedrockContentKind) {
-  void store.routerPush(`/bedrock/${props.instanceId}/${tab}`)
-}
-
 /** 副信息：包版本、世界目录名这类补充，和名字重复时不重复显示。 */
 function subText(item: BedrockContentItem): string {
   const bare = item.dirName.replace(/\.disabled$/, '')
@@ -227,17 +217,10 @@ function subText(item: BedrockContentItem): string {
 
       <SettingGroup class="bedrock-content-group" title="" :collapsible="false">
         <template #head>
-          <div class="filter-chip-row">
-            <button
-              v-for="k in KINDS"
-              :key="k.key"
-              type="button"
-              class="filter-chip"
-              :class="{ active: kind === k.key }"
-              @click="goto(k.key)"
-            >
-              {{ k.label }} ({{ counts[k.key] ?? 0 }})
-            </button>
+          <div class="bedrock-content-kind">
+            <AlxIcon :name="current.icon" :size="16" />
+            <span>{{ current.label }}</span>
+            <span class="bedrock-content-count">{{ rows.length }} 项</span>
           </div>
         </template>
 
@@ -344,5 +327,19 @@ function subText(item: BedrockContentItem): string {
 
 .bedrock-content-group :deep(.setting-group-body) > .resource-item + .resource-item {
   margin-top: 8px;
+}
+
+/* 卡片头：当前这一类 + 条数（切换交给左侧栏，页内不再重复一排分段按钮） */
+.bedrock-content-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-sub);
+}
+
+.bedrock-content-count {
+  color: var(--text-sub);
+  opacity: 0.75;
 }
 </style>
