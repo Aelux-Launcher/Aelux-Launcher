@@ -193,6 +193,9 @@ const hasWallpaper = computed(() => {
   return extras.backgroundMode === 'custom' && !!extras.backgroundPath
 })
 
+/** 自定义背景下的玻璃浓度（薄 / 标准 / 厚），由外观设置里的「玻璃浓度」决定。 */
+const glassTint = computed(() => readExtras(store.settings).glassTint)
+
 /** 自定义背景：直接铺在应用根节点上（设置页选择图片后立即生效）。 */
 const appStyle = computed(() => {
   const extras = readExtras(store.settings)
@@ -298,7 +301,7 @@ async function openCrashFolder() {
 </script>
 
 <template>
-  <div class="aelux-app" :class="{ 'has-wallpaper': hasWallpaper }" :style="appStyle">
+  <div class="aelux-app" :class="{ 'has-wallpaper': hasWallpaper, [`glass-${glassTint}`]: hasWallpaper }" :style="appStyle">
     <TopHeader />
 
     <div class="main-body">

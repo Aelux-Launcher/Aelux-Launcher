@@ -3579,7 +3579,7 @@ select.filter-control { cursor: pointer; }
  *       所以不管壁纸在此处是亮是暗，所有卡片都是同一个颜色，文字图标都压得住。
  * ========================================================================== */
 .aelux-app.has-wallpaper {
-  --glass-filter: blur(18px) saturate(1.3);
+  --glass-filter: blur(20px) grayscale(0.8);
   --chrome-bg: rgba(255, 255, 255, 0.66);
   --chrome-border: rgba(17, 17, 17, 0.12);
   --bg-color: rgba(255, 255, 255, 0.78);
@@ -3591,7 +3591,7 @@ select.filter-control { cursor: pointer; }
 
 [data-theme="dark"] .aelux-app.has-wallpaper,
 .aelux-app.has-wallpaper[data-theme="dark"] {
-  --glass-filter: blur(18px) saturate(1.1) brightness(0.9);
+  --glass-filter: blur(20px) grayscale(0.8) brightness(0.5);
   --chrome-bg: rgba(20, 20, 20, 0.62);
   --chrome-border: rgba(255, 255, 255, 0.14);
   --bg-color: rgba(24, 24, 24, 0.72);
@@ -3646,4 +3646,112 @@ select.filter-control { cursor: pointer; }
 [data-theme="dark"] .aelux-app.has-wallpaper select,
 [data-theme="dark"] .aelux-app.has-wallpaper textarea {
   background-color: rgba(255, 255, 255, 0.08);
+}
+/* ---------------------------------------------------------------------------
+ * 玻璃浓度三档（外观 → 玻璃浓度）
+ *   薄：壁纸最清楚，卡片越透；厚：卡片接近实色，文字最清楚。
+ *   默认「薄」，因为此前的 78% 白被反馈「背景看不见」。
+ * ------------------------------------------------------------------------- */
+.aelux-app.has-wallpaper.glass-thin {
+  --chrome-bg: rgba(255, 255, 255, 0.5);
+  --bg-color: rgba(255, 255, 255, 0.66);
+  --hover-bg: rgba(255, 255, 255, 0.5);
+  --icon-bg: rgba(244, 244, 244, 0.6);
+}
+
+.aelux-app.has-wallpaper.glass-standard {
+  --chrome-bg: rgba(255, 255, 255, 0.6);
+  --bg-color: rgba(255, 255, 255, 0.8);
+  --hover-bg: rgba(255, 255, 255, 0.6);
+  --icon-bg: rgba(242, 242, 242, 0.72);
+}
+
+.aelux-app.has-wallpaper.glass-solid {
+  --chrome-bg: rgba(255, 255, 255, 0.8);
+  --bg-color: rgba(255, 255, 255, 0.9);
+  --hover-bg: rgba(255, 255, 255, 0.78);
+  --icon-bg: rgba(240, 240, 240, 0.88);
+}
+
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-thin {
+  --chrome-bg: rgba(16, 16, 16, 0.58);
+  --bg-color: rgba(22, 22, 22, 0.66);
+  --hover-bg: rgba(44, 44, 44, 0.5);
+  --icon-bg: rgba(44, 44, 44, 0.58);
+}
+
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-standard {
+  --chrome-bg: rgba(18, 18, 18, 0.64);
+  --bg-color: rgba(24, 24, 24, 0.74);
+  --hover-bg: rgba(44, 44, 44, 0.62);
+  --icon-bg: rgba(46, 46, 46, 0.72);
+}
+
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-solid {
+  --chrome-bg: rgba(18, 18, 18, 0.82);
+  --bg-color: rgba(26, 26, 26, 0.9);
+  --hover-bg: rgba(46, 46, 46, 0.82);
+  --icon-bg: rgba(48, 48, 48, 0.88);
+}
+
+/* 输入框随浓度走，避免「薄」时输入内容压在花哨壁纸上 */
+.aelux-app.has-wallpaper.glass-thin .alx-input,
+.aelux-app.has-wallpaper.glass-thin .alx-select-trigger,
+.aelux-app.has-wallpaper.glass-thin input,
+.aelux-app.has-wallpaper.glass-thin select,
+.aelux-app.has-wallpaper.glass-thin textarea {
+  background-color: rgba(255, 255, 255, 0.82);
+}
+
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-thin .alx-input,
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-solid .alx-input,
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-thin .alx-select-trigger,
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-solid .alx-select-trigger,
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-thin input,
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-solid input,
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-thin select,
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-solid select,
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-thin textarea,
+[data-theme="dark"] .aelux-app.has-wallpaper.glass-solid textarea {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+/* 首页右栏（登录方式 / 档案 / 启动按钮 / 底部动作行）原先直接浮在壁纸上，
+ * 淡蓝一类的浅色壁纸下几乎读不出来。这里给它一块同浓度的磨砂面板，
+ * 壁纸在面板周围仍然清晰，右栏内部稳定可读。 */
+.aelux-app.has-wallpaper .launch-page .launch-side {
+  background-color: var(--chrome-bg);
+  backdrop-filter: var(--glass-filter, blur(18px) saturate(1.3));
+  -webkit-backdrop-filter: var(--glass-filter, blur(18px) saturate(1.3));
+  border-radius: 16px;
+  padding: 16px 20px;
+  height: calc(100% - 32px);
+  box-sizing: border-box;
+}
+
+/* 分组小标题（「基础」「账户」这类）在纯色底上用次级灰足够，
+ * 压到壁纸上就发虚，这里在有壁纸时改用主文字色并留一点透明。 */
+.aelux-app.has-wallpaper .nav-title,
+.aelux-app.has-wallpaper .folder-section-title {
+  color: var(--text-main);
+  opacity: 0.72;
+}
+
+/* 卡片本身透出的壁纸颜色也要压掉：只靠提高不透明度会让卡片接近实色
+ * （用户反馈「看不到背景图」），所以在卡片上挂一层轻磨砂 + 去色，
+ * 壁纸在卡片后仍能看出形状，但不会把卡片染成一块蓝一块黄。
+ * 这一条集中列在所有卡片类容器上，新增卡片记得补进来。 */
+.aelux-app.has-wallpaper .setting-group,
+.aelux-app.has-wallpaper .version-card,
+.aelux-app.has-wallpaper .version-hero,
+.aelux-app.has-wallpaper .loader-group,
+.aelux-app.has-wallpaper .account-row,
+.aelux-app.has-wallpaper .folder-card,
+.aelux-app.has-wallpaper .resource-search-card,
+.aelux-app.has-wallpaper .resource-results-card,
+.aelux-app.has-wallpaper .resource-intro,
+.aelux-app.has-wallpaper .resource-section-card,
+.aelux-app.has-wallpaper .alx-alert {
+  backdrop-filter: blur(8px) grayscale(0.85);
+  -webkit-backdrop-filter: blur(8px) grayscale(0.85);
 }

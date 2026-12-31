@@ -32,6 +32,8 @@ export type UpdateChannel = 'release' | 'dev'
 export type UpdateSourcePref = 'auto' | 'self' | 'r2' | 'github'
 /** 背景图片来源（默认纯白底 / 自定义图片） */
 export type BackgroundMode = 'default' | 'custom'
+/** 自定义背景下的玻璃浓度（薄 = 更透，实 = 更清楚） */
+export type GlassTint = 'thin' | 'standard' | 'solid'
 /** 下载缓存目录来源 */
 export type CacheFolderMode = 'default' | 'custom'
 /** 下载源偏好（镜像优先 / 自动回落 / 官方优先） */
@@ -63,6 +65,8 @@ export interface SettingsExtras {
   backgroundMode: BackgroundMode
   /** 自定义背景图片的本地路径（backgroundMode 为 custom 时生效） */
   backgroundPath: string
+  /** 自定义背景下的玻璃浓度：thin 更透（默认）/ standard / solid 更清楚 */
+  glassTint: GlassTint
   /** 下载缓存目录来源 */
   cacheFolderMode: CacheFolderMode
   /** 自定义缓存目录（cacheFolderMode 为 custom 时生效） */
@@ -122,6 +126,7 @@ const DEFAULT_EXTRAS: SettingsExtras = {
   showAnnouncements: true,
   backgroundMode: 'default',
   backgroundPath: '',
+  glassTint: 'thin',
   cacheFolderMode: 'default',
   cacheFolderPath: '',
   maxParallel: 64,
@@ -192,6 +197,7 @@ export const GC_MODE_VALUES = ['zgc', 'generational-zgc', 'g1', 'tuned-g1', 'non
 export const UPDATE_CHANNEL_VALUES = ['release', 'dev'] as const
 export const UPDATE_SOURCE_VALUES = ['auto', 'self', 'r2', 'github'] as const
 export const BACKGROUND_MODE_VALUES = ['default', 'custom'] as const
+export const GLASS_TINT_VALUES = ['thin', 'standard', 'solid'] as const
 export const CACHE_FOLDER_VALUES = ['default', 'custom'] as const
 
 export const GC_MODE_OPTIONS: Array<{ value: GcMode; label: string }> = [
@@ -294,6 +300,7 @@ export function readExtras(raw: unknown): SettingsExtras {
   // 旧版有 内置 / 跟随主题色 / 纯色 三个背景来源，内核从未实现，统一并回「默认」
   out.backgroundMode = obj.backgroundMode === 'custom' ? 'custom' : 'default'
   if (typeof obj.backgroundPath === 'string') out.backgroundPath = obj.backgroundPath
+  out.glassTint = pick(obj.glassTint, GLASS_TINT_VALUES, out.glassTint)
   out.cacheFolderMode = pick(obj.cacheFolderMode, CACHE_FOLDER_VALUES, out.cacheFolderMode)
   if (typeof obj.cacheFolderPath === 'string') out.cacheFolderPath = obj.cacheFolderPath
 
@@ -357,6 +364,13 @@ export const UPDATE_SOURCE_OPTIONS: Array<{ value: UpdateSourcePref; label: stri
 export const BACKGROUND_MODE_OPTIONS: Array<{ value: BackgroundMode; label: string }> = [
   { value: 'default', label: '默认' },
   { value: 'custom', label: '自定义图片' },
+]
+
+/** 玻璃浓度选项（仅在使用自定义背景时生效） */
+export const GLASS_TINT_OPTIONS: Array<{ value: GlassTint; label: string }> = [
+  { value: 'thin', label: '薄（壁纸更清楚）' },
+  { value: 'standard', label: '标准' },
+  { value: 'solid', label: '厚（文字更清楚）' },
 ]
 
 /** 下载缓存目录来源选项 */

@@ -30,6 +30,7 @@ import { javaManager } from './instanceMeta'
 import {
   BACKGROUND_MODE_OPTIONS,
   CACHE_FOLDER_OPTIONS,
+  GLASS_TINT_OPTIONS,
   DOWNLOAD_SOURCE_OPTIONS,
   GC_MODE_OPTIONS,
   LAUNCHER_VISIBILITY_OPTIONS,
@@ -87,8 +88,12 @@ function setExtra<K extends keyof SettingsExtras>(key: K, value: SettingsExtras[
   persistExtras()
 }
 
-/** 文本输入行提交（change 事件，避免每次按键都落盘）。 */
-function onTextInput(
+/** 玻璃浓度切换：只改自定义背景下顶栏 / 侧栏 / 卡片的透明度。 */
+function onGlassTintValue(v: string) {
+  setExtra('glassTint', v as SettingsExtras['glassTint'])
+}
+
+/** 文本输入行提交（change 事件，避免每次按键都落盘）。 */function onTextInput(
   key: 'windowTitle' | 'preLaunchCommand' | 'customInfo',
   e: Event,
 ) {
@@ -1267,6 +1272,17 @@ async function clearDownloadCache() {
               }"
             />
           </div>
+        </div>
+        <div v-if="extras.backgroundMode === 'custom'" class="setting-row">
+          <div class="setting-label">
+            玻璃浓度
+            <div class="setting-desc">侧栏、顶栏与卡片的透明程度。越薄壁纸越清楚，越厚文字越清楚</div>
+          </div>
+          <AlxSelect
+            :model-value="extras.glassTint"
+            :options="GLASS_TINT_OPTIONS"
+            @update:model-value="onGlassTintValue"
+          />
         </div>
       </SettingGroup>
     </template>
