@@ -3741,9 +3741,11 @@ select.filter-control { cursor: pointer; }
 .account-title-platform:hover { color: var(--text-main); background: var(--icon-bg); }
 /* 当前平台是基岩版：图标常显，不用 hover 也能看出现在在哪一侧 */
 .account-title-platform.is-bedrock { opacity: 1; color: var(--text-main); }
+/* 平台切换与刷新是两个动作，图标之间空开一段，避免看起来像一组 */
+.account-title-platform { margin-right: 10px; }
 
 /* 基岩版右栏：本机已安装的商店版本列表（未装时只给指引，不做假开关） */
-.bedrock-panel { display: flex; flex-direction: column; gap: 10px; padding: 6px 2px 0; max-height: 100%; overflow-y: auto; }
+.bedrock-panel { display: flex; flex-direction: column; gap: 14px; padding: 4px 0 0; max-height: 100%; overflow-y: auto; }
 .bedrock-head { display: flex; align-items: center; justify-content: space-between; }
 .bedrock-title { font-size: 13px; font-weight: 700; color: var(--text-main); }
 .bedrock-refresh {
@@ -3756,7 +3758,7 @@ select.filter-control { cursor: pointer; }
 .bedrock-refresh:hover { color: var(--text-main); background: var(--icon-bg); }
 .bedrock-refresh:disabled { cursor: default; }
 .bedrock-refresh svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
-.bedrock-hint { font-size: 12.5px; line-height: 1.75; color: var(--text-sub); }
+.bedrock-hint { font-size: 12.5px; line-height: 1.7; color: var(--text-sub); }
 .bedrock-launch {
   display: flex; flex-direction: column; gap: 3px; align-items: flex-start;
   padding: 11px 14px; border: 1px solid var(--border-light); border-radius: 10px;
@@ -3779,8 +3781,17 @@ select.filter-control { cursor: pointer; }
   font-family: inherit; font-size: 12.5px; font-weight: 600;
   color: var(--text-main); text-decoration: underline; text-underline-offset: 3px;
 }
+.bedrock-block { display: flex; flex-direction: column; gap: 8px; }
 .bedrock-section-title { font-size: 11px; font-weight: 700; letter-spacing: 0.5px; color: var(--text-sub); }
+/* 基岩侧的账户 / 清单概况沿用 Java 的信息行，行宽撑满面板 */
+.bedrock-info { width: 100%; }
+.bedrock-info .bedrock-inline-btn { font-size: 12px; }
 .bedrock-version-summary {
   display: flex; justify-content: space-between; gap: 10px;
   font-size: 12px; color: var(--text-sub);
 }
+
+/* 基岩侧的账户 / 清单行：标签左、值右，撑满面板宽度（Java 的进度面板是窄表格，不沿用它的列宽） */
+.bedrock-info .launch-info-row { grid-template-columns: 72px minmax(0, 1fr); gap: 8px; }
+.bedrock-info .launch-info-row .k { text-align: left; }
+.bedrock-info .launch-info-row .v { text-align: right; }

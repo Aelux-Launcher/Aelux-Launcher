@@ -420,46 +420,53 @@ onMounted(() => {
           </button>
         </div>
 
-        <!-- 账户：微软账户和 Java 那边共用，登过就不再要求登录 -->
-        <div class="bedrock-row">
-          <span class="bedrock-row-k">账户</span>
-          <span v-if="store.bedrockAccount" class="bedrock-row-v">{{ store.bedrockAccount.username }}</span>
-          <button v-else type="button" class="bedrock-inline-btn" @click="loginBedrockAccount">
-            登录微软账户
-          </button>
+        <!-- 账户与清单概况：沿用 Java 侧的信息行样式，两边的行距一致 -->
+        <div class="launch-info bedrock-info">
+          <div class="launch-info-row">
+            <span class="k">账户</span>
+            <span v-if="store.bedrockAccount" class="v">{{ store.bedrockAccount.username }}</span>
+            <button v-else type="button" class="bedrock-inline-btn" @click="loginBedrockAccount">
+              登录微软账户
+            </button>
+          </div>
+          <div class="launch-info-row">
+            <span class="k">版本清单</span>
+            <span class="v">
+              <template v-if="store.bedrockVersionsLoading">读取中</template>
+              <template v-else-if="!store.bedrockVersions.length">未读取</template>
+              <template v-else>正式 {{ bedrockReleaseCount }} · 预览 {{ bedrockPreviewCount }}</template>
+            </span>
+          </div>
+          <div class="launch-info-row">
+            <span class="k">最新正式</span>
+            <span class="v">{{ bedrockLatestRelease }}</span>
+          </div>
         </div>
 
-        <!-- 本机已装的基岩版本 -->
-        <div class="bedrock-section-title">本机已装</div>
-        <div v-if="store.bedrockLoading" class="bedrock-hint">正在读取本机安装信息…</div>
-        <div v-else-if="!store.bedrockPackages.length" class="bedrock-hint">
-          本机还没有可用的基岩版。
-        </div>
-        <template v-else>
-          <button
-            v-for="pkg in store.bedrockPackages"
-            :key="pkg.packageFamily"
-            type="button"
-            class="bedrock-launch"
-            :title="pkg.installLocation"
-            @click="store.launchBedrock(pkg.packageFamily)"
-          >
-            <span class="bedrock-launch-main">
-              {{ pkg.channel === 'preview' ? 'Minecraft 预览版' : 'Minecraft' }}
-            </span>
-            <span class="bedrock-launch-sub">
-              {{ pkg.version }}<template v-if="pkg.gdk"> · GDK</template>
-            </span>
-          </button>
-        </template>
-
-        <!-- 版本清单（正式 / 预览）：先把通道数量与最新正式版露出来，下载安装接着接 -->
-        <div class="bedrock-section-title">版本清单</div>
-        <div v-if="store.bedrockVersionsLoading" class="bedrock-hint">正在读取版本清单…</div>
-        <div v-else-if="!store.bedrockVersions.length" class="bedrock-hint">版本清单还没读到，点右上角刷新。</div>
-        <div v-else class="bedrock-version-summary">
-          <span>正式 {{ bedrockReleaseCount }} 个 · 预览 {{ bedrockPreviewCount }} 个</span>
-          <span>最新正式 {{ bedrockLatestRelease }}</span>
+        <!-- 本机已装的基岩版本：一张卡一个版本，点卡直接启动 -->
+        <div class="bedrock-block">
+          <div class="bedrock-section-title">本机已装</div>
+          <div v-if="store.bedrockLoading" class="bedrock-hint">正在读取本机安装信息…</div>
+          <div v-else-if="!store.bedrockPackages.length" class="bedrock-hint">
+            本机还没有可用的基岩版。
+          </div>
+          <template v-else>
+            <button
+              v-for="pkg in store.bedrockPackages"
+              :key="pkg.packageFamily"
+              type="button"
+              class="bedrock-launch"
+              :title="pkg.installLocation"
+              @click="store.launchBedrock(pkg.packageFamily)"
+            >
+              <span class="bedrock-launch-main">
+                {{ pkg.channel === 'preview' ? 'Minecraft 预览版' : 'Minecraft' }}
+              </span>
+              <span class="bedrock-launch-sub">
+                {{ pkg.version }}<template v-if="pkg.gdk"> · GDK</template>
+              </span>
+            </button>
+          </template>
         </div>
       </section>
 
