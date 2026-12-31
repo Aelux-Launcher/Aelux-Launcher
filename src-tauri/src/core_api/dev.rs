@@ -7,7 +7,7 @@ use aelux_core::CoreApi;
 use serde_json::Value;
 
 use crate::dto::{
-    BedrockPackage,
+    BedrockPackage, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
     FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
     LauncherConfig, LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
@@ -367,6 +367,11 @@ pub fn required_java(mc_version: String) -> u32 {
 
 pub fn bedrock_list() -> Result<Vec<BedrockPackage>, CoreError> {
     let value = serde_json::to_value(core().bedrock_list()).map_err(|e| e.to_string())?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub async fn bedrock_versions() -> Result<Vec<BedrockVersion>, CoreError> {
+    let value = serde_json::to_value(core().bedrock_versions().await).map_err(|e| e.to_string())?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 

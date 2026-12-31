@@ -9,7 +9,7 @@ use crate::online::{self, OnlineRuntime, OnlineStartArgs};
 use crate::frp::{self, FrpRuntime, FrpStartArgs, FrpStatus};
 use crate::terracotta::{self, TcRuntime, TcStatus};
 use crate::dto::{
-    BedrockPackage,
+    BedrockPackage, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, CrashReport, DeviceCodeSession,
     EasyTierStatus, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
     LaunchOutcome, LauncherConfig, LocalContentItem, LogFile, ModUpdate, ModpackImportResult,
@@ -823,6 +823,14 @@ pub async fn bedrock_list() -> Result<Vec<BedrockPackage>, String> {
     tauri::async_runtime::spawn_blocking(core_api::bedrock_list)
         .await
         .map_err(|e| format!("基岩版检测失败：{e}"))?
+}
+
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_versions() -> Result<Vec<BedrockVersion>, String> {
+    core_api::bedrock_versions()
+        .await
+        .map_err(|e| format!("基岩版版本清单获取失败：{e}"))
 }
 
 #[tauri::command]

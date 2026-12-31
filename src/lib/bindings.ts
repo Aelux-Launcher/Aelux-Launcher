@@ -140,6 +140,7 @@ export const commands = {
 	 */
 	scanJava: () => typedError<JavaRuntime[], string>(__TAURI_INVOKE("scan_java")),
 	bedrockList: () => typedError<BedrockPackage[], string>(__TAURI_INVOKE("bedrock_list")),
+	bedrockVersions: () => typedError<BedrockVersion[], string>(__TAURI_INVOKE("bedrock_versions")),
 	bedrockLaunch: (packageFamily: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_launch", { packageFamily })),
 	requiredJava: (mcVersion: string) => __TAURI_INVOKE<number>("required_java", { mcVersion }),
 	getInstanceDir: (id: string) => typedError<string, string>(__TAURI_INVOKE("get_instance_dir", { id })),
@@ -236,6 +237,17 @@ export type BedrockPackage = {
 	/**  release / preview */
 	channel: string,
 	/**  1.21.120 起为 GDK（MSIXVC）包 */
+	gdk: boolean,
+};
+
+/**  一个可下载 / 可安装的基岩版版本。 */
+export type BedrockVersion = {
+	version: string,
+	/**  release / preview */
+	channel: string,
+	/**  商店更新 ID（下载 / 安装链路用） */
+	updateId: string,
+	/**  1.21.120 起为 GDK 包 */
 	gdk: boolean,
 };
 

@@ -458,6 +458,19 @@ pub struct UpdateStatusInfo {
     pub staged_version: String,
 }
 
+/// 一个可下载 / 可安装的基岩版版本。
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BedrockVersion {
+    pub version: String,
+    /// release / preview
+    pub channel: String,
+    /// 商店更新 ID（下载 / 安装链路用）
+    pub update_id: String,
+    /// 1.21.120 起为 GDK 包
+    pub gdk: bool,
+}
+
 /// 本机已安装的基岩版包（正式 / 预览）。
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
