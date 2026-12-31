@@ -361,11 +361,10 @@ const bedrockPrimaryLabel = computed(() => {
   return `${label} ${p.version}`
 })
 
-/** 主按钮 title：版本安装位置 + 当前实例，悬停才看，不占按钮正面的字。 */
+/** 主按钮 title：当前启动的是哪个实例（悬停才看，不占按钮正面的字）。 */
 const bedrockPrimaryTitle = computed(() => {
-  const p = bedrockPrimary.value
   const inst = bedrockActiveInstance.value
-  return [p?.installLocation ?? '', inst ? `实例：${inst.name}` : ''].filter(Boolean).join('\n')
+  return inst ? `实例：${inst.name}` : ''
 })
 
 /* 基岩版实例：一个实例 = 一套独立目录（存档 / 资源包），启动前挂到游戏数据位置。
