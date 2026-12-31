@@ -112,7 +112,7 @@ svg {
   border-radius: 6px;
   background: transparent;
   font-family: inherit;
-  animation: alx-subbar-in var(--alx-dur-out) var(--alx-ease-out-fluent) both;
+  animation: alx-back-in var(--alx-dur-out) var(--alx-ease-out-fluent) both;
   /* 点击 / 长按（按住不放）都有反馈：底色渐变 + 轻微缩小，松开回弹 */
   transition:
     color var(--alx-dur-hover) var(--alx-ease-out-fluent),
@@ -126,14 +126,15 @@ svg {
   transition: transform var(--alx-dur-hover) var(--alx-ease-out-fluent);
 }
 .back-btn:hover { color: var(--text-main); background-color: var(--hover-bg); }
-.back-btn:hover svg { transform: translateX(-2px); }
+/* 悬停只让图标朝返回方向轻移 1px：位移过大在顶栏里会显得整块在晃 */
+.back-btn:hover svg { transform: translateX(-1px); }
 .back-btn:active {
   color: var(--text-main);
   background-color: var(--icon-bg);
-  transform: scale(0.88);
+  transform: scale(0.96);
   transition-duration: var(--alx-dur-in);
 }
-.back-btn:active svg { transform: translateX(-3px); }
+.back-btn:active svg { transform: none; }
 .back-btn:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--border-light);
@@ -282,6 +283,21 @@ svg {
   text-align: left;
 }
 .nav-item svg { width: 16px; height: 16px; flex: none; }
+/* 侧栏条目标签（如 Beta）：跟在文字后面，小一号、描边胶囊，不抢主文字 */
+.nav-badge {
+  flex: none;
+  margin-left: 2px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  line-height: 1.5;
+  color: var(--text-sub);
+  background: var(--icon-bg);
+}
+.nav-item.active .nav-badge { border-color: var(--text-main); color: var(--text-main); }
 /* 导航项文字前的图标放大到 20px；行末刷新按钮（.nav-item-action）保持原尺寸。 */
 .nav-item > .nav-icon { width: 20px; height: 20px; }
 
@@ -2448,6 +2464,14 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   color: var(--text-sub);
   word-break: break-all;
   font-family: var(--aelux-font-mono);
+  /* 长路径最多两行，超出省略：卡片高度不被一条路径撑开 */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.5;
+  max-height: calc(2 * 1.5em);
 }
 
 /* 外置登录认证服务器（离线模式下方依次列出，行末叉号删除） */
@@ -3415,6 +3439,11 @@ select.filter-control { cursor: pointer; }
 @keyframes alx-subbar-in {
   from { opacity: 0; transform: translateX(-12px); }
   to { opacity: 1; transform: translateX(0); }
+}
+/* 顶栏返回键：只淡入，不做横向位移（顶栏最左侧的横向滑入看起来像整块在飘） */
+@keyframes alx-back-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 /* ============================================================================

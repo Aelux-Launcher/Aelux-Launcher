@@ -21,6 +21,8 @@ interface NavEntry {
   key: string
   label: string
   icon: string
+  /** 条目名后面的小标签（Beta 等），不参与点击。 */
+  badge?: string
 }
 
 const store = useAppStore()
@@ -132,8 +134,8 @@ const GROUPS: Record<string, Array<{ title: string; items: NavEntry[] }>> = {
     {
       title: '社区',
       items: [
-        { key: 'online', label: '联机', icon: 'globe' },
-        { key: 'rooms', label: '房间', icon: 'user' },
+        { key: 'online', label: '联机', icon: 'globe', badge: 'BETA' },
+        { key: 'rooms', label: '房间', icon: 'user', badge: 'BETA' },
       ],
     },
   ],
@@ -676,6 +678,7 @@ function selectFolder(f: StoredFolder) {
             >
               <AlxIcon :name="item.icon" :size="20" class="nav-icon" />
               {{ item.label }}
+              <span v-if="item.badge" class="nav-badge">{{ item.badge }}</span>
               <button
                 v-if="sideModule === 'download' && activeKey === item.key"
                 type="button"
