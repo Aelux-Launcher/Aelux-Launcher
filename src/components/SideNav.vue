@@ -696,7 +696,6 @@ async function deleteAuthServer(id: string) {
   })
   if (!ok) return
   await store.removeAuthServer(id)
-  toast.success('认证服务器已删除')
 }
 
 /** 文件夹选中态（侧栏与内容区共享 store 状态）。 */
