@@ -22,6 +22,7 @@ import { ensureMcmod, mcmodInfo } from '../lib/mcmod'
 import { resolveInstanceDir } from './instanceMeta'
 import type { ResourceKind, ResourceProject, ResourceVersion } from '../lib/types'
 import {
+  curseForgeBedrockProjectUrl,
   curseForgeProjectUrl,
   curseForgeRawId,
   isCurseForgeProjectId,
@@ -68,7 +69,15 @@ const KIND_TITLE: Record<string, string> = {
   resourcepack: '资源包',
   shader: '光影包',
   world: '世界',
+  /* 基岩版四类：与 Java 版同一套详情页，只是名字与来源站分区不同 */
+  bcworld: '世界',
+  bcresourcepack: '资源包',
+  bcbehaviorpack: '行为包',
+  bcskin: '皮肤包',
 }
+
+/** 基岩版资源：详情页只读展示（安装入口留在下载页，避免塞进 Java 实例）。 */
+const isBedrockResource = computed(() => props.resourceKind.startsWith('bc'))
 
 /** 资源类型 → 占位图标（见 icons.ts）。 */
 const KIND_ICON: Record<string, string> = {
@@ -78,6 +87,10 @@ const KIND_ICON: Record<string, string> = {
   resourcepack: 'image',
   shader: 'sun',
   world: 'globe',
+  bcworld: 'globe',
+  bcresourcepack: 'image',
+  bcbehaviorpack: 'puzzle',
+  bcskin: 'user',
 }
 
 /** 加载器 → 展示名（与加载器文案一致）。 */
@@ -538,12 +551,14 @@ function dependencyTag(dep: ResourceProject): string {
 
 /* ------------------------------ 操作 ------------------------------ */
 
-/** 打开资源项目页（Modrinth 或 CurseForge）。 */
+/** 打开资源项目页（Modrinth 或 CurseForge；基岩版走 CurseForge 基岩分区）。 */
 async function openWebsite() {
   const slug = project.value?.slug ?? curseForgeRawId(props.projectId)
-  const url = isCurseForgeProject.value
-    ? curseForgeProjectUrl(props.resourceKind as ResourceKind, slug)
-    : `https://modrinth.com/${props.resourceKind}/${encodeURIComponent(slug)}`
+  const url = isBedrockResource.value
+    ? curseForgeBedrockProjectUrl(props.resourceKind, slug)
+    : isCurseForgeProject.value
+      ? curseForgeProjectUrl(props.resourceKind as ResourceKind, slug)
+      : `https://modrinth.com/${props.resourceKind}/${encodeURIComponent(slug)}`
   try {
     await call('open_external', { url })
   } catch (e) {

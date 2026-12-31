@@ -659,6 +659,23 @@ async function openBedrockProject(p: BedrockProject) {
   }
 }
 
+/** 基岩资源：点击整行进详情页（与 Java 版模组同一个页面，只是类型用 bc* 区分）。 */
+const BC_DETAIL_KIND: Record<BedrockCat, string> = {
+  world: 'bcworld',
+  resourcepack: 'bcresourcepack',
+  behavior: 'bcbehaviorpack',
+  skin: 'bcskin',
+}
+
+function openBedrockDetail(p: BedrockProject) {
+  store.openSubPage({
+    kind: 'resource',
+    resourceKind: BC_DETAIL_KIND[bcCat.value] as ResourceKind,
+    projectId: `cf:${p.id}`,
+    title: p.title,
+  })
+}
+
 /** 列表里的安装按钮：UWP 走直链装包，GDK 走商店（点了拉起产品页并盯装完）。 */
 async function installBedrockRow(v: BedrockVersion) {
   if (v.gdk) await store.installBedrockFromStore(v)
@@ -877,7 +894,12 @@ watch(
 
       <template v-else>
         <div class="resource-results-card">
-          <article v-for="p in bcItems" :key="p.id" class="resource-item">
+          <article
+            v-for="p in bcItems"
+            :key="p.id"
+            class="resource-item"
+            @click="openBedrockDetail(p)"
+          >
             <div class="resource-item-icon">
               <img
                 v-if="p.iconUrl && !failedBcIcons.has(String(p.id))"
@@ -911,7 +933,7 @@ watch(
                 type="button"
                 class="icon-btn"
                 title="在浏览器打开 CurseForge 项目页"
-                @click="openBedrockProject(p)"
+                @click.stop="openBedrockProject(p)"
               >
                 <AlxIcon name="external" :size="15" />
               </button>
@@ -924,7 +946,7 @@ watch(
                     ? `下载并导入到「${bedrockContentInstance.name}」`
                     : '先建一个基岩版实例，内容才有地方放'
                 "
-                @click="installBedrockProject(p)"
+                @click.stop="installBedrockProject(p)"
               >
                 {{ bcInstalling === String(p.id) ? '安装中…' : '安装到实例' }}
               </button>

@@ -73,6 +73,17 @@ export function curseForgeProjectUrl(kind: ResourceKind, slug: string): string {
   return `https://www.curseforge.com/minecraft/${section[kind]}/${encodeURIComponent(slug)}`
 }
 
+/** 基岩版项目页外链：CurseForge 的 minecraft-bedrock 分区。 */
+export function curseForgeBedrockProjectUrl(bcKind: string, slug: string): string {
+  const section: Record<string, string> = {
+    bcworld: 'worlds',
+    bcresourcepack: 'texture-packs',
+    bcbehaviorpack: 'addons',
+    bcskin: 'skins',
+  }
+  return `https://www.curseforge.com/minecraft-bedrock/${section[bcKind] ?? 'worlds'}/${encodeURIComponent(slug)}`
+}
+
 interface CfCategory {
   id?: number
   name?: string
