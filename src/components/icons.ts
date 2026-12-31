@@ -17,6 +17,12 @@ import forgeBrandImg from '../assets/loaders/forge.png'
 import neoforgeBrandImg from '../assets/loaders/neoforge.png'
 import optifineBrandImg from '../assets/loaders/optifine.png'
 import quiltBrandImg from '../assets/loaders/quilt.png'
+import mcimBrandImg from '../assets/brands/mcim.png'
+import buggBrandImg from '../assets/brands/bugg.png'
+import bmclapiBrandImg from '../assets/brands/bmclapi.png'
+import tunaBrandImg from '../assets/brands/tuna.png'
+import littleskinBrandImg from '../assets/brands/littleskin.png'
+import minecraftFaviconImg from '../assets/brands/minecraft.ico'
 
 export interface IconDef {
   /** viewBox */
@@ -156,6 +162,13 @@ export const ICONS = {
   },
   /* 外置登录 / 授权 */
   key: { vb: V, body: `<circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.7 12.3 21 2M17 6l3 3M14 9l3 3"/>` },
+  /* 数据来源方自己的图标（各站点 favicon / 官方头像，64px 位图） */
+  mcim: { vb: V, body: '', src: mcimBrandImg },
+  bugg: { vb: V, body: '', src: buggBrandImg },
+  bmclapi: { vb: V, body: '', src: bmclapiBrandImg },
+  'tuna-mirror': { vb: V, body: '', src: tunaBrandImg },
+  littleskin: { vb: V, body: '', src: littleskinBrandImg },
+  'minecraft-favicon': { vb: V, body: '', src: minecraftFaviconImg },
   'book-open': { vb: V, body: `<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>` },
   'alert-circle': { vb: V, body: `<circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>` },
 } satisfies Record<string, IconDef>

@@ -62,12 +62,11 @@ function readFull(e: HelpEntry) {
 /* --------------------------------- 关于 --------------------------------- */
 
 /** 特别鸣谢：启动器实际使用的项目与数据来源（brand 为品牌色，图标按品牌着色）。 */
-const THANKS: Array<{ title: string; desc: string; url: string; icon: IconName; brand: string }> = [
-  { title: 'Mojang', desc: '提供 Minecraft 版本清单、游戏资源与依赖库', url: 'https://www.minecraft.net', icon: 'grass-block', brand: '#3C8527' },
-  { title: 'BMCLAPI', desc: '国内镜像：版本清单、依赖库、资源、Forge / NeoForge / Fabric / OptiFine 元数据', url: 'https://bmclapi2.bangbang93.com', icon: 'zap', brand: '#E8890C' },
-  { title: 'Bugg 源站', desc: '提供依赖库与原版资源的缓存直出镜像（translate.bugg.icu / mirror.bugg.icu）', url: 'https://mirror.bugg.icu', icon: 'server', brand: '#7C5CFF' },
-  { title: '光速镜像', desc: 'BMCLAPI 兼容线路，作为依赖库与资源下载的兜底镜像', url: 'https://mirror.hkmc.online', icon: 'zap', brand: '#12B7F5' },
-  { title: 'MCIM', desc: '提供 Modrinth / CurseForge 的 API 与文件镜像加速', url: 'https://github.com/mcmod-info-mirror', icon: 'server', brand: '#4F46E5' },
+const THANKS: Array<{ title: string; desc: string; url: string; icon: IconName; brand: string; plain?: boolean }> = [
+  { title: 'Mojang', desc: '提供 Minecraft 版本清单、游戏资源与依赖库', url: 'https://www.minecraft.net', icon: 'minecraft-favicon', brand: '#3C8527', plain: true },
+  { title: 'BMCLAPI', desc: '国内镜像：版本清单、依赖库、资源、Forge / NeoForge / Fabric / OptiFine 元数据', url: 'https://bmclapi2.bangbang93.com', icon: 'bmclapi', brand: '#E8890C', plain: true },
+  { title: 'Bugg 源站', desc: '依赖库与原版资源的缓存直出镜像（mirror.bugg.icu / translate.bugg.icu）', url: 'https://mirror.bugg.icu', icon: 'bugg', brand: '#7C5CFF', plain: true },
+  { title: 'MCIM', desc: '提供 Modrinth / CurseForge 的 API 与文件镜像加速', url: 'https://www.mcimirror.top', icon: 'mcim', brand: '#4F46E5', plain: true },
   { title: 'Modrinth', desc: '提供 Mod / 整合包 / 资源包的项目与版本数据', url: 'https://modrinth.com', icon: 'modrinth', brand: '#1BD96A' },
   { title: 'CurseForge', desc: '提供 Mod / 整合包 / 世界的项目与文件数据', url: 'https://www.curseforge.com', icon: 'curseforge', brand: '#F16436' },
   { title: 'FabricMC', desc: '提供 Fabric 加载器与安装器元数据', url: 'https://fabricmc.net', icon: 'fabric', brand: '#B58B6A' },
@@ -77,14 +76,17 @@ const THANKS: Array<{ title: string; desc: string; url: string; icon: IconName; 
   { title: 'OptiFine', desc: '提供 OptiFine 版本清单与安装包', url: 'https://optifine.net', icon: 'optifine', brand: '#B3162B' },
   { title: 'Eclipse Adoptium', desc: '提供 Temurin Java 运行时下载源', url: 'https://adoptium.net', icon: 'adoptium', brand: '#FF8500' },
   { title: '阿里巴巴开源镜像', desc: '提供 Maven 依赖库镜像（镜像未同步时兜底）', url: 'https://maven.aliyun.com', icon: 'alibabacloud', brand: '#FF6A00' },
-  { title: '清华 TUNA 镜像', desc: '提供 Adoptium Java 安装包的国内镜像', url: 'https://mirrors.tuna.tsinghua.edu.cn', icon: 'globe', brand: '#6A3EA1' },
+  { title: '清华 TUNA 镜像', desc: '提供 Adoptium Java 安装包的国内镜像', url: 'https://mirrors.tuna.tsinghua.edu.cn', icon: 'tuna-mirror', brand: '#6A3EA1', plain: true },
   { title: 'Microsoft / Xbox', desc: '提供微软正版账号与 Xbox Live 认证', url: 'https://www.microsoft.com', icon: 'microsoft', brand: '#0078D4' },
-  { title: 'LittleSkin', desc: '提供默认的外置登录（Yggdrasil）服务器', url: 'https://littleskin.cn', icon: 'shirt', brand: '#3AA6D8' },
+  { title: 'LittleSkin', desc: '提供默认的外置登录（Yggdrasil）服务器', url: 'https://littleskin.cn', icon: 'littleskin', brand: '#3AA6D8', plain: true },
   { title: 'authlib-injector', desc: '提供外置登录与皮肤支持', url: 'https://github.com/yushijinhun/authlib-injector', icon: 'key', brand: '#E45735' },
 ]
 
 /** 法律信息折叠面板展开态。 */
 const legalOpen = ref(false)
+
+/** 与 Rust 侧 reqwest 客户端一致的 UA：启动器名 + 版本号，镜像方据此识别接入方。 */
+const userAgent = computed(() => `AeluxLauncher/${store.appVersion}`)
 
 /** 版权起始年份；当前年份大于起始年份时显示区间。 */
 const COPYRIGHT_START = 2026
@@ -356,7 +358,9 @@ onBeforeUnmount(() => store.setInnerBack(null))
       <SettingGroup title="特别鸣谢" :collapsible="false">
         <div v-for="t in THANKS" :key="t.title" class="list-item">
           <div class="item-left">
-            <div class="item-icon brand" :style="{ '--brand': t.brand }"><AlxIcon :name="t.icon" :size="20" /></div>
+            <div :class="['item-icon', t.plain ? 'plain' : 'brand']" :style="{ '--brand': t.brand }">
+              <AlxIcon :name="t.icon" :size="20" />
+            </div>
             <div class="item-info">
               <div class="item-title">{{ t.title }}</div>
               <div class="item-desc">{{ t.desc }}</div>
@@ -372,17 +376,17 @@ onBeforeUnmount(() => store.setInnerBack(null))
             <span>打开</span>
           </button>
         </div>
+        <p class="setting-note thanks-note">
+          接入要求：BMCLAPI、Bugg、MCIM 都要求请求头带启动器名与版本号（{{ userAgent }}）；BMCLAPI 的版本清单路径是
+          <code>/mc/game/version_manifest_v2.json</code>，MCIM 需先在它的接入登记 issue 里留下启动器名与 UA。
+        </p>
       </SettingGroup>
 
       <SettingGroup title="法律信息" :collapsible="false">
-        <div class="setting-row">
-          <div class="setting-label">
-            版权所有
-            <div class="setting-desc">版权署名不影响 MIT 许可证授予的使用、修改与再分发权利。</div>
-          </div>
-          <div class="setting-controls copyright-text">
-            © {{ copyrightYears }} Re0XIAOPA / 阿Mao嚯嚯及贡献者
-          </div>
+        <div class="legal-copy">
+          <div class="legal-copy-label">版权所有</div>
+          <div class="legal-copy-desc">版权署名不影响 MIT 许可证授予的使用、修改与再分发权利。</div>
+          <div class="legal-copy-value">© {{ copyrightYears }} Re0XIAOPA / 阿Mao嚯嚯及贡献者</div>
         </div>
         <div
           :class="['accordion-item legal-item', legalOpen ? 'active' : '']"
@@ -402,6 +406,10 @@ onBeforeUnmount(() => store.setInnerBack(null))
               版权所有 © {{ copyrightYears }} Re0XIAOPA / 阿Mao嚯嚯及贡献者。
               版权署名与 MIT 许可证并不冲突：MIT 许可证允许商业使用、修改与再分发，
               仅要求在所有副本或实质性部分中保留上述版权声明与许可声明。
+            </p>
+            <p class="legal-text">
+              联机功能随软件一同分发第三方组件，各自保留原有许可：陶瓦 Terracotta（AGPL-3.0，作者 burningtnt）、
+              EasyTier（Apache-2.0）、frp（Apache-2.0）。组件以独立程序形式下载到数据目录，未与本体代码合并。
             </p>
           </div>
         </div>
@@ -623,22 +631,56 @@ onBeforeUnmount(() => store.setInnerBack(null))
   gap: 5px;
   height: 32px;
 }
+/* 位图品牌图标自带底色与辨识度，不再套一层品牌色块（否则等于底色套底色）。 */
+.item-icon.plain {
+  background: transparent;
+  border-radius: 8px;
+}
 .legal-item {
   border-radius: 0;
+  padding: 14px 16px;
+}
+.legal-item:hover { background-color: transparent; }
+.legal-item:active { background-color: transparent; }
+.legal-item :deep(.accordion-header) { font-size: 14px; }
+.legal-copy {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-light);
+}
+.legal-copy-label {
+  font-size: 14px;
+  font-weight: 500;
+}
+.legal-copy-desc {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-sub);
+}
+.legal-copy-value {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--text-main);
 }
 .legal-text {
   margin: 0;
-  font-size: 13px;
-  line-height: 1.8;
+  font-size: 12.5px;
+  line-height: 1.75;
   color: var(--text-sub);
 }
 .legal-text + .legal-text {
   margin-top: 10px;
 }
-.copyright-text {
-  text-align: right;
-  font-size: 13px;
-  color: var(--text-sub);
+.thanks-note {
+  padding: 12px 16px 0;
+  line-height: 1.7;
+}
+.thanks-note code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--icon-bg);
+  font-family: var(--aelux-font-mono);
+  font-size: 12px;
 }
 
 /* ------------------------------ 反馈与建议 ------------------------------ */
