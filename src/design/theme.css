@@ -760,8 +760,9 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 
 /* 底部动作行：结束启动 / 结束游戏（当前实例）+ 实例选择 + 版本设置。
    启动进度面板与常规面板共用这一行，位置固定在侧栏最下方。 */
-.launch-actions { display: flex; gap: 12px; }
 .launch-actions {
+  display: flex;
+  gap: 12px;
   width: 100%;
   margin-top: auto;
 }
