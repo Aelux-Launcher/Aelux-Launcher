@@ -268,9 +268,10 @@ function applyFilters() {
   void store.searchResources(true, true)
 }
 
-/** 重置条件：只清空输入，不自动检索 */
+/** 重置条件：清空输入并重新检索，避免界面条件已清空、列表还停在旧结果。 */
 function resetFilters() {
   store.resetResourceFilters()
+  void store.searchResources(false, true)
 }
 
 /** 空状态里的「清除筛选」：清空并重新检索，避免列表停在旧条件 */
@@ -397,11 +398,12 @@ function openResource(p: ResourceProject) {
   })
 }
 
-/** 翻页（只有首页 / 上一页 / 页码 / 下一页四个元素）。 */
+/** 翻页（首页 / 上一页 / 页码 / 下一页 / 末页）。 */
 const canPrev = computed(() => store.resourcePage > 0)
-const canNext = computed(
-  () => (store.resourcePage + 1) * store.resourcePageSize < store.resourceTotal,
+const totalPages = computed(() =>
+  Math.max(1, Math.ceil(store.resourceTotal / store.resourcePageSize)),
 )
+const canNext = computed(() => store.resourcePage + 1 < totalPages.value)
 
 function goPage(page: number) {
   store.setResourcePage(page)
@@ -719,7 +721,7 @@ function retrySearch() {
             >
               <AlxIcon name="chevron-left" :size="16" />
             </button>
-            <span class="resource-page-number">{{ store.resourcePage + 1 }}</span>
+            <span class="resource-page-number">{{ store.resourcePage + 1 }} / {{ totalPages }}</span>
             <button
               type="button"
               class="icon-btn"
@@ -728,6 +730,15 @@ function retrySearch() {
               @click="goPage(store.resourcePage + 1)"
             >
               <AlxIcon name="chevron-right" :size="16" />
+            </button>
+            <button
+              type="button"
+              class="icon-btn"
+              title="最后一页"
+              :disabled="!canNext"
+              @click="goPage(totalPages - 1)"
+            >
+              <AlxIcon name="chevrons-right" :size="16" />
             </button>
           </div>
         </template>
