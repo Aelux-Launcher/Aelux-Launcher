@@ -90,7 +90,7 @@ export default {
     importPackage: '导入内容包',
     importPackageSub: '把内容包放进当前实例',
     importGdk: '导入实例',
-    importGdkSub: '接管已有游戏目录（第三方启动器解包）',
+    importGdkSub: '导入已有游戏目录',
     pickInstanceFirst: '先在「实例选择」里选一个实例，再导入内容',
     packageFiles: '基岩版内容包',
     openDir: '打开实例目录',

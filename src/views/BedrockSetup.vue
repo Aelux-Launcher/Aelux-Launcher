@@ -296,11 +296,68 @@ async function openDir(path: string | undefined) {
   }
 }
 
+/* ------------------------------ 文件夹 ------------------------------ */
+
+/** 基岩版安装包目录（`.aelux/installers/bedrock`），进页面取一次。 */
+const installerDir = ref('')
+
+function joinPath(base: string, name: string) {
+  if (!base) return ''
+  return `${base.replace(/[\\/]+$/, '')}\\${name}`
+}
+
+/**
+ * 版本设置里的「文件夹」清单：基岩版的存档与内容都藏在商店包的数据目录下，
+ * 想自己放存档 / 资源包 / 皮肤时必须能看见并直接打开这些路径。
+ * （实例选择页只管「选哪个实例」，路径清单留在这里。）
+ */
+const folderRows = computed(() => {
+  const rows: { label: string; hint: string; path: string }[] = []
+  if (mount.value?.instanceDir) {
+    rows.push({
+      label: t('bc.folderInstance'),
+      hint: t('bc.folderInstanceHint'),
+      path: mount.value.instanceDir,
+    })
+  }
+  const data = mount.value?.localState || activePackage.value?.localState || ''
+  rows.push({
+    label: t('bc.folderData'),
+    hint: t('bc.folderDataHint'),
+    path: data,
+  })
+  rows.push({
+    label: t('bc.folderWorlds'),
+    hint: t('bc.folderWorldsHint'),
+    path: joinPath(data, 'minecraftWorlds'),
+  })
+  rows.push({
+    label: t('bc.folderGames'),
+    hint: t('bc.folderGamesHint'),
+    path: joinPath(data, 'games'),
+  })
+  if (installerDir.value) {
+    rows.push({
+      label: t('bc.folderInstallers'),
+      hint: t('bc.folderInstallersHint'),
+      path: installerDir.value,
+    })
+  }
+  return rows.filter((r) => r.path)
+})
+
 onMounted(() => {
   void store.refreshBedrock()
   void store.refreshBedrockInstances()
   void loadIsolation()
   void loadSkins()
+  void (async () => {
+    try {
+      installerDir.value = await call<string>('bedrock_installer_dir')
+    } catch {
+      installerDir.value = ''
+    }
+  })()
   for (const inst of store.bedrockInstances) void store.refreshBedrockMount(inst.id)
 })
 </script>
@@ -449,6 +506,19 @@ onMounted(() => {
         </div>
       </SettingGroup>
 
+      <!-- 文件夹：存档 / 内容 / 安装包的实际落地位置，能看见也能直接打开 -->
+      <SettingGroup v-if="folderRows.length" :title="t('bc.folders')" :collapsible="false">
+        <div v-for="row in folderRows" :key="row.label" class="setting-row">
+          <div class="setting-label">
+            {{ row.label }}
+            <div class="setting-desc path-desc" :title="row.path">{{ row.path }}</div>
+          </div>
+          <button type="button" class="btn-sub" :title="row.hint" @click="openDir(row.path)">
+            {{ t('bc.openDir') }}
+          </button>
+        </div>
+      </SettingGroup>
+
       <!-- 皮肤：写进游戏的 development_skin_packs，进游戏的角色 → 皮肤里选 -->
       <SettingGroup title="皮肤" :collapsible="false">
         <div class="setting-row">
@@ -528,6 +598,13 @@ onMounted(() => {
 </template>
 
 <style scoped>
+/* 路径一行显示，超出用省略号（完整路径看 title） */
+.path-desc {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 /* setting-row 右侧放按钮时保持一行、按钮不换行也不被压缩（与其它面板同一手感） */
 .row-buttons {
   display: flex;

@@ -90,7 +90,7 @@ export default {
     importPackage: 'Import content package',
     importPackageSub: 'Put a content package into the current instance',
     importGdk: 'Import instance',
-    importGdkSub: 'Take over an existing game folder (extracted by another launcher)',
+    importGdkSub: 'Import an existing game folder',
     pickInstanceFirst: 'Pick an instance in Instance select first, then import',
     packageFiles: 'Bedrock content package',
     openDir: 'Open instance folder',
