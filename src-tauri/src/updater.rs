@@ -353,7 +353,7 @@ async fn fetch_base(
         .send()
         .await
         .and_then(|r| r.error_for_status())
-        .map_err(|e| format!("{source} 更新清单获取失败: {e}"))?
+        .map_err(|e| format!("{} 更新清单获取失败: {e}", source_label(source)))?
         .text()
         .await
         .map_err(|e| e.to_string())?;
@@ -392,11 +392,11 @@ async fn resolve_entry(
     match source {
         "github" => return fetch_github(&client, channel).await,
         "self" => {
-            let base = self_base.ok_or("未配置自建更新源地址（设置 → 启动器更新）")?;
+            let base = self_base.ok_or("未配置广州节点地址（设置 → 启动器更新）")?;
             return fetch_base(&client, "self", base, channel).await;
         }
         "r2" => {
-            let base = r2_base.ok_or("未配置 Cloudflare R2 更新源地址（设置 → 启动器更新）")?;
+            let base = r2_base.ok_or("未配置 Cloudflare 节点地址（设置 → 启动器更新）")?;
             return fetch_base(&client, "r2", base, channel).await;
         }
         _ => {}
@@ -444,11 +444,11 @@ async fn resolve_entry(
         let attempt = match name.as_str() {
             "self" => match self_base {
                 Some(base) => fetch_base(&client, "self", base, channel).await,
-                None => Err("未配置自建更新源地址".into()),
+                None => Err("未配置广州节点地址".into()),
             },
             "r2" => match r2_base {
                 Some(base) => fetch_base(&client, "r2", base, channel).await,
-                None => Err("未配置 Cloudflare 更新源地址".into()),
+                None => Err("未配置 Cloudflare 节点地址".into()),
             },
             _ => fetch_github(&client, channel).await,
         };
@@ -460,12 +460,12 @@ async fn resolve_entry(
     Err(format!("没有可用的更新版本（{}）", failures.join("；")))
 }
 
-/// 源的中文名（错误信息里给人看）。
+/// 源的中文名（错误信息里给人看）——界面上只出现节点名，不暴露域名。
 fn source_label(name: &str) -> &'static str {
     match name {
-        "self" => "自建源",
-        "r2" => "Cloudflare 镜像",
-        _ => "GitHub",
+        "self" => "广州节点",
+        "r2" => "Cloudflare 节点",
+        _ => "GitHub 节点",
     }
 }
 

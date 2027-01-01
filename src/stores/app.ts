@@ -12,7 +12,7 @@ import { call, kvGet, isTauri } from '../lib/bridge'
 import { openDialog, saveDialog } from '../lib/dialogs'
 import type { Account, BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion, DeviceCodeSession, UpdateCheckResult } from '../lib/bindings'
 import type { UpdateChannel } from '../views/SettingsModel'
-import { readExtras } from '../views/SettingsModel'
+import { readExtras, UPDATE_NODE_BASES } from '../views/SettingsModel'
 import { fetchOnlineSkinUrl } from '../lib/skins'
 import { toast } from '../lib/toast'
 import { promptDialog } from '../lib/dialog'
@@ -1582,8 +1582,9 @@ export const useAppStore = defineStore('app', () => {
       const result = await call<UpdateCheckResult>('update_check', {
         channel,
         source: extras.updateSource,
-        selfBase: extras.updateSelfBase.trim(),
-        r2Base: extras.updateR2Base.trim(),
+        // 节点地址由前端常量给出，不再读用户输入的地址（界面只显示节点名）
+        selfBase: UPDATE_NODE_BASES.self,
+        r2Base: UPDATE_NODE_BASES.r2,
       })
       updateInfo.value = result
       stagedVersion.value = result.stagedVersion
@@ -3678,7 +3679,7 @@ export const useAppStore = defineStore('app', () => {
     // 服务器公告：自建源与 R2/CDN 依次试，哪个先给内容就用哪个
     let remote: Announcement[] = []
     if (isTauri) {
-      const bases = [extras.updateSelfBase.trim(), extras.updateR2Base.trim()].filter(
+      const bases = [UPDATE_NODE_BASES.self, UPDATE_NODE_BASES.r2].filter(
         (base, i, all) => base.length > 0 && all.indexOf(base) === i,
       )
       for (const base of bases) {

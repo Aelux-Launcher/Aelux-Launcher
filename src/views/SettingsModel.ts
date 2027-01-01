@@ -145,9 +145,10 @@ const DEFAULT_EXTRAS: SettingsExtras = {
   updateChannel: 'auto',
   updateChannelManual: false,
   updateSource: 'auto',
-  // 自建源默认留空：没部署就不参与测速（旧默认值指向一台已失效的主机，每次检查都要白等一轮 TLS 超时）
+  // 下面两个地址已不再用于请求（改走 UPDATE_NODE_BASES，界面也不显示），
+  // 仅保留字段以兼容旧 KV 里的历史值，避免老配置读写出错。
   updateSelfBase: '',
-  updateR2Base: 'https://cdn.blocktavern.cn',
+  updateR2Base: '',
   autoDownloadUpdate: true,
   showUpdateDialog: true,
   showAnnouncements: true,
@@ -423,10 +424,22 @@ export const UPDATE_CHANNEL_OPTIONS: Array<{ value: UpdateChannel; label: string
 /** 启动器更新源选项 */
 export const UPDATE_SOURCE_OPTIONS: Array<{ value: UpdateSourcePref; label: string }> = [
   { value: 'auto', label: '自动（测速择优）' },
-  { value: 'r2', label: '官方源（Cloudflare）' },
-  { value: 'self', label: '自定义地址' },
-  { value: 'github', label: 'GitHub' },
+  { value: 'r2', label: 'Cloudflare 节点' },
+  { value: 'self', label: '广州节点' },
+  { value: 'github', label: 'GitHub 节点' },
 ]
+
+/**
+ * 官方更新节点的根地址（放 `launcher-update.json` 的地方）。
+ * 只在代码里用，界面上只出现「广州节点 / Cloudflare 节点」这类名字，不暴露域名与端口。
+ * 换节点只改这里，不要做成用户可填的输入框。
+ */
+export const UPDATE_NODE_BASES: Record<'self' | 'r2', string> = {
+  // 阿里云广州那台机器：80/443 被备案拦截，站点改挂非标端口 8443
+  self: 'https://updates.blocktavern.cn:8443',
+  // Cloudflare 托管的常驻节点
+  r2: 'https://cdn.blocktavern.cn',
+}
 
 /** 背景图片来源选项 */
 export const BACKGROUND_MODE_OPTIONS: Array<{ value: BackgroundMode; label: string }> = [

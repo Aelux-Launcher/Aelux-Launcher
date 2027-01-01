@@ -513,11 +513,6 @@ const autoDownloadUpdate = computed({
   },
 })
 
-/** 更新源地址输入提交（自建 / R2）。 */
-function onUpdateBaseInput(key: 'updateSelfBase' | 'updateR2Base', e: Event) {
-  setExtra(key, (e.target as HTMLInputElement).value)
-}
-
 /* ------------------------------- Java 管理 ------------------------------ */
 
 /** 探测到的 Java 列表（来自内核 `scan_java`，已合并重复入口）。 */
@@ -1355,38 +1350,12 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             更新源
-            <div class="setting-desc">并发测速择优：官方源与自定义地址接近时优先官方源，GitHub 兜底。</div>
+            <div class="setting-desc">自动会同时测速各节点，取最快的那个；选中的节点不通时依次换下一个。</div>
           </div>
           <AlxSelect
             :model-value="extras.updateSource"
             :options="UPDATE_SOURCE_OPTIONS"
             @update:model-value="(v: string) => setExtra('updateSource', v as SettingsExtras['updateSource'])"
-          />
-        </div>
-        <div v-if="extras.updateSource === 'self' || extras.updateSource === 'auto'" class="setting-row">
-          <div class="setting-label">
-            自定义源地址
-            <div class="setting-desc">自己的更新服务器根地址（放 launcher-update.json）；留空则跳过该源，走官方源</div>
-          </div>
-          <input
-            class="setting-input"
-            type="text"
-            placeholder="https://updates.example.com"
-            :value="extras.updateSelfBase"
-            @change="onUpdateBaseInput('updateSelfBase', $event)"
-          />
-        </div>
-        <div v-if="extras.updateSource === 'r2' || extras.updateSource === 'auto'" class="setting-row">
-          <div class="setting-label">
-            官方源地址
-            <div class="setting-desc">内置为 Cloudflare 托管的官方地址；也可以填自己的 Pages / R2 根地址</div>
-          </div>
-          <input
-            class="setting-input"
-            type="text"
-            placeholder="https://cdn.example.com"
-            :value="extras.updateR2Base"
-            @change="onUpdateBaseInput('updateR2Base', $event)"
           />
         </div>
         <div class="setting-row">
