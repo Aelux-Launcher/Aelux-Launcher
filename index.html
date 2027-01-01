@@ -5,8 +5,97 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>Aelux Launcher</title>
+    <!-- 首帧前先把主题定下来：这一步必须在 CSS/JS 打包产物之前跑，
+         否则深色主题用户会先看到一帧白底。CSP 只放 self，所以单独成文件。 -->
+    <script src="/boot-theme.js"></script>
+    <style>
+      /* 启动遮幕：窗口显示到首屏数据就绪之间只能看到它，不再是白屏 */
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+      }
+      html[data-boot='on'] body {
+        overflow: hidden;
+      }
+      html[data-theme='light'] {
+        background: #f6f6f7;
+        color-scheme: light;
+      }
+      html[data-theme='dark'] {
+        background: #111112;
+        color-scheme: dark;
+      }
+      #boot-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        -webkit-app-region: drag;
+        transition: opacity 0.3s ease;
+      }
+      html[data-theme='light'] #boot-splash {
+        background: #f6f6f7;
+        color: #111113;
+      }
+      html[data-theme='dark'] #boot-splash {
+        background: #111112;
+        color: #f3f3f4;
+      }
+      #boot-splash.boot-out {
+        opacity: 0;
+        pointer-events: none;
+      }
+      .boot-logo {
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: 0.06em;
+        opacity: 0.92;
+      }
+      .boot-bar {
+        width: 116px;
+        height: 2px;
+        border-radius: 2px;
+        overflow: hidden;
+      }
+      html[data-theme='light'] .boot-bar {
+        background: rgba(17, 17, 19, 0.12);
+      }
+      html[data-theme='dark'] .boot-bar {
+        background: rgba(255, 255, 255, 0.16);
+      }
+      .boot-bar i {
+        display: block;
+        width: 40%;
+        height: 100%;
+        border-radius: 2px;
+        animation: boot-slide 1.15s ease-in-out infinite;
+      }
+      html[data-theme='light'] .boot-bar i {
+        background: #111113;
+      }
+      html[data-theme='dark'] .boot-bar i {
+        background: #f3f3f4;
+      }
+      @keyframes boot-slide {
+        0% {
+          transform: translateX(-105%);
+        }
+        100% {
+          transform: translateX(255%);
+        }
+      }
+    </style>
   </head>
   <body>
+    <div id="boot-splash" aria-hidden="true">
+      <div class="boot-logo">Aelux</div>
+      <div class="boot-bar"><i></i></div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

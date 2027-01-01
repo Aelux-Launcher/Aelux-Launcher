@@ -295,18 +295,50 @@ onMounted(() => {
   resetStageScroll()
   // 界面语言：先按「跟随系统」铺一次，设置读完后再按用户偏好校正（切换即时，不重载）
   applyLauncherLanguage(readExtras(store.settings).launcherLanguage)
-  void store.init().then(() => {
+  const boot = store.init().then(() => {
     // 设置是异步读盘/读内核的，读完再应用一次真实偏好
     applyLauncherLanguage(readExtras(store.settings).launcherLanguage)
     // 启动时恢复自定义窗口图标
     const icon = readExtras(store.settings).iconPath
     if (isTauri && icon) void call('set_window_icon', { path: icon }).catch(() => {})
   })
+  void openWindow(boot)
   // 浏览器预览提示只停留 3 秒：说明数据是模拟的即可，不常驻遮挡内容
   window.setTimeout(() => {
     showPreviewTip.value = false
   }, 3000)
 })
+
+/**
+ * 开场：窗口创建时是隐藏的（tauri.conf 的 visible: false），
+ * 这样从进程起来到首屏渲染完之间用户看不到任何东西，也就没有「白一下」。
+ * 顺序是：等一帧真渲染 → 显示窗口 → 等设置读完（最多 2.4 秒）→ 撤掉启动遮幕。
+ */
+async function openWindow(boot: Promise<unknown>) {
+  await nextTick()
+  await new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+  )
+  if (isTauri) {
+    try {
+      const { getCurrentWindow } = await import('@tauri-apps/api/window')
+      await getCurrentWindow().show()
+    } catch {
+      /* 浏览器预览 / 权限缺失：窗口本来就是可见的 */
+    }
+  }
+  await Promise.race([boot, new Promise<void>((resolve) => window.setTimeout(resolve, 2400))])
+  dismissSplash()
+}
+
+/** 撤掉 index.html 里的启动遮幕（淡出后移除，不再占位）。 */
+function dismissSplash() {
+  const splash = document.getElementById('boot-splash')
+  document.documentElement.removeAttribute('data-boot')
+  if (!splash) return
+  splash.classList.add('boot-out')
+  window.setTimeout(() => splash.remove(), 340)
+}
 
 // 语言偏好从任何入口改（设置页、未来命令面板…）都在这里统一生效
 watch(

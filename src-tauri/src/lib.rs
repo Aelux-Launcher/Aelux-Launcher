@@ -9,6 +9,7 @@ mod frp;
 mod terracotta;
 mod online;
 mod updater;
+mod winproc;
 
 use tauri_specta::{collect_commands, Builder};
 
@@ -196,6 +197,21 @@ pub fn run() {
                 let _ = win.center();
 
                 commands::init_window_tracking(&win);
+
+                // 窗口在 conf 里是 visible:false，由前端首帧渲染完成后自己 show，
+                // 这样进程起来到首屏之间不会有白屏。兜底：前端脚本出问题（8 秒还没显示）
+                // 就由壳层直接显示，绝不留一个看不见的进程在后台。
+                let fallback = win.clone();
+                std::thread::spawn(move || {
+                    for _ in 0..80 {
+                        std::thread::sleep(std::time::Duration::from_millis(100));
+                        if fallback.is_visible().unwrap_or(true) {
+                            return;
+                        }
+                    }
+                    let _ = fallback.show();
+                });
+
 
                 // 可调试便捷包（--features debug-tools）：release 构建也启用
                 // WebView2 DevTools，启动即自动展开，右键「检查」/ F12 均可用。

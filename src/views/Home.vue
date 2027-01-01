@@ -366,10 +366,13 @@ const bedrockPrimaryLabel = computed(() => {
   return `${label} ${p.version}`
 })
 
-/** 主按钮 title：当前启动的是哪个实例（悬停才看，不占按钮正面的字）。 */
+/** 主按钮 title：只有用户自己起的实例名才复述一遍（自动名跟按钮正面完全重复）。 */
 const bedrockPrimaryTitle = computed(() => {
   const inst = bedrockActiveInstance.value
-  return inst ? `实例：${inst.name}` : ''
+  if (!inst) return ''
+  // 自动生成的实例名是「通道 + 版本（+ 序号）」，塞进 title 只会让悬停浮层多一串废话
+  const auto = /^(正式版|预览版|Beta 版|GDK 便携)\s/.test(inst.name) && inst.name.includes(inst.version)
+  return auto ? '' : `实例：${inst.name}`
 })
 
 /* 基岩版实例：一个实例 = 一套独立目录（存档 / 资源包），启动前挂到游戏数据位置。
@@ -517,7 +520,7 @@ watch(
           <div class="action-group">
             <!-- 首轮检测没回来之前不给「下载基岩版」，避免刷新时按钮闪一下又变回启动 -->
             <button
-              v-if="store.bedrockLoading && !store.bedrockPackages.length"
+              v-if="!store.ready || (store.bedrockLoading && !store.bedrockPackages.length)"
               type="button"
               class="btn-launch"
               disabled

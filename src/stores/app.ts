@@ -1063,6 +1063,13 @@ export const useAppStore = defineStore('app', () => {
   function applyTheme(t: 'system' | 'light' | 'dark', persist: boolean) {
     document.documentElement.setAttribute('data-theme', resolveTheme(t))
     theme.value = t
+    // 同步一份到 localStorage：index.html 的 boot-theme.js 在打包产物之前跑，
+    // 只能读到这里，否则深色主题每次启动都要先闪一帧白底
+    try {
+      localStorage.setItem('aelux.theme', t)
+    } catch {
+      /* 存储不可用：下次启动按跟随系统处理，不影响功能 */
+    }
     if (persist) void call('kv_set', { key: 'theme', value: t })
   }
   const setTheme = (t: 'system' | 'light' | 'dark') => applyTheme(t, true)
@@ -1357,7 +1364,6 @@ export const useAppStore = defineStore('app', () => {
     // 关键：本地数据与网络清单并行加载。版本清单是最慢一段（走网络，最坏要等超时），
     // 串行会让账户 / 实例 / 设置全部排在它后面，整页数据要等很久才出来。
     await Promise.allSettled([
-      loadVersions(),
       refreshInstances(),
       // 基岩版本状态首屏就要定下来（主按钮靠它决定「启动」还是「下载」）
       refreshBedrock(),
@@ -1382,20 +1388,25 @@ export const useAppStore = defineStore('app', () => {
       loadSettings(),
       loadQuickPlayTarget(),
       loadRooms(),
-      pullAnnouncements().then((list) => {
-        pendingAnnouncements.value = list
-      }),
-      call<{ currentVersion: string; stagedVersion: string }>('update_status').then((s) => {
-        stagedVersion.value = s.stagedVersion
-        if (s.stagedVersion) updateState.value = 'staged'
-      }).catch(() => {
-        /* 浏览器预览没有更新命令 */
-      }),
     ])
     if (!officialFolderPath.value && selectedFolderId.value === 'official') {
       selectedFolderId.value = 'current'
     }
     ready.value = true
+    // 首屏不需要等这两段：版本清单与公告都走网络，最坏要等超时；
+    // 让界面先可用，再在后台补齐（公告弹窗、下载页数据晚一点出现没关系）。
+    void loadVersions()
+    void pullAnnouncements().then((list) => {
+      pendingAnnouncements.value = list
+    })
+    void call<{ currentVersion: string; stagedVersion: string }>('update_status')
+      .then((s) => {
+        stagedVersion.value = s.stagedVersion
+        if (s.stagedVersion) updateState.value = 'staged'
+      })
+      .catch(() => {
+        /* 浏览器预览没有更新命令 */
+      })
     scheduleSilentUpdateCheck()
   }
 
