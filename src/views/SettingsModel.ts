@@ -435,8 +435,9 @@ export const UPDATE_SOURCE_OPTIONS: Array<{ value: UpdateSourcePref; label: stri
  * 换节点只改这里，不要做成用户可填的输入框。
  */
 export const UPDATE_NODE_BASES: Record<'self' | 'r2', string> = {
-  // 阿里云广州那台机器：80/443 被备案拦截，站点改挂非标端口 8443
-  self: 'https://updates.blocktavern.cn:8443',
+  // 阿里云广州那台机器。原 .cn 域名至今仍被接入商按 SNI 域名 RST（80/443/8443 都一样），
+  // 换成已备案的 .net 域名后走标准 443，不再需要非标端口。
+  self: 'https://updates.blocktavern.net',
   // Cloudflare 托管的常驻节点
   r2: 'https://cdn.blocktavern.cn',
 }
