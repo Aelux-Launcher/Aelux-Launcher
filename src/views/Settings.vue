@@ -43,9 +43,10 @@ import {
   GC_MODE_OPTIONS,
   LAUNCHER_VISIBILITY_OPTIONS,
   PARALLEL_RANGE,
-  PARALLEL_KERNEL_CAP,
   PROCESS_PRIORITY_OPTIONS,
   QUICK_PLAY_OPTIONS,
+  SPEED_LIMIT_RANGE,
+  SPEED_LIMIT_STEP,
   THEME_OPTIONS,
   UPDATE_CHANNEL_OPTIONS,
   UPDATE_SOURCE_OPTIONS,
@@ -55,6 +56,7 @@ import {
   autoMemoryMb,
   clampMemoryMb,
   clampParallel,
+  clampSpeedLimit,
   clampWindowHeight,
   clampWindowWidth,
   extrasPatch,
@@ -845,6 +847,11 @@ function onParallelChange(e: Event) {
   setExtra('maxParallel', clampParallel(Number((e.target as HTMLInputElement).value)))
 }
 
+/** 下载限速（MB/s，0 = 不限制）：滑块取值夹到 0–30、按 0.1 取整。 */
+function onSpeedLimitChange(e: Event) {
+  setExtra('downloadSpeedLimit', clampSpeedLimit(Number((e.target as HTMLInputElement).value)))
+}
+
 /** 清理下载缓存：二次确认后由内核删除缓存目录内容。 */
 async function clearDownloadCache() {
   const ok = await confirmDialog({
@@ -1592,8 +1599,8 @@ async function clearDownloadCache() {
           <div class="setting-label">
             最大线程数
             <div class="setting-desc">
-              当前 {{ extras.maxParallel }} 线程：同时下载的文件数上限。内核会从 16 线程起步、
-              按失败率自动加减，最多爬到 {{ PARALLEL_KERNEL_CAP }} 线程
+              当前 {{ extras.maxParallel }} 线程：同时下载的文件数上限，设置多少就开多少。
+              连续失败率偏高时内核会临时减半，恢复后再爬回这个值
             </div>
           </div>
           <input
@@ -1603,8 +1610,30 @@ async function clearDownloadCache() {
             :max="PARALLEL_RANGE[1]"
             step="1"
             :value="extras.maxParallel"
-            title="镜像对单连接限速时，线程越多小文件下得越快；默认 64 已足够，再高只会更容易被限速"
+            title="同时下载的文件数上限，默认 64；线程越多小文件下得越快，但过高会被公共镜像限速、也更吃内存"
             @change="onParallelChange"
+          />
+        </div>
+        <div class="setting-row stacked">
+          <div class="setting-label">
+            下载限速
+            <div class="setting-desc">
+              {{
+                extras.downloadSpeedLimit > 0
+                  ? `当前 ${extras.downloadSpeedLimit.toFixed(1)} MB/s：所有下载任务合计不超过这个速度`
+                  : '当前不限制：跑满带宽。带宽被占满导致游戏卡顿 / 网页打不开时再调'
+              }}
+            </div>
+          </div>
+          <input
+            type="range"
+            class="setting-range"
+            :min="SPEED_LIMIT_RANGE[0]"
+            :max="SPEED_LIMIT_RANGE[1]"
+            :step="SPEED_LIMIT_STEP"
+            :value="extras.downloadSpeedLimit"
+            title="0 表示不限制；1 MB/s 以下按 0.1 递增，防止边下边玩把整条带宽吃干"
+            @change="onSpeedLimitChange"
           />
         </div>
         <div class="setting-row">

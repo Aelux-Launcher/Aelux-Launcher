@@ -113,6 +113,9 @@ pub struct LauncherConfig {
     pub game_height: u32,
     pub game_fullscreen: bool,
     pub download_concurrency: u32,
+    /// 全局限速（KB/s，0 = 不限制）
+    #[serde(default)]
+    pub download_speed_limit: u32,
     pub file_source: String,
     pub version_source: String,
     /// 游戏启动后启动器行为：keep / minimize / close / hide-close / hide-reopen
@@ -147,7 +150,8 @@ impl Default for LauncherConfig {
             game_width: 854,
             game_height: 480,
             game_fullscreen: false,
-            download_concurrency: 128,
+            download_concurrency: 64,
+            download_speed_limit: 0,
             file_source: "auto".into(),
             version_source: "auto".into(),
             launcher_visibility: "keep".into(),
@@ -496,6 +500,9 @@ pub struct BedrockPackage {
     pub version: String,
     pub install_location: String,
     pub package_family: String,
+    /// 这个包的系统共用存档目录（LocalState）；内核读不到时为空
+    #[serde(default)]
+    pub local_state: String,
     /// release / preview
     pub channel: String,
     /// 1.21.120 起为 GDK（MSIXVC）包

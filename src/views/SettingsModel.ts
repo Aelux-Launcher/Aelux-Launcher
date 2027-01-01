@@ -94,8 +94,10 @@ export interface SettingsExtras {
   cacheFolderMode: CacheFolderMode
   /** 自定义缓存目录（cacheFolderMode 为 custom 时生效） */
   cacheFolderPath: string
-  /** 最大并行下载线程数（1–256，默认 64，内核窗口上限 96） */
+  /** 最大并行下载线程数（1–256，默认 64；设置多少就开多少） */
   maxParallel: number
+  /** 全局限速（MB/s，0 = 不限制，0.1–30 可调） */
+  downloadSpeedLimit: number
   /** 文件下载源（游戏文件、资源等） */
   fileSource: DownloadSourcePref
   /** 版本下载源（版本清单与版本 JSON） */
@@ -161,9 +163,12 @@ const DEFAULT_EXTRAS: SettingsExtras = {
   cacheFolderMode: 'default',
   cacheFolderPath: '',
   maxParallel: 64,
+  // 下载限速（MB/s）：0 = 不限制。带宽被占满导致系统卡顿的用户才需要调
+  downloadSpeedLimit: 0,
   fileSource: 'auto',
   versionSource: 'auto',
-  autoFilterDownload: false,
+  // 社区资源默认按当前实例预填筛选：多数人是「给这个实例装模组」，不是逛全站
+  autoFilterDownload: true,
   iconPath: '',
   customInfo: '',
   launcherVisibility: 'keep',
@@ -247,11 +252,23 @@ function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n))
 }
 
-/** 最大并行线程数合法区间：上限就压在内核窗口上限上，调更高只会被裁掉 */
-export const PARALLEL_RANGE: readonly [number, number] = [1, 96]
+/** 最大并行线程数合法区间：与内核窗口上限一致（1–256） */
+export const PARALLEL_RANGE: readonly [number, number] = [1, 256]
 
-/** 内核自适应窗口的硬上限（超过这个值没有意义，配置直接夹到它）。 */
-export const PARALLEL_KERNEL_CAP = 96
+/** 内核并发窗口的硬上限（超过这个值没有意义，配置直接夹到它）。 */
+export const PARALLEL_KERNEL_CAP = 256
+
+/**
+ * 下载限速区间（MB/s）。
+ *
+ * 0 = 不限制。下限 0.1 MB/s 与上限 30 MB/s 参照 PCL 的档位：
+ * 再低的话连版本清单都刷不出来，再高在千兆以下的家宽里等于没限。
+ */
+export const SPEED_LIMIT_RANGE: readonly [number, number] = [0, 30]
+/** 限速步长（MB/s）：滑块按 0.1 递增，正好对上 PCL 的前段档位。 */
+export const SPEED_LIMIT_STEP = 0.1
+/** 不限速时对外显示的值。 */
+export const SPEED_LIMIT_UNLIMITED = 0
 
 /** 游戏窗口尺寸合法区间（与内核一致：宽 320–7680、高 240–4320）。 */
 export const WINDOW_WIDTH_RANGE: readonly [number, number] = [320, 7680]
@@ -275,6 +292,13 @@ export function clampWindowHeight(v: number): number {
 export function clampParallel(v: number): number {
   const n = Number(v)
   return Math.round(clamp(Number.isFinite(n) ? n : DEFAULT_EXTRAS.maxParallel, PARALLEL_RANGE[0], PARALLEL_RANGE[1]))
+}
+
+/** 限速夹取到合法区间（MB/s，0 = 不限制；按 0.1 取整）。 */
+export function clampSpeedLimit(v: number): number {
+  const n = Number(v)
+  const value = Number.isFinite(n) ? n : DEFAULT_EXTRAS.downloadSpeedLimit
+  return Math.round(clamp(value, SPEED_LIMIT_RANGE[0], SPEED_LIMIT_RANGE[1]) * 10) / 10
 }
 
 /** 分配内存夹取：512 MB – 系统总内存的一半（步进 256 MB）。 */
@@ -314,6 +338,7 @@ export function readExtras(raw: unknown): SettingsExtras {
   if (typeof obj.showUpdateDialog === 'boolean') out.showUpdateDialog = obj.showUpdateDialog
   if (typeof obj.showAnnouncements === 'boolean') out.showAnnouncements = obj.showAnnouncements
   if (typeof obj.maxParallel === 'number') out.maxParallel = clampParallel(obj.maxParallel)
+  if (typeof obj.downloadSpeedLimit === 'number') out.downloadSpeedLimit = clampSpeedLimit(obj.downloadSpeedLimit)
   if (typeof obj.autoFilterDownload === 'boolean') out.autoFilterDownload = obj.autoFilterDownload
   // 兼容旧版单一下载源字段（official-first / mirror-first）
   out.fileSource = readDownloadSource(obj.fileSource ?? obj.downloadSource, out.fileSource)

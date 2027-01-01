@@ -139,7 +139,7 @@ export const commands = {
 	 *  期间整个窗口都点不动；改为丢到阻塞线程池，界面保持可交互。
 	 */
 	scanJava: () => typedError<JavaRuntime[], string>(__TAURI_INVOKE("scan_java")),
-	bedrockList: () => typedError<BedrockPackage[], string>(__TAURI_INVOKE("bedrock_list")),
+	bedrockList: () => typedError<BedrockPackage_Serialize[], string>(__TAURI_INVOKE("bedrock_list")),
 	bedrockVersions: (force: boolean | null) => typedError<BedrockVersion[], string>(__TAURI_INVOKE("bedrock_versions", { force })),
 	bedrockLaunch: (packageFamily: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_launch", { packageFamily })),
 	bedrockResolve: (updateId: string) => typedError<BedrockDownload_Serialize, string>(__TAURI_INVOKE("bedrock_resolve", { updateId })),
@@ -389,11 +389,30 @@ export type BedrockMount_Serialize = {
 };
 
 /**  本机已安装的基岩版包（正式 / 预览）。 */
-export type BedrockPackage = {
+export type BedrockPackage = BedrockPackage_Serialize | BedrockPackage_Deserialize;
+
+/**  本机已安装的基岩版包（正式 / 预览）。 */
+export type BedrockPackage_Deserialize = {
 	name: string,
 	version: string,
 	installLocation: string,
 	packageFamily: string,
+	/**  这个包的系统共用存档目录（LocalState）；内核读不到时为空 */
+	localState?: string,
+	/**  release / preview */
+	channel: string,
+	/**  1.21.120 起为 GDK（MSIXVC）包 */
+	gdk: boolean,
+};
+
+/**  本机已安装的基岩版包（正式 / 预览）。 */
+export type BedrockPackage_Serialize = {
+	name: string,
+	version: string,
+	installLocation: string,
+	packageFamily: string,
+	/**  这个包的系统共用存档目录（LocalState）；内核读不到时为空 */
+	localState: string,
 	/**  release / preview */
 	channel: string,
 	/**  1.21.120 起为 GDK（MSIXVC）包 */
@@ -651,6 +670,8 @@ export type LauncherConfig_Deserialize = {
 	gameHeight?: number,
 	gameFullscreen?: boolean,
 	downloadConcurrency?: number,
+	/**  全局限速（KB/s，0 = 不限制） */
+	downloadSpeedLimit?: number,
 	fileSource?: string,
 	versionSource?: string,
 	/**  游戏启动后启动器行为：keep / minimize / close / hide-close / hide-reopen */
@@ -685,6 +706,8 @@ export type LauncherConfig_Serialize = {
 	gameHeight: number,
 	gameFullscreen: boolean,
 	downloadConcurrency: number,
+	/**  全局限速（KB/s，0 = 不限制） */
+	downloadSpeedLimit: number,
 	fileSource: string,
 	versionSource: string,
 	/**  游戏启动后启动器行为：keep / minimize / close / hide-close / hide-reopen */

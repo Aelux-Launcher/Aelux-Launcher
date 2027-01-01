@@ -2887,6 +2887,8 @@ export const useAppStore = defineStore('app', () => {
           gameHeight,
           gameFullscreen,
           downloadConcurrency: extras.maxParallel,
+          // 界面上是 MB/s（0 = 不限制），内核吃 KB/s
+          downloadSpeedLimit: Math.round((extras.downloadSpeedLimit ?? 0) * 1024),
           fileSource: extras.fileSource,
           versionSource: extras.versionSource,
           launcherVisibility: extras.launcherVisibility,
