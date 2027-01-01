@@ -527,6 +527,13 @@ function bedrockRowLabel(v: BedrockVersion): string {
   return '下载并安装'
 }
 
+/** 安装按钮的 hover 说明：为什么有的版本只能走商店。 */
+function bedrockRowTitle(v: BedrockVersion): string {
+  if (!v.gdk) return '下载 appx 安装包并直接安装'
+  const name = v.channel === 'preview' ? '预览版' : v.channel === 'beta' ? 'Beta 版' : '正式版'
+  return `1.21.120 起${name}只发 GDK（MSIXVC）包，装包许可要由 Microsoft Store 登记，这里会拉起对应商店页并等你装完`
+}
+
 /** 同一条正在装或等着商店授权时按钮置灰，避免重复点。 */
 function bedrockRowDisabled(v: BedrockVersion): boolean {
   if (v.gdk) return store.bedrockStoreWaiting
@@ -821,6 +828,7 @@ watch(
               type="button"
               class="btn-sub"
               :disabled="bedrockRowDisabled(x.item)"
+              :title="bedrockRowTitle(x.item)"
               @click="installBedrockRow(x.item)"
             >
               {{ bedrockRowLabel(x.item) }}
@@ -867,6 +875,7 @@ watch(
                   type="button"
                   class="btn-sub"
                   :disabled="bedrockRowDisabled(v)"
+                  :title="bedrockRowTitle(v)"
                   @click="installBedrockRow(v)"
                 >
                   {{ bedrockRowLabel(v) }}

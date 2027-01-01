@@ -856,6 +856,8 @@ export const useAppStore = defineStore('app', () => {
 
   /** 商店产品页里的基岩版（Windows 版）产品 id。 */
   const BEDROCK_STORE_PRODUCT_ID = '9NBLGGH2JHXJ'
+  /** 预览版是商店里另一个独立产品（Minecraft Preview for Windows），不能复用正式版 id。 */
+  const BEDROCK_PREVIEW_STORE_PRODUCT_ID = '9P5X4QVLC2XR'
   /** 正在等商店把包装好（按钮切成「等待商店安装…」，只允许同时等一个）。 */
   const bedrockStoreWaiting = ref(false)
 
@@ -873,8 +875,10 @@ export const useAppStore = defineStore('app', () => {
     const before = new Set(bedrockPackages.value.map((p) => `${p.version}|${p.channel}`))
     bedrockStoreWaiting.value = true
     try {
+      const productId =
+        target?.channel === 'preview' ? BEDROCK_PREVIEW_STORE_PRODUCT_ID : BEDROCK_STORE_PRODUCT_ID
       await call('open_external', {
-        url: `ms-windows-store://pdp/?productid=${BEDROCK_STORE_PRODUCT_ID}`,
+        url: `ms-windows-store://pdp/?productid=${productId}`,
       })
       // 最多等 10 分钟：商店下载 + 解包几百 MB 够用了
       const deadline = Date.now() + 10 * 60_000
