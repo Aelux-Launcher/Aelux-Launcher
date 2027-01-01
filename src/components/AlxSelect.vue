@@ -54,11 +54,14 @@ function placePanel() {
   const above = rect.top - 12
   const upward = below < wantHeight && above > below
   const height = Math.max(96, Math.min(wantHeight, upward ? above : below))
-  // 面板宽度与触发器保持一致，避免短按钮配长面板。
+  // 面板宽度不少于触发器，但选项文案长时按内容撑开（上限 340px），
+  // 免得「隔离可安装 Mod 的版本与非正式版」这种被截成省略号。
   const width = Math.min(rect.width || 200, window.innerWidth - 16)
+  const maxWidth = Math.min(340, window.innerWidth - 16)
   panelStyle.value = {
-    left: `${Math.min(rect.left, window.innerWidth - width - 8)}px`,
-    width: `${width}px`,
+    left: `${Math.min(rect.left, Math.max(8, window.innerWidth - width - 8))}px`,
+    minWidth: `${width}px`,
+    maxWidth: `${maxWidth}px`,
     maxHeight: `${height}px`,
     ...(upward
       ? { bottom: `${window.innerHeight - rect.top + 4}px` }

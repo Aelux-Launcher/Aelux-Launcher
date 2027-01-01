@@ -356,7 +356,7 @@ onMounted(async () => {
         </button>
         <button
           type="button"
-          class="icon-btn"
+          class="icon-btn comp-remove"
           title="删除组件"
           :disabled="!easyTier?.installed"
           @click="removeComponent('easytier', 'EasyTier 组网')"
@@ -382,7 +382,7 @@ onMounted(async () => {
         </button>
         <button
           type="button"
-          class="icon-btn"
+          class="icon-btn comp-remove"
           title="删除组件"
           :disabled="!tcStatus?.installed"
           @click="removeComponent('terracotta', '陶瓦')"
@@ -408,7 +408,7 @@ onMounted(async () => {
         </button>
         <button
           type="button"
-          class="icon-btn"
+          class="icon-btn comp-remove"
           title="删除组件"
           :disabled="!frpStatus?.installed"
           @click="removeComponent('frp', 'frpc')"
@@ -611,6 +611,9 @@ onMounted(async () => {
   display: flex;
   gap: 6px;
   flex-shrink: 0;
+}
+.comp-acts .icon-btn.comp-remove:hover {
+  color: var(--danger);
 }
 
 .mode-grid {
