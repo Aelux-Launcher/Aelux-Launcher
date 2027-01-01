@@ -28,6 +28,8 @@ const BedrockInstance = () => import('../views/BedrockInstance.vue')
 const BedrockSelect = () => import('../views/BedrockSelect.vue')
 const BedrockSetup = () => import('../views/BedrockSetup.vue')
 
+import { STAGE_VEIL_HOLD_MS, STAGE_VEIL_IN_MS, stageVeilOn } from '../lib/stageVeil'
+
 const LAST_ROUTE_KEY = 'aelux:last-route'
 
 /**
@@ -118,10 +120,27 @@ export const router = createRouter({
   ],
 })
 
-router.afterEach((to) => {
+router.beforeEach(async (to, from) => {
+  // 同一页面内换分类（/download/mods → /download/original、设置分节）不遮，
+  // 那是页内导航，遮一下反而显得笨重；跨页（尤其列表 ↔ 详情）才盖幕。
+  const sameView =
+    to.name === from.name &&
+    (to.name !== 'resource' || to.params.projectId === from.params.projectId)
+  if (!from.name || sameView) return true
+  stageVeilOn.value = true
+  // 先等幕完全盖上，再让 vue-router 真正切换内容：顺序不能反
+  await new Promise((r) => setTimeout(r, STAGE_VEIL_IN_MS))
+  return true
+})
+
+router.afterEach(async (to) => {
   try {
     localStorage.setItem(LAST_ROUTE_KEY, to.fullPath)
   } catch {
     /* localStorage 不可用时忽略 */
   }
+  if (!stageVeilOn.value) return
+  // 内容已经换好，稍停一帧再退幕，否则幕刚盖上就撤，看着像闪了一下
+  await new Promise((r) => setTimeout(r, STAGE_VEIL_HOLD_MS))
+  stageVeilOn.value = false
 })

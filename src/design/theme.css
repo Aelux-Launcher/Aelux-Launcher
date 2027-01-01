@@ -470,16 +470,25 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   position: relative;
 }
 .alx-stage__layer > * { flex: 1; min-width: 0; }
-/* 换页过渡：淡入 + 6px 上浮（out-in，旧页先退场再进新页，避免两层叠着闪烁） */
-.stage-swap-enter-active { animation: stage-in var(--alx-dur-enter) var(--alx-ease-out-fluent) both; }
-.stage-swap-leave-active { animation: stage-out 120ms var(--alx-ease-in-fluent-weak) both; }
-@keyframes stage-in {
-  from { opacity: 0; transform: translateY(6px); }
-  to { opacity: 1; transform: translateY(0); }
+
+/* 换页幕：盖住内容区（不含侧栏）。路由钩子在切页前把它推到不透明，
+ * 切完内容再退回；有壁纸时用磨砂玻璃而不是纯色块，才不会在壁纸上一块生硬的白。 */
+.alx-stage-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background-color: var(--bg-color);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 90ms linear;
 }
-@keyframes stage-out {
-  from { opacity: 1; }
-  to { opacity: 0; }
+.alx-stage-veil.is-on {
+  opacity: 1;
+}
+.aelux-app.has-wallpaper .alx-stage-veil {
+  background-color: color-mix(in srgb, var(--bg-color) 78%, transparent);
+  backdrop-filter: blur(18px) saturate(1.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
 }
 @media (prefers-reduced-motion: reduce) {
   .nav-group.active > .nav-item,
@@ -494,9 +503,7 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   .launch-spark-r,
   .header-download-pulse,
   .alx-skeleton,
-  /* 换页与弹窗过渡 */
-  .stage-swap-enter-active,
-  .stage-swap-leave-active,
+  /* 弹窗过渡 */
   .alx-modal-enter-active,
   .alx-modal-leave-active {
     animation: none;
@@ -3793,25 +3800,8 @@ select.filter-control { cursor: pointer; }
   opacity: 0.72;
 }
 
-/* 切页时整页做的是 opacity 0→1 入场。带 backdrop-filter 的面板在 opacity 动画里
- * 不能逐帧重算背板，表现出来就是「画面先到、玻璃后到」。有壁纸时改成只动位移、
- * 不动透明度：位移照样有，磨砂第一帧就在位。 */
-@keyframes stage-in-glass {
-  from { transform: translateY(6px); }
-  to { transform: translateY(0); }
-}
-
-.aelux-app.has-wallpaper .stage-swap-enter-active {
-  animation: stage-in-glass var(--alx-dur-enter) var(--alx-ease-out-fluent) both;
-}
-
-.aelux-app.has-wallpaper .stage-swap-leave-active {
-  animation: stage-out-fast 120ms var(--alx-ease-in-fluent-weak) both;
-}
-
-@keyframes stage-out-fast {
-  to { transform: translateY(-4px); }
-}
+/* 切页入场改由换页幕（.alx-stage-veil）承担：幕先盖住整页 → 换内容 → 退场，
+ * 不再对页面本身做位移/透明度动画（旧的 stage-in-glass / stage-out-fast 已删除）。 */
 
 /* 侧栏账户行的平台切换（Java 版 / 基岩版）：与刷新按钮同一套图标按钮，hover 才显形 */
 .account-title > span:first-child { margin-right: auto; }

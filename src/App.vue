@@ -23,6 +23,7 @@ import SideNav from './components/SideNav.vue'
 import AlxModal from './components/AlxModal.vue'
 import { toasts, toast } from './lib/toast'
 import { copyText } from './lib/clipboard'
+import { stageVeilOn } from './lib/stageVeil'
 import { call, isTauri } from './lib/bridge'
 import { readExtras } from './views/SettingsModel'
 import { resolveLocale, setActiveLocale } from './lib/i18n'
@@ -411,9 +412,10 @@ async function openCrashFolder() {
 
       <div class="content-area">
         <div class="alx-stage">
-          <!-- 换页淡入 + 轻微上浮：以前是硬切，切页瞬间整块内容「跳」一下 -->
-          <Transition name="stage-swap" mode="out-in">
-            <div :key="stage.key" class="alx-stage__layer">
+          <!-- 换页：不再做「旧页先淡出」的双层过渡（WebView 上会留残影，
+              且淡出的那 120ms 里旧列表还挂着、卡片高亮还在，看着像没切成功）。
+               现在是「幕先盖住 → 换内容 → 幕退」，时序由路由钩子控制。 -->
+          <div :key="stage.key" class="alx-stage__layer">
             <!-- 渲染出错时展示错误卡片，避免整窗白屏无从恢复 -->
             <div v-if="stageError" class="stage-error-card">
               <AlxIcon name="alert-circle" :size="28" />
@@ -429,8 +431,9 @@ async function openCrashFolder() {
               </div>
             </div>
             <component :is="stage.comp" v-else v-bind="stage.props" />
-            </div>
-          </Transition>
+          </div>
+          <!-- 换页幕：盖住内容区（不含侧栏），切完再退 -->
+          <div class="alx-stage-veil" :class="{ 'is-on': stageVeilOn }" aria-hidden="true" />
         </div>
 
         <!-- 回到顶部：所有页面通用，滚动较深后出现在右下角 -->
