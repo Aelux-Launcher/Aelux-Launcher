@@ -198,6 +198,10 @@ const sideModule = computed(() => store.sideModule)
 const groups = computed(() => {
   if (sideModule.value === 'home') return BASE_GROUP
   const base = GROUPS[sideModule.value] ?? []
+  // Java 版：设置里不出现「基岩版 / 下载与安装」那一组——基岩版的分节只在切到基岩版后给
+  if (!isBedrock.value && sideModule.value === 'settings') {
+    return base.filter((g) => g.title !== 'nav.bedrock')
+  }
   if (!isBedrock.value) return base
   // 基岩版：和 Java 版一样分「游戏 / 资源」，游戏只有商店包清单，资源走 CurseForge 四类
   if (sideModule.value === 'download') {
