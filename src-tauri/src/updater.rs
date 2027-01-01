@@ -534,11 +534,35 @@ fn exe_dir() -> Result<PathBuf, String> {
         .ok_or_else(|| "无法定位当前程序目录".to_string())
 }
 
+/// 正在运行的主程序文件名（不是写死的 `Aelux-Launcher.exe`）。
+///
+/// 便携分发允许用户随手改名，也会有人直接用 Release 里那个裸 exe（`Aelux-Launcher-v1.0.0.exe`）。
+/// 换身按固定名去找旧文件时就会「旧主程序重命名失败: 系统找不到指定的文件 (os error 2)」，
+/// 所以这里一律以真实进程文件名为准。
+fn running_exe_name() -> String {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| EXE_NAME.to_string())
+}
+
 /// 暂存信息（staged.json）。
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StagedInfo {
     version: String,
+}
+
+/// 分步换身标记（swap-pending.json）。
+/// 记下目标 exe 文件名：完成动作的是从 staged 里启动的新进程，它看自己的名字认不出落点。
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PendingSwap {
+    #[serde(default)]
+    #[allow(dead_code)]
+    version: String,
+    exe_name: String,
 }
 
 fn read_staged(data: &Path) -> Option<String> {
@@ -715,7 +739,7 @@ pub fn apply_restart() -> Result<(), String> {
         return Err("没有待应用的更新".into());
     }
     match swap_in_place(&dir, &staged) {
-        Ok(()) => spawn_and_exit(&dir.join(EXE_NAME), None),
+        Ok(()) => spawn_and_exit(&dir.join(running_exe_name()), None),
         Err(err) if err == "DLL_LOCKED" => {
             // 内核 dll 正被本进程占用：把新文件摆成 *.new，
             // 用暂存里的新 exe 引导完成最后一步（新进程里 dll 尚未加载）。
@@ -736,7 +760,7 @@ pub fn boot_swap_or_cleanup() {
     // 1) 上次会话遗留的待换身（dll 被锁时的分步方案）
     if dir.join("swap-pending.json").exists() {
         finish_pending_swap(&dir, &data);
-        spawn_and_exit_quiet(&dir.join(EXE_NAME));
+        spawn_and_exit_quiet(&dir.join(running_exe_name()));
         return;
     }
 
@@ -752,7 +776,7 @@ pub fn boot_swap_or_cleanup() {
             return;
         }
         if swap_in_place(&dir, &staged).is_ok() {
-            spawn_and_exit_quiet(&dir.join(EXE_NAME));
+            spawn_and_exit_quiet(&dir.join(running_exe_name()));
         }
         // 换身失败：继续正常启动（staged 保留，下次再试）
     }
@@ -766,22 +790,30 @@ const EXTRA_APPLY_FLAG: &str = "--aelux-apply-swap";
 /// 失败时回滚。旧版更新包带 dll 时一并替换（被占用返回 "DLL_LOCKED"）；
 /// 新版单文件包只有 exe。
 fn swap_in_place(dir: &Path, staged: &Path) -> Result<(), String> {
-    let exe = dir.join(EXE_NAME);
+    let exe_name = running_exe_name();
+    let exe = dir.join(&exe_name);
     let dll = dir.join(DLL_NAME);
-    let exe_old = dir.join(format!("{EXE_NAME}.old"));
+    let exe_old = dir.join(format!("{exe_name}.old"));
     let dll_old = dir.join(format!("{DLL_NAME}.old"));
     let _ = std::fs::remove_file(&exe_old);
     let _ = std::fs::remove_file(&dll_old);
 
     let dll_in_update = staged.join(DLL_NAME).is_file();
 
-    std::fs::rename(&exe, &exe_old).map_err(|e| format!("旧主程序重命名失败: {e}"))?;
+    // 旧 exe 已经不在了（改名漂移、上次换身留了半截）就没有可备份的：直接铺新文件
+    let exe_backed_up = match std::fs::rename(&exe, &exe_old) {
+        Ok(()) => true,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(format!("旧主程序重命名失败: {e}")),
+    };
     let dll_moved = if dll_in_update && dll.exists() {
         match std::fs::rename(&dll, &dll_old) {
             Ok(()) => true,
             // 运行中进程持有 dll（IO 共享冲突）→ 交给分步方案
             Err(_) => {
-                let _ = std::fs::rename(&exe_old, &exe);
+                if exe_backed_up {
+                    let _ = std::fs::rename(&exe_old, &exe);
+                }
                 return Err("DLL_LOCKED".into());
             }
         }
@@ -803,14 +835,14 @@ fn swap_in_place(dir: &Path, staged: &Path) -> Result<(), String> {
             if std::fs::metadata(&exe).map(|m| m.len() > 0).unwrap_or(false) {
                 Ok(())
             } else {
-                rollback(&dir, &exe_old, &dll_old, dll_moved);
+                rollback(dir, &exe_name, exe_backed_up, &dll_old, dll_moved);
                 Err("新主程序就位校验失败".into())
             }
         }
         (e1, e2) => {
             let _ = std::fs::remove_file(&exe);
             let _ = std::fs::remove_file(&dll);
-            rollback(&dir, &exe_old, &dll_old, dll_moved);
+            rollback(dir, &exe_name, exe_backed_up, &dll_old, dll_moved);
             Err(format!(
                 "更新文件就位失败: {}",
                 [e1.err(), e2.err()].into_iter().flatten().collect::<Vec<_>>().join("; ")
@@ -819,31 +851,47 @@ fn swap_in_place(dir: &Path, staged: &Path) -> Result<(), String> {
     }
 }
 
-/// 换身失败回滚：把 `.old` 改回原名。
-fn rollback(dir: &Path, exe_old: &Path, dll_old: &Path, dll_moved: bool) {
-    let _ = std::fs::rename(exe_old, dir.join(EXE_NAME));
+/// 换身失败回滚：把 `.old` 改回原名（没备份过就不动）。
+fn rollback(dir: &Path, exe_name: &str, exe_backed_up: bool, dll_old: &Path, dll_moved: bool) {
+    if exe_backed_up {
+        let _ = std::fs::rename(dir.join(format!("{exe_name}.old")), dir.join(exe_name));
+    }
     if dll_moved {
         let _ = std::fs::rename(dll_old, dir.join(DLL_NAME));
     }
 }
 
 /// dll 被锁时的分步方案：新文件摆成 `.new` + 标记文件，新进程引导完成。
+/// 目标文件名写进标记文件，因为新进程是从 staged 里启动的，看自己的文件名认不出落点。
 fn stage_pending_swap(dir: &Path, staged: &Path) -> Result<(), String> {
-    std::fs::copy(staged.join(EXE_NAME), dir.join(format!("{EXE_NAME}.new")))
+    let exe_name = running_exe_name();
+    std::fs::copy(staged.join(EXE_NAME), dir.join(format!("{exe_name}.new")))
         .map_err(|e| format!("暂存新主程序失败: {e}"))?;
     // 单文件更新包没有 dll，只换 exe
     if staged.join(DLL_NAME).is_file() {
         std::fs::copy(staged.join(DLL_NAME), dir.join(format!("{DLL_NAME}.new")))
             .map_err(|e| format!("暂存新内核库失败: {e}"))?;
     }
-    let info = serde_json::to_string(&StagedInfo { version: read_staged(&data_dir_runtime()).unwrap_or_default() })
-        .map_err(|e| e.to_string())?;
+    let info = serde_json::to_string(&PendingSwap {
+        version: read_staged(&data_dir_runtime()).unwrap_or_default(),
+        exe_name,
+    })
+    .map_err(|e| e.to_string())?;
     std::fs::write(dir.join("swap-pending.json"), info).map_err(|e| e.to_string())
+}
+
+fn read_pending_swap(dir: &Path) -> Option<PendingSwap> {
+    let text = std::fs::read_to_string(dir.join("swap-pending.json")).ok()?;
+    serde_json::from_str::<PendingSwap>(&text).ok()
 }
 
 /// 新进程里完成分步换身：`.new` 覆盖正式文件（此时旧进程已退出、dll 未加载）。
 fn finish_pending_swap(dir: &Path, _data: &Path) {
-    let _ = std::fs::rename(dir.join(format!("{EXE_NAME}.new")), dir.join(EXE_NAME));
+    let name = read_pending_swap(dir)
+        .map(|p| p.exe_name)
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| EXE_NAME.to_string());
+    let _ = std::fs::rename(dir.join(format!("{name}.new")), dir.join(&name));
     let _ = std::fs::rename(dir.join(format!("{DLL_NAME}.new")), dir.join(DLL_NAME));
     let _ = std::fs::remove_file(dir.join("swap-pending.json"));
     cleanup_old_files(dir);
@@ -852,9 +900,12 @@ fn finish_pending_swap(dir: &Path, _data: &Path) {
 }
 
 fn cleanup_old_files(dir: &Path) {
-    let _ = std::fs::remove_file(dir.join(format!("{EXE_NAME}.old")));
+    let exe_name = running_exe_name();
+    for name in [exe_name.as_str(), EXE_NAME] {
+        let _ = std::fs::remove_file(dir.join(format!("{name}.old")));
+        let _ = std::fs::remove_file(dir.join(format!("{name}.new")));
+    }
     let _ = std::fs::remove_file(dir.join(format!("{DLL_NAME}.old")));
-    let _ = std::fs::remove_file(dir.join(format!("{EXE_NAME}.new")));
     let _ = std::fs::remove_file(dir.join(format!("{DLL_NAME}.new")));
     // 内核已嵌入 exe：清掉旧版随包分发的 dll（被旧进程占用时下次启动再清）
     let _ = std::fs::remove_file(dir.join(DLL_NAME));
