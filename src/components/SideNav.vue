@@ -1311,6 +1311,9 @@ function selectFolder(f: StoredFolder) {
     <div v-else-if="sideModule === 'home' && !store.subPage" class="account-section">
       <div class="account-title">
         <span>账户</span>
+        <!-- 三个图标按钮包一层：account-title 是 space-between，散着放会被挤成
+             左一个右一个、中间不均匀；包成一组用 gap 统一间距。 -->
+        <span class="account-title-actions">
         <!-- 平台切换：Java 版 ↔ 基岩版，和刷新按钮同一套图标按钮（hover 才显形）。
              图标画的是「点下去会去哪个平台」：Java→基岩 给草方块，基岩→Java 给苦力怕脸。 -->
         <button
@@ -1351,6 +1354,7 @@ function selectFolder(f: StoredFolder) {
         >
           <AlxIcon name="refresh" :size="14" :class="{ spinning: refreshingAccount }" />
         </button>
+        </span>
       </div>
       <!-- 账户卡：Java 显示当前游戏账户；基岩版只认微软账户（Java 里登录过的直接共用）。
            点击做什么由全局「登录方式」决定：自动进账户页，固定方式则直接切账户或弹登录。 -->

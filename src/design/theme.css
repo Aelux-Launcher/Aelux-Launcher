@@ -3942,6 +3942,15 @@ select.filter-control { cursor: pointer; }
 }
 .account-title:hover .account-title-platform,
 .account-title-platform:focus-visible { opacity: 1; }
+
+/* 账户标题行的三个图标按钮（平台切换 / 登录方式 / 刷新）成组排列，
+   间距由这里的 gap 统一给，不靠各按钮自己的 margin，才不会一块宽一块窄。 */
+.account-title-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
 /* 平台切换图标：单色遮罩，颜色随 currentColor，和侧栏其它图标同一套明暗 */
 .platform-switch-icon {
   width: 14px;
@@ -4034,7 +4043,7 @@ select.filter-control { cursor: pointer; }
 }
 
 /* 平台切换与刷新是两个动作，图标之间空开一段，避免看起来像一组 */
-.account-title-platform { margin-right: 10px; }
+/* 平台按钮与其它两个图标按钮的间距统一由 .account-title-actions 的 gap 控制 */
 
 /* 基岩版右栏：版式照搬 Java 侧（登录方式 / 档案 / 一个主按钮），不另造一套面板 */
 /* 装了多个版本时，其余版本收成一行小字按钮，别抢主按钮的位置 */
