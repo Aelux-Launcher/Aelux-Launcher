@@ -243,8 +243,8 @@ function onQuickPlayTarget(e: Event) {
 
 /* ------------------------------ 版本隔离（全局） ------------------------------ */
 
-/** 全局隔离模式：与内核读写同一个 kv 键（`isolation:global`）；缺省与内核一致＝隔离可装 Mod 的版本。 */
-const globalIsolation = ref('modded')
+/** 全局隔离模式：与内核读写同一个 kv 键（`isolation:global`）；缺省与内核一致＝隔离所有版本。 */
+const globalIsolation = ref('all')
 
 const ISOLATION_OPTIONS = [
   { value: 'off', label: '关闭' },
@@ -261,11 +261,11 @@ async function loadGlobalIsolation() {
     if (key) globalIsolation.value = key
     else {
       /* 没写过：把缺省值落盘一次，界面与内核行为才是同一份真源 */
-      globalIsolation.value = 'modded'
-      await call('kv_set', { key: 'isolation:global', value: 'modded' })
+      globalIsolation.value = 'all'
+      await call('kv_set', { key: 'isolation:global', value: 'all' })
     }
   } catch {
-    globalIsolation.value = 'modded'
+    globalIsolation.value = 'all'
   }
 }
 
@@ -761,15 +761,24 @@ async function pickImagePath(): Promise<string | null> {
   return typeof picked === 'string' ? picked : null
 }
 
-/** 自定义图标：写入偏好并立即应用为窗口图标。 */
-async function pickIcon() {
+/** 预设窗口图标：图在壳里编译期嵌好，这里只传名字，不落用户文件。 */
+const ICON_PRESET_OPTIONS = [
+  { value: '', label: '无（默认图标）' },
+  { value: 'grass', label: '草方块' },
+  { value: 'command', label: '命令方块' },
+  { value: 'lamp', label: '红石灯' },
+  { value: 'gold', label: '金块' },
+  { value: 'aelux', label: 'Aelux' },
+]
+
+/** 选一个预设图标：立刻换掉窗口图标，下次启动照偏好恢复。 */
+async function pickIconPreset(name: string) {
+  setExtra('iconPath', name)
+  if (!isTauri) return
   try {
-    const path = await pickImagePath()
-    if (!path) return
-    setExtra('iconPath', path)
-    await call('set_window_icon', { path })
+    await call('set_window_icon_preset', { name })
   } catch (e) {
-    toast.warning(`设置图标失败：${(e as Error).message}`)
+    toast.warning(`设置图标失败：${String(e).replace(/^Error:\s*/i, '')}`)
   }
 }
 
@@ -892,9 +901,13 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             自定义图标
-            <div class="setting-desc">{{ extras.iconPath || '未选择（使用默认图标）' }}</div>
+            <div class="setting-desc">游戏窗口与任务栏显示的图标</div>
           </div>
-          <button type="button" class="btn-download btn-ghost" @click="pickIcon">选择图片</button>
+          <AlxSelect
+            :model-value="extras.iconPath"
+            :options="ICON_PRESET_OPTIONS"
+            @update:model-value="(v: string) => pickIconPreset(v)"
+          />
         </div>
 
         <div class="setting-row">

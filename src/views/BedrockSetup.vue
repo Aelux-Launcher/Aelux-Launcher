@@ -86,7 +86,7 @@ const portableDir = computed(() => {
 /* ------------------------------ 版本隔离 ------------------------------ */
 
 /** 全局隔离模式（与内核同一个 kv 键）。 */
-const globalIsolation = ref('modded')
+const globalIsolation = ref('all')
 
 const GLOBAL_ISOLATION_LABEL: Record<string, string> = {
   off: '关闭',
@@ -121,7 +121,7 @@ async function loadIsolation() {
     const key = String(raw ?? '').trim()
     if (key) globalIsolation.value = key
   } catch {
-    globalIsolation.value = 'modded'
+    globalIsolation.value = 'all'
   }
   const id = instanceIsolation.value
   if (!id) {
