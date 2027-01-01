@@ -388,18 +388,6 @@ export type BedrockMount_Serialize = {
 	running: boolean,
 };
 
-/**  一个已导入的自定义皮肤（写在游戏 `development_skin_packs` 里的包）。 */
-export type BedrockSkin = {
-	/**  包内唯一键（文件名 / skins.json 里的 id 都由它生成） */
-	slug: string,
-	/**  显示名 */
-	name: string,
-	/**  来源：file（本地图片）/ account（皮肤站账户） */
-	source: string,
-	/**  true = 纤细（Alex）手臂模型 */
-	slim: boolean,
-};
-
 /**  本机已安装的基岩版包（正式 / 预览）。 */
 export type BedrockPackage = {
 	name: string,
@@ -410,6 +398,18 @@ export type BedrockPackage = {
 	channel: string,
 	/**  1.21.120 起为 GDK（MSIXVC）包 */
 	gdk: boolean,
+};
+
+/**  一个已导入的自定义皮肤（写在游戏 `development_skin_packs` 里的包）。 */
+export type BedrockSkin = {
+	/**  包内唯一键（文件名 / skins.json 里的 id 都由它生成） */
+	slug: string,
+	/**  显示名 */
+	name: string,
+	/**  来源：file（本地图片）/ account（皮肤站账户） */
+	source: string,
+	/**  true = 纤细（Alex）手臂模型 */
+	slim: boolean,
 };
 
 /**  一个可下载 / 可安装的基岩版版本。 */
