@@ -210,6 +210,15 @@ function clearQueue() {
             >
               取消下载
             </button>
+            <!-- 已完成且无失败：给一个清除入口，不然这批任务会一直堆在列表里 -->
+            <button
+              v-else-if="store.downloadState.failed === 0"
+              type="button"
+              class="btn-download btn-ghost task-cancel-btn"
+              @click="store.clearDownloadResult()"
+            >
+              清除
+            </button>
           </div>
         </div>
 

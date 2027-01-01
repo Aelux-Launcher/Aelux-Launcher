@@ -812,7 +812,10 @@ export const useAppStore = defineStore('app', () => {
         toast.success(`基岩版 ${version.version} 已安装`)
         await refreshBedrock()
       } catch (e) {
-        settleDownloadTask(taskId, 'failed', (e as Error).message)
+        // 用户自己点的「取消这条」：任务已从列表移除，不要再弹一条失败提示
+        const msg = (e as Error).message ?? ''
+        if (/取消|cancell?ed/i.test(msg)) return
+        settleDownloadTask(taskId, 'failed', msg)
         throw e
       }
     } catch (e) {
@@ -1037,6 +1040,13 @@ export const useAppStore = defineStore('app', () => {
 
   /* --------------------------- 内核事件订阅 --------------------------- */
 
+  /**
+   * 用户手动取消过任务 → 这一轮结束时不要自动跳回首页。
+   * 取消后剩下的任务可能都已完成，若不拦一下，页面会在用户眼前直接跳走，
+   * 看不到「这条任务已经移除」的结果。
+   */
+  let suppressAutoHome = false
+
   /** 重新计算下载状态计数（任务页 / 首页进度共用）：单次遍历，避免四次 filter。 */
   function recomputeDownloadState() {
     const ds = downloadState.value
@@ -1059,9 +1069,11 @@ export const useAppStore = defineStore('app', () => {
     ds.finished = tasks.length > 0 && pending === 0 && active === 0
     // 全部完成（无失败）且用户仍停在任务页 → 自动回首页。
     // 有失败项时留在任务页，让用户看到失败原因。
-    if (ds.finished && !wasFinished && failed === 0 && route.value.name === 'tasks') {
+    // 用户刚手动取消某个任务时也不跳：他就在任务页里操作，跳走等于把操作结果吞掉。
+    if (ds.finished && !wasFinished && failed === 0 && !suppressAutoHome && route.value.name === 'tasks') {
       setView('home')
     }
+    if (!ds.finished) suppressAutoHome = false
   }
 
   /**
@@ -1094,10 +1106,16 @@ export const useAppStore = defineStore('app', () => {
   /** 进度事件合并：100ms 内同 taskId 只保留最新值，避免上万条事件逐条触发 Vue 更新。 */
   type ProgressEvent = Extract<CoreEvent, { type: 'DownloadProgress' }>
   const pendingProgress = new Map<string, ProgressEvent>()
+  /**
+   * 用户已经取消掉的任务 id：内核把连接掐断前还会再推一两帧进度，
+   * 不拦住的话这几帧会把刚从列表里删掉的那行又建回来。
+   */
+  const cancelledTaskIds = new Set<string>()
   let progressTimer: ReturnType<typeof setTimeout> | null = null
 
   function queueDownloadProgress(ev: ProgressEvent) {
     lastDownloadEventAt = Date.now()
+    if (cancelledTaskIds.has(ev.taskId)) return
     pendingProgress.set(ev.taskId, ev)
     if (progressTimer === null) progressTimer = setTimeout(flushDownloadProgress, 100)
   }
@@ -1106,7 +1124,9 @@ export const useAppStore = defineStore('app', () => {
   function flushDownloadProgress() {
     progressTimer = null
     if (pendingProgress.size === 0) return
-    const batch = Array.from(pendingProgress.values())
+    const batch = Array.from(pendingProgress.values()).filter(
+      (ev) => !cancelledTaskIds.has(ev.taskId),
+    )
     pendingProgress.clear()
     const ds = downloadState.value
     const tasks = ds.tasks.slice()
@@ -2034,6 +2054,9 @@ export const useAppStore = defineStore('app', () => {
       toast.error(`取消该任务失败：${(e as Error).message}`)
       return
     }
+    // 取消是用户在任务页里主动做的，别让「下载完成自动回首页」把结果盖掉
+    suppressAutoHome = true
+    cancelledTaskIds.add(taskId)
     const ds = downloadState.value
     downloadState.value = { ...ds, tasks: ds.tasks.filter((t) => t.id !== taskId) }
     recomputeDownloadState()
