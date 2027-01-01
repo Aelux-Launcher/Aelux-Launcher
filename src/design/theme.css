@@ -2019,9 +2019,32 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .task-step.pending { color: var(--text-sub); }
 .task-step-pct { font-size: 11px; color: var(--text-main); }
 .task-step-name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+/* 单个任务取消：hover 该行才显形，与侧栏图标按钮同一套交互 */
+.task-step-cancel {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-sub);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+.task-step:hover .task-step-cancel { opacity: 1; }
+.task-step-cancel:hover {
+  background: color-mix(in srgb, var(--text-main) 12%, transparent);
+  color: var(--text-main);
 }
 
 /* 标签 */
@@ -3830,6 +3853,14 @@ select.filter-control { cursor: pointer; }
 }
 .account-title:hover .account-title-platform,
 .account-title-platform:focus-visible { opacity: 1; }
+/* 平台切换图标：64px 像素贴图缩到 14px，用最近邻保持方块边缘锐利 */
+.platform-switch-icon {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  image-rendering: pixelated;
+  display: block;
+}
 .account-title-platform:hover { color: var(--text-main); background: var(--icon-bg); }
 .account-title-platform:active { background: var(--hover-bg); }
 /* Logo 后面的平台标签：Java 版 / 基岩版，切换时淡入淡出 */

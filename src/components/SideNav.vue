@@ -24,6 +24,7 @@ import type {
   StoredFolder,
 } from '../lib/types'
 import { t } from '../lib/i18n'
+import { bedrockChannelIcon } from '../lib/bedrockIcons'
 
 interface NavEntry {
   key: string
@@ -65,6 +66,17 @@ const REFRESH_SPIN_MIN_MS = 700
 async function togglePlatform() {
   await store.switchPlatform()
 }
+
+/**
+ * 平台切换按钮上的图标 = 点下去会去的那个平台：
+ * Java 版时显示草方块（去基岩），基岩版时显示苦力怕脸（回 Java）。
+ * 素材走 assets/bedrock/ 同一套像素贴图，和下载页通道图标视觉一致。
+ */
+const switchIcon = computed(() =>
+  isBedrock.value
+    ? (bedrockChannelIcon('creeper') ?? '')
+    : (bedrockChannelIcon('grass-block') ?? ''),
+)
 
 /* 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不需要再登一次。 */
 const isBedrock = computed(() => store.platform === 'bedrock')
@@ -1067,7 +1079,8 @@ function selectFolder(f: StoredFolder) {
     <div v-else-if="sideModule === 'home' && !store.subPage" class="account-section">
       <div class="account-title">
         <span>账户</span>
-        <!-- 平台切换：Java 版 ↔ 基岩版，和刷新按钮同一套图标按钮（hover 才显形） -->
+        <!-- 平台切换：Java 版 ↔ 基岩版，和刷新按钮同一套图标按钮（hover 才显形）。
+             图标画的是「点下去会去哪个平台」：Java→基岩 给草方块，基岩→Java 给苦力怕脸。 -->
         <button
           type="button"
           class="account-title-platform"
@@ -1076,7 +1089,8 @@ function selectFolder(f: StoredFolder) {
           :title="store.platform === 'bedrock' ? '当前：基岩版（点击切回 Java 版）' : '当前：Java 版（点击切换到基岩版）'"
           @click="togglePlatform"
         >
-          <AlxIcon name="minecraft" :size="14" />
+          <!-- 图标画的是「点下去会去哪个平台」：Java→基岩 给草方块，基岩→Java 给苦力怕脸 -->
+          <img class="platform-switch-icon" :src="switchIcon" alt="" />
         </button>
         <button
           type="button"
