@@ -165,8 +165,33 @@ fn specta_builder() -> Builder<tauri::Wry> {
     ])
 }
 
-pub fn run() {
-    // 无痕更新第一步：完成上次会话遗留的换身 / 应用暂存更新 / 清理 `.old`。
+/// 首帧窗口底色：读 `.aelux/config/launcher.json` 里的 theme。
+///
+/// 必须和 `index.html` 的遮幕底色一致（浅 `#f6f6f7` / 深 `#111112`），
+/// 否则窗口刚出现那一瞬会是另一种颜色（深色用户先看到白，浅色用户先看到黑）。
+/// 读不到（首次启动 / dev 构建目录里没有配置）时按浅色。
+fn boot_background_color() -> (u8, u8, u8, u8) {
+    let dark = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.to_path_buf()))
+        .map(|dir| dir.join(".aelux").join("config").join("launcher.json"))
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok())
+        .and_then(|value| {
+            value
+                .get("theme")
+                .and_then(|theme| theme.as_str())
+                .map(|theme| theme == "dark")
+        })
+        .unwrap_or(false);
+    if dark {
+        (17, 17, 18, 255)
+    } else {
+        (246, 246, 247, 255)
+    }
+}
+
+pub fn run() {    // 无痕更新第一步：完成上次会话遗留的换身 / 应用暂存更新 / 清理 `.old`。
     // 必须在窗口与内核初始化之前执行——此时内核 dll 尚未加载，文件未被锁。
     updater::boot_swap_or_cleanup();
 
@@ -182,6 +207,17 @@ pub fn run() {
     }
 
     tauri::Builder::default()
+        // 单实例必须最先注册：第二个进程走到这里就会退出，后面的窗口/内核初始化
+        // 都不会执行（否则会出现两个进程抢同一个 .aelux、双份任务队列）。
+        // 已有实例被唤醒时把窗口提到前台即可，用户视角就是「又点了一次图标」。
+        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            use tauri::Manager;
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.unminimize();
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+        }))
         // 只留 opener：外部链接/目录都用它打开，shell 插件没有任何调用点，
         // 去掉能少一份进程启动与命令桥代码（发布体积优先）。
         .plugin(tauri_plugin_opener::init())
@@ -203,20 +239,15 @@ pub fn run() {
 
                 commands::init_window_tracking(&win);
 
-                // 窗口在 conf 里是 visible:false，由前端首帧渲染完成后自己 show，
-                // 这样进程起来到首屏之间不会有白屏。兜底：前端脚本出问题（8 秒还没显示）
-                // 就由壳层直接显示，绝不留一个看不见的进程在后台。
-                let fallback = win.clone();
-                std::thread::spawn(move || {
-                    for _ in 0..80 {
-                        std::thread::sleep(std::time::Duration::from_millis(100));
-                        if fallback.is_visible().unwrap_or(true) {
-                            return;
-                        }
-                    }
-                    let _ = fallback.show();
-                });
-
+                // 首帧：立刻把窗口显出来，底色先用配置里的主题色铺满。
+                //
+                // 之前是等前端首帧渲染完再 show，WebView2 冷启动那 1~2 秒里
+                // 用户双击图标后完全看不到动静（以为没启动）。现在反过来：
+                // 窗口先出（纯主题色）→ 前端遮幕接管 → 首屏就绪淡出，
+                // 视觉上是一条连续的启动动画，而不是「黑屏/白屏/没反应」。
+                let (r, g, b, a) = boot_background_color();
+                let _ = win.set_background_color(Some(tauri::window::Color(r, g, b, a)));
+                let _ = win.show();
 
                 // 可调试便捷包（--features debug-tools）：release 构建也启用
                 // WebView2 DevTools，启动即自动展开，右键「检查」/ F12 均可用。
@@ -234,6 +265,13 @@ pub fn run() {
             }
 
             core_api::init(&app.handle().clone());
+            // 预热内核：立刻跑一次最轻的命令，把 `.aelux` / `.minecraft` 目录、
+            // 日志文件、HTTP 连接池都建起来。之前要等前端首屏发完第一串 IPC 才开始，
+            // 用户看到的是「窗口出来了但数据目录还没生成」。放在线程里做，
+            // 不占 setup 的时间。
+            std::thread::spawn(|| {
+                let _ = core_api::get_data_dir();
+            });
             // 预热原生文件对话框线程（创建线程 + 初始化 STA 套间），
             // 避免首次点击「另存为」时才付出这部分启动开销。
             dialog::warm_up();

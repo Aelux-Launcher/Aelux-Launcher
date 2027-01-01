@@ -16,6 +16,9 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["protocol-asset", "image-png"] }
 # 只留 opener：打开链接/目录。shell 插件无调用点，已移除（省一份命令桥与进程启动代码）
 tauri-plugin-opener = "2"
+# 单实例：启动器本身只允许一个进程（第二个实例把已有窗口拉到前台后自己退出）。
+# 游戏进程不受影响——多开是游戏的事，不是启动器的事。
+tauri-plugin-single-instance = "2"
 # 原生文件对话框（rfd 直调，见 dialog.rs；绕开 tauri-plugin-dialog 的事件循环投递管线）
 # gtk3：Linux 后端（同步 FileDialog API 需要；Tauri CI 已装 GTK 依赖）
 rfd = { version = "0.17", default-features = false, features = ["common-controls-v6", "gtk3"] }
