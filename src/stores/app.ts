@@ -1139,7 +1139,32 @@ export const useAppStore = defineStore('app', () => {
     if (ds.finished && !wasFinished && failed === 0 && !suppressAutoHome && route.value.name === 'tasks') {
       setView('home')
     }
+    // 下载成功收尾后不留尸体：任务卡片「已完成」挂在那儿只会让下次进任务页
+    // 看到上一次的残留（用户反馈就是这个「下完了任务还在、还得手动清除」）。
+    // 留 1.5s 让用户看到 100%，随后清空。
+    if (ds.finished && !wasFinished && failed === 0) scheduleDoneCleanup()
     if (!ds.finished) suppressAutoHome = false
+  }
+
+  let doneCleanupTimer: ReturnType<typeof setTimeout> | null = null
+
+  /** 成功后延时清空任务列表（失败时不清，留着让用户看失败原因）。 */
+  function scheduleDoneCleanup() {
+    if (doneCleanupTimer !== null) clearTimeout(doneCleanupTimer)
+    doneCleanupTimer = setTimeout(() => {
+      doneCleanupTimer = null
+      const ds = downloadState.value
+      if (!ds.finished || ds.failed > 0) return
+      downloadState.value = {
+        ...ds,
+        tasks: [],
+        active: 0,
+        pending: 0,
+        failed: 0,
+        done: 0,
+        finished: true,
+      }
+    }, 1500)
   }
 
   /**
@@ -1192,9 +1217,18 @@ export const useAppStore = defineStore('app', () => {
    * 任务页就只是干巴巴一句「正在准备…」。这里先摆一行 0%，
    * 等第一条真实进度到达再把它换掉。
    */
+  /** 内核上报的当前并发窗口（这一轮真正同时在跑的文件数）。 */
+  const parallelWindow = ref(0)
+
   let prepareTaskId: string | null = null
 
   function setPrepareRow(label: string) {
+    // 新一轮开始：上一轮的「成功延时清空」必须取消，否则会把这次的任务清掉。
+    if (doneCleanupTimer !== null) {
+      clearTimeout(doneCleanupTimer)
+      doneCleanupTimer = null
+    }
+    parallelWindow.value = 0
     prepareTaskId = `prepare-${Date.now()}`
     downloadState.value = {
       tasks: [
@@ -1246,7 +1280,11 @@ export const useAppStore = defineStore('app', () => {
         received: ev.received,
         total: ev.total,
         status: complete ? 'done' : 'downloading',
+        detail: ev.detail,
+        skipped: ev.skipped,
       }
+      // 并发窗口由内核随组事件带出，同一轮所有组共用一个值。
+      if (typeof ev.parallel === 'number' && ev.parallel > 0) parallelWindow.value = ev.parallel
       if (idx >= 0) tasks[idx] = { ...tasks[idx], ...next, url: tasks[idx].url }
       else {
         indexById.set(ev.taskId, tasks.length)
@@ -3708,6 +3746,7 @@ export const useAppStore = defineStore('app', () => {
     launchStateOf,
     dismissLaunch,
     downloadState,
+    parallelWindow,
     downloadActive,
     rooms,
     resourceKind,
