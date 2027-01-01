@@ -328,17 +328,37 @@ async function openWindow(boot: Promise<unknown>) {
       /* 浏览器预览 / 权限缺失：窗口本来就是可见的 */
     }
   }
+  /* 首次启动要落盘并加载内嵌内核，比后面几次慢；过一会儿换句说明，别让人以为卡死 */
+  window.setTimeout(() => {
+    const sub = document.querySelector('#boot-splash .boot-sub')
+    if (sub) sub.textContent = '首次启动正在准备内核'
+  }, BOOT_SLOW_MS)
   await Promise.race([boot, new Promise<void>((resolve) => window.setTimeout(resolve, 2400))])
   dismissSplash()
 }
 
-/** 撤掉 index.html 里的启动遮幕（淡出后移除，不再占位）。 */
+/** 启动遮幕起码展示这么久：快启时也别让动画一闪而过（进度条一整轮 1.15s）。 */
+const BOOT_MIN_MS = 1500
+/** 超过这个点还在遮幕上，就换一句说明，别让用户对着「正在启动」干等。 */
+const BOOT_SLOW_MS = 1100
+
+/**
+ * 撤掉 index.html 里的启动遮幕（淡出后移除，不再占位）。
+ *
+ * 两个约束：①不能比 BOOT_MIN_MS 短，否则冷启快的时候遮幕只闪一下，观感像闪屏；
+ * ②慢启时把副标题换成「首次启动准备内核」，让那 1~2 秒的等待有个解释。
+ */
 function dismissSplash() {
   const splash = document.getElementById('boot-splash')
   document.documentElement.removeAttribute('data-boot')
   if (!splash) return
-  splash.classList.add('boot-out')
-  window.setTimeout(() => splash.remove(), 340)
+  const started = Number((window as unknown as { __aeluxBootAt?: number }).__aeluxBootAt ?? 0)
+  const elapsed = started ? performance.now() - started : BOOT_MIN_MS
+  const wait = Math.max(0, BOOT_MIN_MS - elapsed)
+  window.setTimeout(() => {
+    splash.classList.add('boot-out')
+    window.setTimeout(() => splash.remove(), 340)
+  }, wait)
 }
 
 // 语言偏好从任何入口改（设置页、未来命令面板…）都在这里统一生效

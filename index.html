@@ -55,12 +55,27 @@
         font-weight: 700;
         letter-spacing: 0.06em;
         opacity: 0.92;
+        animation: boot-in 0.42s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+      }
+      .boot-sub {
+        margin-top: -10px;
+        font-size: 12px;
+        letter-spacing: 0.02em;
+        opacity: 0.46;
+        animation: boot-in 0.5s 0.1s cubic-bezier(0.22, 0.61, 0.36, 1) both;
       }
       .boot-bar {
         width: 116px;
         height: 2px;
         border-radius: 2px;
         overflow: hidden;
+        animation: boot-in 0.5s 0.06s cubic-bezier(0.22, 0.61, 0.36, 1) both;
+      }
+      @keyframes boot-in {
+        from {
+          opacity: 0;
+          transform: translateY(6px);
+        }
       }
       html[data-theme='light'] .boot-bar {
         background: rgba(17, 17, 19, 0.12);
@@ -94,6 +109,7 @@
   <body>
     <div id="boot-splash" aria-hidden="true">
       <div class="boot-logo">Aelux</div>
+      <div class="boot-sub">正在启动</div>
       <div class="boot-bar"><i></i></div>
     </div>
     <div id="app"></div>

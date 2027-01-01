@@ -89,8 +89,8 @@ const GLOBAL_ISOLATION_LABEL: Record<string, string> = {
   all: '隔离所有版本',
 }
 
-/** 全局模式（进页面读一次 kv，和内核读同一个键）。 */
-const globalIsolation = ref('off')
+/** 全局模式（进页面读一次 kv，和内核读同一个键；缺省与内核一致＝隔离可装 Mod 的版本）。 */
+const globalIsolation = ref('modded')
 
 const isolationValue = computed(() => props.settings.isolation ?? 'follow')
 

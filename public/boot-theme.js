@@ -22,4 +22,6 @@
   var root = document.documentElement
   root.setAttribute('data-theme', dark ? 'dark' : 'light')
   root.setAttribute('data-boot', 'on')
+  /* 遮幕登场时刻：撤幕时按它算「启动动画起码播够一轮」，快启也不会一闪而过 */
+  window.__aeluxBootAt = (window.performance && performance.now) ? performance.now() : Date.now()
 })()

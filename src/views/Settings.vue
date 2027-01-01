@@ -10,8 +10,8 @@
  *   - 主题模式绑 store.theme / store.setTheme（同步 data-theme 并落盘）。
  *
  * 界面上只保留内核真的会执行的设置项：历史版本曾有一批「开关能点、内核不管」的
- * 装饰项（版本隔离、代理、速度限制、不透明度、主题色、若干开关），已全部移除，
- * 免得用户改完以为生效。
+ * 装饰项（代理、速度限制、不透明度、主题色、若干开关）已移除；版本隔离是内核真的
+ * 会执行的那一类（launch.rs 按它选工作目录），放在「全局设置 → 启动选项」里。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import type { SettingsSection } from '../lib/types'
@@ -243,8 +243,8 @@ function onQuickPlayTarget(e: Event) {
 
 /* ------------------------------ 版本隔离（全局） ------------------------------ */
 
-/** 全局隔离模式：与内核读写同一个 kv 键（`isolation:global`）。 */
-const globalIsolation = ref('off')
+/** 全局隔离模式：与内核读写同一个 kv 键（`isolation:global`）；缺省与内核一致＝隔离可装 Mod 的版本。 */
+const globalIsolation = ref('modded')
 
 const ISOLATION_OPTIONS = [
   { value: 'off', label: '关闭' },
@@ -259,8 +259,13 @@ async function loadGlobalIsolation() {
     const raw = await kvGet('isolation:global')
     const key = String(raw ?? '').trim()
     if (key) globalIsolation.value = key
+    else {
+      /* 没写过：把缺省值落盘一次，界面与内核行为才是同一份真源 */
+      globalIsolation.value = 'modded'
+      await call('kv_set', { key: 'isolation:global', value: 'modded' })
+    }
   } catch {
-    globalIsolation.value = 'off'
+    globalIsolation.value = 'modded'
   }
 }
 
@@ -1014,6 +1019,19 @@ async function clearDownloadCache() {
             @change="onTextInput('preLaunchCommand', $event)"
           />
         </div>
+        <div class="setting-row">
+          <div class="setting-label">
+            版本隔离
+            <div class="setting-desc">
+              存档、模组、资源包都跟着各自版本走，互不串味；单个版本可在版本设置里覆盖
+            </div>
+          </div>
+          <AlxSelect
+            :model-value="globalIsolation"
+            :options="ISOLATION_OPTIONS"
+            @update:model-value="setGlobalIsolation"
+          />
+        </div>
       </SettingGroup>
 
       <!-- 预设 -->
@@ -1330,20 +1348,6 @@ async function clearDownloadCache() {
               @update:model-value="setLauncherLanguage"
             />
           </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-label">
-            版本隔离
-            <div class="setting-desc">
-              开启后各版本用独立存档与内容目录；单个版本可在其版本设置里单独覆盖
-            </div>
-          </div>
-          <AlxSelect
-            :model-value="globalIsolation"
-            :options="ISOLATION_OPTIONS"
-            @update:model-value="setGlobalIsolation"
-          />
         </div>
       </SettingGroup>
 
