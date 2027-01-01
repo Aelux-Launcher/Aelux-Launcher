@@ -85,8 +85,16 @@ fn materialize_embedded(app: &tauri::AppHandle) -> PathBuf {
     let root = runtime_root(app);
     let dir = root.join(env!("CARGO_PKG_VERSION"));
     let path = dir.join(lib_file_name());
-    if !path.is_file() {
+    // 只在"没有"或"和这次编进去的不一样"时释放：启动器版本号不一定随内核变，
+    // 光凭版本目录判断会让用户换上带新内核的 exe 后仍在跑旧 dll。
+    let stale = match std::fs::metadata(&path) {
+        Ok(meta) => meta.len() != EMBEDDED_CORE.len() as u64,
+        Err(_) => true,
+    };
+    if stale {
         std::fs::create_dir_all(&dir).expect("创建内核运行目录失败");
+        // 旧库没被别的实例占着才删得掉；删不掉就让下面的 rename 失败兜底
+        let _ = std::fs::remove_file(&path);
         // 先写临时文件再改名：避免崩溃留下半截库文件被下次启动加载
         let tmp = dir.join(format!("{}.tmp", lib_file_name()));
         std::fs::write(&tmp, EMBEDDED_CORE).expect("释放内核动态库失败");
