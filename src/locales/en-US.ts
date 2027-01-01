@@ -28,6 +28,8 @@ export default {
     resource: 'Resources',
     javaEdition: 'Java Edition',
     bedrock: 'Bedrock Edition',
+    bcUwp: 'UWP',
+    bcGdk: 'GDK',
     launcher: 'Launcher',
     support: 'Support',
     community: 'Community',

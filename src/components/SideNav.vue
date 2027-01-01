@@ -202,10 +202,19 @@ const groups = computed(() => {
     return base.filter((g) => g.title !== 'nav.bedrock')
   }
   if (!isBedrock.value) return base
-  // 基岩版：和 Java 版一样分「游戏 / 资源」，游戏只有商店包清单，资源走 CurseForge 四类
+  // 基岩版：和 Java 版一样分「游戏 / 资源」。游戏按包类型拆三项——
+  // 1.21.120 起官方只发 GDK，和能离线装的 UWP 是两种东西，混在一张表里
+  // 用户根本分不清哪个能直接装、哪个必须走商店
   if (sideModule.value === 'download') {
     return [
-      { title: 'nav.game', items: [{ key: 'original', label: 'nav.bedrock', icon: 'minecraft' }] },
+      {
+        title: 'nav.game',
+        items: [
+          { key: 'original', label: 'nav.bedrock', icon: 'minecraft' },
+          { key: 'bc-uwp', label: 'nav.bcUwp', icon: 'apps' },
+          { key: 'bc-gdk', label: 'nav.bcGdk', icon: 'package' },
+        ],
+      },
       {
         title: 'nav.resource',
         items: [
@@ -397,6 +406,40 @@ const bedrockInstancesRoot = computed(() => {
     if (dir) return dir.replace(/[\\/][^\\/]+$/, '')
   }
   return ''
+})
+
+/**
+ * 版本设置页侧栏的文件夹列表：实例目录 + 这个包的系统共用存档目录。
+ *
+ * 本机版本（共用存档）也是「一个能被启动的东西」，它的存档落在
+ * `%LOCALAPPDATA%\Packages\<包族名>\LocalState`，用户找不到那个目录就只能靠猜，
+ * 所以和实例目录一样列成卡片，点开就到。
+ */
+const bedrockSetupFolders = computed(() => {
+  const id = readExtras(store.settings).bedrockInstanceId
+  const inst = id ? store.bedrockInstances.find((i) => i.id === id) ?? null : null
+  const mount = id ? store.bedrockMounts[id] ?? null : null
+  const family = inst?.versionId ?? String(readExtras(store.settings).bedrockInstance ?? '')
+  const pkg =
+    store.bedrockPackages.find((p) => p.packageFamily === family) ?? store.bedrockPackages[0] ?? null
+  const out: Array<{ key: string; name: string; path: string; note: string }> = []
+  if (mount?.instanceDir) {
+    out.push({
+      key: 'bc-instance',
+      name: t('bc.groupInstances'),
+      path: mount.instanceDir,
+      note: '这个实例自己的游戏数据',
+    })
+  }
+  if (pkg?.localState) {
+    out.push({
+      key: 'bc-shared',
+      name: t('bc.sharedSave'),
+      path: pkg.localState,
+      note: `${pkg.version} 的系统存档目录`,
+    })
+  }
+  return out
 })
 
 async function openBedrockDir(path: string) {
@@ -896,6 +939,26 @@ function selectFolder(f: StoredFolder) {
                 :class="{ spinning: refreshingBedrockTab === item.key }"
               />
             </button>
+          </div>
+        </div>
+
+        <!-- 版本设置页的文件夹列表：实例目录与本机版本的共用存档目录都能直接打开 -->
+        <div v-if="sidePanelKind === 'bedrockSetup' && bedrockSetupFolders.length" class="folder-panel bc-setup-folder-panel">
+          <div class="folder-section-title">{{ t('bedrock.folderList') }}</div>
+          <div v-for="f in bedrockSetupFolders" :key="f.key" class="folder-card">
+            <div class="folder-head">
+              <span class="folder-name">{{ f.name }}</span>
+              <button
+                type="button"
+                class="icon-btn"
+                :title="t('bedrock.openFolder')"
+                @click.stop="openBedrockDir(f.path)"
+              >
+                <AlxIcon name="external" :size="15" />
+              </button>
+            </div>
+            <div class="folder-path" :title="f.path">{{ f.path }}</div>
+            <div class="bc-folder-note">{{ f.note }}</div>
           </div>
         </div>
       </div>

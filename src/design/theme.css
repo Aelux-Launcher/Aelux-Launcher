@@ -2565,6 +2565,15 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .folder-card:hover { background: var(--hover-bg); }
 .folder-card:active { background: var(--icon-bg); }
 .folder-card.selected { border-color: var(--text-main); }
+/* 版本设置页侧栏的文件夹列表：嵌在 nav 区里，左右留一点内边距，卡片不贴侧栏边缘 */
+.bc-setup-folder-panel { padding: 0 14px 12px; }
+.bc-setup-folder-panel .folder-section-title { margin: 16px 0 8px; }
+.bc-folder-note {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--text-sub);
+  opacity: 0.8;
+}
 .folder-head {
   display: flex;
   align-items: center;
@@ -3931,3 +3940,5 @@ select.filter-control { cursor: pointer; }
 .bedrock-pack-label { font-size: 12px; color: var(--text-sub); flex: none; }
 .bedrock-version-row { cursor: default; }
 .bedrock-installed-tag { font-size: 12px; font-weight: 600; color: var(--text-sub); flex: none; }
+/* GDK 包不能由启动器离线安装：按钮位置换成一句实话，样式压得比按钮轻，不抢主视觉 */
+.bedrock-store-tag { font-size: 12px; color: var(--text-sub); flex: none; opacity: 0.75; }

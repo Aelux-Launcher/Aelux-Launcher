@@ -28,6 +28,8 @@ export default {
     resource: '资源',
     javaEdition: 'Java 版',
     bedrock: '基岩版',
+    bcUwp: 'UWP',
+    bcGdk: 'GDK',
     launcher: '启动器',
     support: '支持',
     community: '社区',

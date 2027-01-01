@@ -440,13 +440,40 @@ const BEDROCK_PAGE_STEP = 20
 const bedrockLimits = ref<Record<string, number>>({})
 
 /**
- * 只列能直接下载安装的包（UWP appx）。
- *
- * 1.21.120 起基岩版只发 GDK（MSIXVC）包，装包许可得由 Microsoft Store 登记，
- * 启动器这边既没有解密 `.msixvc` 的能力也不该把用户推去商店，
- * 所以这类版本一律不显示：宁可列表短，也不给一个点下去只会打开商店的按钮。
+ * 当前看的是哪一类包（侧栏「游戏」下的三个入口）：
+ * `all` 全部、`uwp` 可直接装的 appx、`gdk` 需要 Store 登记的 MSIXVC。
  */
-const bedrockFiltered = computed(() => store.bedrockVersions.filter((v) => !v.gdk))
+type BedrockPackKind = 'all' | 'uwp' | 'gdk'
+const BEDROCK_PACK_BY_ROUTE: Record<string, BedrockPackKind> = {
+  original: 'all',
+  'bc-uwp': 'uwp',
+  'bc-gdk': 'gdk',
+}
+const bedrockPackKind = computed<BedrockPackKind>(
+  () => BEDROCK_PACK_BY_ROUTE[String(store.route.params.cat ?? 'original')] ?? 'all',
+)
+
+/** 按包类型过滤后的版本（全部 / 仅 UWP / 仅 GDK）。 */
+const bedrockFiltered = computed(() =>
+  store.bedrockVersions.filter(
+    (v) => bedrockPackKind.value === 'all' || (bedrockPackKind.value === 'gdk' ? v.gdk : !v.gdk),
+  ),
+)
+
+/** 包类型文案：行里直接标出来，不用记哪一版开始换了格式。 */
+function bedrockKindLabel(v: BedrockVersion): string {
+  return v.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）'
+}
+
+/** 通道文案：与分组标题同一套说法。 */
+function bedrockChannelLabel(v: BedrockVersion): string {
+  return BEDROCK_CHANNELS.find((c) => c.key === v.channel)?.label ?? '正式版'
+}
+
+/** GDK 包不能由启动器离线安装（装包许可得 Store 服务端登记），按钮位置换成一句实话。 */
+function bedrockNeedsStore(v: BedrockVersion): boolean {
+  return v.gdk
+}
 
 /** 按通道分组的折叠卡：组头带计数，展开才是版本行（与 Java 版游戏下载同一结构）。 */
 const bedrockGroups = computed(() =>
@@ -687,25 +714,8 @@ watch(
   <div class="page-view active sub-page download-page">
     <!-- ============ 基岩版（商店包，与 Java 页面同构但只做基岩版的事） ============ -->
     <template v-if="store.platform === 'bedrock'">
-      <!-- 游戏：商店包版本清单（侧栏「基岩版」） -->
+      <!-- 游戏：版本清单（侧栏分「基岩版 / UWP / GDK」三个入口，页面内不再放筛选与说明条） -->
       <template v-if="bcShowVersions">
-      <!-- 版本清单说明 + 刷新：清单只含能直接装的包，不提供要跳商店的版本 -->
-      <section class="resource-search-card">
-        <div class="resource-filter-row">
-          <div class="filter-note">
-            仅列出可直接安装的版本（UWP appx，1.21.118 及更早）。1.21.120 起官方只发 GDK 包，需由 Microsoft Store 安装，这里不提供。
-          </div>
-          <button
-            type="button"
-            class="btn-download search-submit"
-            :disabled="store.bedrockVersionsLoading"
-            @click="store.refreshBedrockVersions(true)"
-          >
-            {{ store.bedrockVersionsLoading ? '正在读取…' : '刷新清单' }}
-          </button>
-        </div>
-      </section>
-
       <div v-if="store.bedrockVersionsLoading && store.bedrockVersions.length === 0" class="download-page-loading">
         <AlxLoading text="正在读取基岩版版本清单…" />
       </div>
@@ -718,7 +728,7 @@ watch(
 
       <div v-else-if="bedrockFiltered.length === 0" class="empty-state">
         <AlxIcon name="info" :size="32" />
-        <div>没有可离线安装的版本</div>
+        <div>{{ bedrockPackKind === 'gdk' ? '这个通道还没有 GDK 包' : bedrockPackKind === 'uwp' ? '这个通道还没有 UWP 包' : '没有读到基岩版版本' }}</div>
       </div>
 
       <template v-else>
@@ -737,13 +747,16 @@ watch(
               <div class="item-info">
                 <div class="item-title">{{ x.item.version }}</div>
                 <div class="item-desc">
-                  {{ x.group.title }} · UWP（appx）
+                  {{ bedrockChannelLabel(x.item) }} · {{ bedrockKindLabel(x.item) }}
                   <template v-if="bedrockInstalled.has(x.item.version)"> · 本机已安装</template>
                 </div>
               </div>
             </div>
+            <span v-if="bedrockNeedsStore(x.item)" class="bedrock-store-tag" title="GDK 包的安装许可由 Microsoft Store 服务端登记，第三方只能通过商店安装">
+              需 Microsoft Store 安装
+            </span>
             <button
-              v-if="!bedrockInstalled.has(x.item.version)"
+              v-else-if="!bedrockInstalled.has(x.item.version)"
               type="button"
               class="btn-sub"
               :disabled="bedrockRowDisabled(x.item)"
@@ -784,13 +797,16 @@ watch(
                   <div class="item-info">
                     <div class="item-title">{{ v.version }}</div>
                     <div class="item-desc">
-                      <template v-if="bedrockInstalled.has(v.version)">本机已安装</template>
-                      <template v-else>可直接下载安装</template>
+                      {{ bedrockChannelLabel(v) }} · {{ bedrockKindLabel(v) }}
+                      <template v-if="bedrockInstalled.has(v.version)"> · 本机已安装</template>
                     </div>
                   </div>
                 </div>
+                <span v-if="bedrockNeedsStore(v)" class="bedrock-store-tag" title="GDK 包的安装许可由 Microsoft Store 服务端登记，第三方只能通过商店安装">
+                  需 Microsoft Store 安装
+                </span>
                 <button
-                  v-if="!bedrockInstalled.has(v.version)"
+                  v-else-if="!bedrockInstalled.has(v.version)"
                   type="button"
                   class="btn-sub"
                   :disabled="bedrockRowDisabled(v)"
@@ -801,7 +817,9 @@ watch(
                 </button>
                 <span v-else class="bedrock-installed-tag">已安装</span>
               </div>
-              <div v-if="g.items.length === 0" class="version-group-empty">这个通道还没有可安装的版本</div>
+              <div v-if="g.items.length === 0" class="version-group-empty">
+                {{ bedrockPackKind === 'gdk' ? '这个通道还没有 GDK 包' : bedrockPackKind === 'uwp' ? '这个通道还没有 UWP 包' : '这个通道还没有版本' }}
+              </div>
               <button
                 v-else-if="bedrockHidden(g.key, g.items.length) > 0"
                 type="button"
