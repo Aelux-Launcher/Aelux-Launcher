@@ -532,6 +532,9 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  /** 基岩版安装包目录（`.aelux/installers/bedrock`），进基岩版时取一次。 */
+  const bedrockInstallerDir = ref('')
+
   /** 刷新本机已安装的基岩版（正式 / 预览）。 */
   async function refreshBedrock() {
     bedrockLoading.value = true
@@ -542,6 +545,11 @@ export const useAppStore = defineStore('app', () => {
       toast.warning(`检测基岩版失败：${(e as Error).message}`)
     } finally {
       bedrockLoading.value = false
+    }
+    try {
+      bedrockInstallerDir.value = await call<string>('bedrock_installer_dir')
+    } catch {
+      bedrockInstallerDir.value = ''
     }
   }
 
@@ -633,13 +641,28 @@ export const useAppStore = defineStore('app', () => {
 
   /** 每个实例的数据目录挂载状态（只读查询，进弹窗时读一次）。 */
   const bedrockMounts = ref<Record<string, BedrockMount>>({})
+  /**
+   * 读不到挂载状态的原因（按实例 id）。
+   * 静默失败只会让界面一直停在「获取中」，用户会以为路径找错了，
+   * 所以把内核给的原话留下来，界面直接显示。
+   */
+  const bedrockMountErrors = ref<Record<string, string>>({})
 
   async function refreshBedrockMount(id: string) {
     try {
       const state = await call<BedrockMount>('bedrock_instance_status', { id })
       bedrockMounts.value = { ...bedrockMounts.value, [id]: state }
+      if (bedrockMountErrors.value[id]) {
+        const next = { ...bedrockMountErrors.value }
+        delete next[id]
+        bedrockMountErrors.value = next
+      }
       return state
-    } catch {
+    } catch (e) {
+      bedrockMountErrors.value = {
+        ...bedrockMountErrors.value,
+        [id]: (e as Error).message || '读取实例目录失败',
+      }
       return null
     }
   }
@@ -790,6 +813,28 @@ export const useAppStore = defineStore('app', () => {
     return run
   }
 
+  /** 按段比较两个基岩版版本号（1.21.114.1 > 1.21.99.2）。 */
+  function compareBedrockVersion(a: string, b: string): number {
+    const pa = a.split('.').map((n) => Number(n) || 0)
+    const pb = b.split('.').map((n) => Number(n) || 0)
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+      if (d !== 0) return d
+    }
+    return 0
+  }
+
+  /**
+   * 从安装回读的包全名（`Name_Version_Arch_ResourceId_PublisherId`）取包族名
+   * （`Name_PublisherId`）；拿不到时按通道回落到 Minecraft 的两个固定包族。
+   */
+  function packageFamilyFrom(fullName: string, channel: string): string {
+    const parts = (fullName || '').trim().split('_').filter((s) => s !== undefined)
+    if (parts.length >= 5) return `${parts[0]}_${parts[parts.length - 1]}`
+    if (channel === 'preview') return 'Microsoft.MinecraftWindowsBeta_8wekyb3d8bbwe'
+    return 'Microsoft.MinecraftUWP_8wekyb3d8bbwe'
+  }
+
   async function runBedrockJob(version: BedrockVersion) {
     const fileName = `Minecraft-${version.version}-${version.channel}.appx`
     try {
@@ -808,9 +853,24 @@ export const useAppStore = defineStore('app', () => {
           mirrors: info.mirrors ?? [],
         })
         settleDownloadTask(taskId, 'done')
-        await queueBedrockInstall(path)
-        toast.success(`基岩版 ${version.version} 已安装`)
+        // 安装回读的包全名留着，用来推断包族名
+        const fullName = (await queueBedrockInstall(path)) as string | null
         await refreshBedrock()
+        // 装完就把这个版本接成一个独立实例：基岩的「实例」= 一份自己的存档目录，
+        // 没有实例时版本设置 / 文件夹列表读不到任何路径，看起来就像没装上。
+        const family = packageFamilyFrom(fullName ?? '', version.channel)
+        const existing = bedrockInstances.value.find((i) => i.versionId === family)
+        const inst =
+          existing ??
+          (await createBedrockInstance(
+            `${version.channel === 'preview' ? '预览版' : '正式版'} ${version.version}`,
+            family,
+          ))
+        if (inst) {
+          await refreshBedrockMount(inst.id)
+          void refreshBedrockInstances()
+        }
+        toast.success(`基岩版 ${version.version} 已安装`)
       } catch (e) {
         // 用户自己点的「取消这条」：任务已从列表移除，不要再弹一条失败提示
         const msg = (e as Error).message ?? ''
@@ -849,6 +909,12 @@ export const useAppStore = defineStore('app', () => {
   async function installBedrockVersion(version: BedrockVersion) {
     if (version.gdk) {
       toast.warning(`${version.version} 是 GDK（MSIXVC）包，无法离线安装`)
+      return
+    }
+    // 同一个包族只能存在一个版本：本机已装更新版本时，这个旧包装不进去，先拦下来说清楚
+    const newer = bedrockPackages.value.find((p) => compareBedrockVersion(p.version, version.version) > 0)
+    if (newer) {
+      toast.warning(`本机已装 ${newer.version}，先卸载它才能装 ${version.version}`)
       return
     }
     if (bedrockActive.value.includes(version.version) || bedrockQueued.value.includes(version.version)) {
@@ -3679,6 +3745,8 @@ export const useAppStore = defineStore('app', () => {
     bedrockInstances,
     bedrockInstancesLoading,
     bedrockMounts,
+    bedrockMountErrors,
+    bedrockInstallerDir,
     refreshBedrockInstances,
     createBedrockInstance,
     importBedrockPortable,

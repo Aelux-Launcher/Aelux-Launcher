@@ -163,10 +163,91 @@ function goDownload() {
   store.setView('download')
 }
 
+/* ------------------------------ 文件夹 ------------------------------ */
+
+/**
+ * 实例选择页底部的「文件夹」清单：基岩版的存档与内容都藏在商店包的数据目录下，
+ * 想自己放存档 / 资源包 / 皮肤时，得能看见这些路径并且直接打开。
+ * （版本设置页只负责设置当前选中的实例，不再重复这一份清单。）
+ */
+const installerDir = ref('')
+
+/** 当前选中实例的数据挂载状态（没选实例时为空）。 */
+const activeMount = computed(() =>
+  activeInstanceId.value ? store.bedrockMounts[activeInstanceId.value] ?? null : null,
+)
+
+/** 游戏实际读的数据目录：实例挂载优先，其次选中的本机包。 */
+const dataDir = computed(() => {
+  const inst = store.bedrockInstances.find((i) => i.id === activeInstanceId.value)
+  if (inst) {
+    const mount = store.bedrockMounts[inst.id]
+    return mount?.localState ?? ''
+  }
+  const pkg =
+    sortedPackages.value.find((p) => p.packageFamily === activePackageFamily.value) ??
+    sortedPackages.value[0]
+  return pkg?.localState ?? ''
+})
+
+function joinPath(base: string, name: string) {
+  if (!base) return ''
+  return `${base.replace(/[\\/]+$/, '')}\\${name}`
+}
+
+const folderRows = computed(() => {
+  const rows: { label: string; hint: string; path: string }[] = []
+  if (activeMount.value?.instanceDir) {
+    rows.push({
+      label: t('bc.folderInstance'),
+      hint: t('bc.folderInstanceHint'),
+      path: activeMount.value.instanceDir,
+    })
+  }
+  rows.push({
+    label: t('bc.folderData'),
+    hint: t('bc.folderDataHint'),
+    path: dataDir.value,
+  })
+  rows.push({
+    label: t('bc.folderWorlds'),
+    hint: t('bc.folderWorldsHint'),
+    path: joinPath(dataDir.value, 'minecraftWorlds'),
+  })
+  rows.push({
+    label: t('bc.folderGames'),
+    hint: t('bc.folderGamesHint'),
+    path: joinPath(dataDir.value, 'games'),
+  })
+  if (installerDir.value) {
+    rows.push({
+      label: t('bc.folderInstallers'),
+      hint: t('bc.folderInstallersHint'),
+      path: installerDir.value,
+    })
+  }
+  return rows.filter((r) => r.path)
+})
+
+async function openPath(path: string) {
+  try {
+    await call('open_folder_in_explorer', { path })
+  } catch (e) {
+    toast.error(t('bc.openDirFailed', { error: (e as Error).message }))
+  }
+}
+
 onMounted(() => {
   void store.refreshBedrock()
   void store.refreshBedrockInstances()
   for (const inst of store.bedrockInstances) void store.refreshBedrockMount(inst.id)
+  void (async () => {
+    try {
+      installerDir.value = await call<string>('bedrock_installer_dir')
+    } catch {
+      installerDir.value = ''
+    }
+  })()
 })
 </script>
 
@@ -293,6 +374,33 @@ onMounted(() => {
           </div>
         </div>
       </div>
+
+      <!-- 文件夹：存档 / 内容 / 安装包的实际落地位置，能看见也能直接打开 -->
+      <div v-if="folderRows.length" class="version-card version-group open">
+        <div class="version-group-header static">
+          <span>{{ t('bc.folders') }} ({{ folderRows.length }})</span>
+        </div>
+        <div class="version-group-body">
+          <div class="version-group-inner">
+            <div v-for="row in folderRows" :key="row.label" class="list-item">
+              <div class="item-left">
+                <div class="item-icon">
+                  <AlxIcon name="folder" :size="18" />
+                </div>
+                <div class="item-info">
+                  <div class="item-title">{{ row.label }}</div>
+                  <div class="item-desc path-desc" :title="row.path">{{ row.path }}</div>
+                </div>
+              </div>
+              <div class="item-actions" @click.stop>
+                <button type="button" class="item-action" :title="row.hint" @click="openPath(row.path)">
+                  <AlxIcon name="folder" :size="16" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     </template>
   </div>
 </template>
@@ -329,6 +437,17 @@ onMounted(() => {
 }
 .item-action.danger:hover {
   color: #e5484d;
+}
+
+/* 文件夹卡片的标题不可点（没有折叠行为） */
+.version-group-header.static {
+  cursor: default;
+}
+/* 路径一行显示，超出用省略号，title 里给完整路径 */
+.path-desc {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* 「当前使用」胶囊：与 Java 版的运行态徽标同一规格 */

@@ -63,6 +63,11 @@ const mount = computed(() =>
   activeInstance.value ? store.bedrockMounts[activeInstance.value.id] ?? null : null,
 )
 
+/** 读不到挂载状态的原因：界面直接显示，不再无限「获取中」。 */
+const mountError = computed(() =>
+  activeInstance.value ? store.bedrockMountErrors[activeInstance.value.id] ?? '' : '',
+)
+
 /* --------------------------- GDK 便携版实例 --------------------------- */
 
 /** 是不是 GDK 便携实例（直接跑解包目录里的 exe，不绑商店包）。 */
@@ -357,9 +362,21 @@ onMounted(() => {
         <div class="setting-row">
           <div class="setting-label">
             {{ t('bc.instanceDir') }}
-            <div class="setting-desc">{{ mount?.instanceDir || t('bc.loading') }}</div>
+            <div class="setting-desc">
+              {{ mount?.instanceDir || mountError || t('bc.loading') }}
+            </div>
           </div>
-          <button type="button" class="btn-sub" @click="openDir(mount?.instanceDir)">{{ t('bc.openDir') }}</button>
+          <div class="row-buttons">
+            <button
+              v-if="mountError"
+              type="button"
+              class="btn-sub"
+              @click="activeInstance && store.refreshBedrockMount(activeInstance.id)"
+            >
+              重试
+            </button>
+            <button type="button" class="btn-sub" @click="openDir(mount?.instanceDir)">{{ t('bc.openDir') }}</button>
+          </div>
         </div>
       </SettingGroup>
 

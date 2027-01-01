@@ -530,21 +530,52 @@ function showMoreBedrock(key: string) {
 /** 本机已装的版本号集合：列表上直接标「已安装」，不用点进去才知道。 */
 const bedrockInstalled = computed(() => new Set(store.bedrockPackages.map((p) => p.version)))
 
-/** 行内安装按钮文字：同一个按钮换三种说法。 */
+/** 按段比较两个版本号（1.21.114.1 > 1.21.99.2）。 */
+function cmpVersion(a: string, b: string): number {
+  const pa = a.split('.').map((n) => Number(n) || 0)
+  const pb = b.split('.').map((n) => Number(n) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
+
+/** 本机装着的最高版本号：同一个包族只能存在一个版本，旧包装不进去。 */
+const bedrockNewestInstalled = computed(() => {
+  let hi = ''
+  for (const p of store.bedrockPackages) if (!hi || cmpVersion(p.version, hi) > 0) hi = p.version
+  return hi
+})
+
+/** 本机已经装了更新版本 → 这个旧包点了也装不上（Windows 不允许同 identity 共存）。 */
+function bedrockBlockedByNewer(v: BedrockVersion): boolean {
+  return !!bedrockNewestInstalled.value && cmpVersion(bedrockNewestInstalled.value, v.version) > 0
+}
+
+/** 行内安装按钮文字：同一个按钮换四种说法。 */
 function bedrockRowLabel(v: BedrockVersion): string {
   if (store.bedrockActive.includes(v.version)) return '安装中…'
   if (store.bedrockQueued.includes(v.version)) return '排队中…'
+  if (bedrockBlockedByNewer(v)) return '已装更高版本'
   return '下载并安装'
 }
 
 /** 安装按钮的 hover 说明。 */
-function bedrockRowTitle(_v: BedrockVersion): string {
+function bedrockRowTitle(v: BedrockVersion): string {
+  if (bedrockBlockedByNewer(v)) {
+    return `本机已装 ${bedrockNewestInstalled.value}，同一个包族只能有一个版本，先卸载它才能装这个`
+  }
   return '下载 appx 安装包并直接安装'
 }
 
-/** 同一条正在装或排队时按钮置灰，避免重复点。 */
+/** 同一条正在装或排队、或本机已装更高版本时按钮置灰，避免点下去才报错。 */
 function bedrockRowDisabled(v: BedrockVersion): boolean {
-  return store.bedrockActive.includes(v.version) || store.bedrockQueued.includes(v.version)
+  return (
+    store.bedrockActive.includes(v.version) ||
+    store.bedrockQueued.includes(v.version) ||
+    bedrockBlockedByNewer(v)
+  )
 }
 
 /* ------------------- 基岩版社区内容（CurseForge 基岩版游戏 78022） -------------------
