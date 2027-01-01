@@ -176,7 +176,8 @@ pub fn run() {
     }
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_shell::init())
+        // 只留 opener：外部链接/目录都用它打开，shell 插件没有任何调用点，
+        // 去掉能少一份进程启动与命令桥代码（发布体积优先）。
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {

@@ -14,7 +14,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["protocol-asset", "image-png"] }
-tauri-plugin-shell = "2"
+# 只留 opener：打开链接/目录。shell 插件无调用点，已移除（省一份命令桥与进程启动代码）
 tauri-plugin-opener = "2"
 # 原生文件对话框（rfd 直调，见 dialog.rs；绕开 tauri-plugin-dialog 的事件循环投递管线）
 # gtk3：Linux 后端（同步 FileDialog API 需要；Tauri CI 已装 GTK 依赖）
@@ -47,12 +47,17 @@ default = ["dev-path"]
 # 本地开发：cargo tauri dev（源码联调）
 dev-path = ["dep:aelux-core"]
 # 发布打包：cargo tauri build --features release-ffi
-release-ffi = ["dep:libloading"]
+# 显式打开 tauri/custom-protocol：把前端 dist 编进二进制由自定义协议提供。
+# （CLI 会自动加，但我们发布时额外传 --no-default-features 去掉 dev-path 的内核
+#   rlib 冗余，CLI 追加的 feature 会被参数分隔干扰，所以在这里钉死更稳）
+release-ffi = ["dep:libloading", "tauri/custom-protocol"]
 # 发布包 + DevTools（可调试的便捷包）：
 # cargo tauri build --features release-ffi,debug-tools --no-bundle
 debug-tools = ["tauri/devtools"]
 
 [profile.release]
+# 发布体积：LTO + 单 codegen unit + 去符号（实测 opt-level = "s" 在这套
+# tauri/wry 依赖上反而更大，故保持默认 -O3）
 lto = true
 codegen-units = 1
 strip = true
