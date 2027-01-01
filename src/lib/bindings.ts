@@ -177,6 +177,8 @@ export const commands = {
 	bedrockInstanceLaunch: (id: string) => typedError<BedrockMount_Serialize, string>(__TAURI_INVOKE("bedrock_instance_launch", { id })),
 	/**  删除基岩版实例（先摘数据目录联接，有备份就还原）。 */
 	bedrockInstanceDelete: (id: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_instance_delete", { id })),
+	/**  从启动器里移除基岩版实例：只取消登记，目录和存档都留着。 */
+	bedrockInstanceForget: (id: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_instance_forget", { id })),
 	/**  基岩版实例里的内容列表（worlds / resourcepacks / behaviorpacks / mods）。 */
 	bedrockContentList: (instanceId: string, kind: string) => typedError<BedrockContentItem_Serialize[], string>(__TAURI_INVOKE("bedrock_content_list", { instanceId, kind })),
 	/**  按扩展名导入内容包（.mcworld / .mcpack / .mcaddon / .mcmod）。 */
@@ -708,6 +710,18 @@ export type LauncherConfig_Deserialize = {
 	/**  启动游戏前执行的命令（空 = 不执行） */
 	preLaunchCommand?: string,
 	cacheDir?: string,
+	/**  禁用 Java Launch Wrapper（非 GBK 代码页下 Java 18+ 中文参数乱码的垫片） */
+	disableJlw?: boolean,
+	/**  禁用 LWJGL Unsafe Agent（lwjgl 3.4.1 的性能修复） */
+	disableLua?: boolean,
+	/**  跳过启动前的文件完整性检查 */
+	skipFileCheck?: boolean,
+	/**  使用高性能显卡（给 java.exe 登记 Windows 图形首选项） */
+	highPerfGpu?: boolean,
+	/**  正版登录时校验 SSL 证书 */
+	verifySslOnLogin?: boolean,
+	/**  启动游戏前整理内存 */
+	memoryOptimize?: boolean,
 };
 
 /**  启动器全局配置。 */
@@ -744,6 +758,18 @@ export type LauncherConfig_Serialize = {
 	/**  启动游戏前执行的命令（空 = 不执行） */
 	preLaunchCommand: string,
 	cacheDir: string,
+	/**  禁用 Java Launch Wrapper（非 GBK 代码页下 Java 18+ 中文参数乱码的垫片） */
+	disableJlw: boolean,
+	/**  禁用 LWJGL Unsafe Agent（lwjgl 3.4.1 的性能修复） */
+	disableLua: boolean,
+	/**  跳过启动前的文件完整性检查 */
+	skipFileCheck: boolean,
+	/**  使用高性能显卡（给 java.exe 登记 Windows 图形首选项） */
+	highPerfGpu: boolean,
+	/**  正版登录时校验 SSL 证书 */
+	verifySslOnLogin: boolean,
+	/**  启动游戏前整理内存 */
+	memoryOptimize: boolean,
 };
 
 /**  实例内的一件本地内容（Mod / 资源包 / 光影包 / 存档 / 原理图）。 */

@@ -638,6 +638,11 @@ pub fn bedrock_instance_delete(id: String) -> Result<(), CoreError> {
     Ok(())
 }
 
+pub fn bedrock_instance_forget(id: String) -> Result<(), CoreError> {
+    invoke_sync("bedrock.instance_forget", &serde_json::json!({ "id": id }))?;
+    Ok(())
+}
+
 /* ------------------- 基岩版内容（世界 / 资源包 / 模组） ------------------- */
 
 pub fn bedrock_content_list(

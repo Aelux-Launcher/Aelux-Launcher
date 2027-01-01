@@ -56,6 +56,12 @@ const selected = ref<Record<string, boolean>>({})
 const updates = ref<Record<string, ModUpdate>>({})
 const checking = ref(false)
 
+/** 版本设置的高级选项里勾了「禁止更新 Mod」时，检查更新与一键更新都要关掉。 */
+const modUpdateDisabled = computed(() => {
+  const raw = store.instanceSettings?.[props.instance.id] as Record<string, unknown> | undefined
+  return raw?.advanceDisableModUpdate === true
+})
+
 /** 检查 Mod 更新（按文件哈希反查 Modrinth）。 */
 async function checkUpdates() {
   if (checking.value) return
@@ -369,7 +375,13 @@ async function installFromFile() {
     <div class="panel-actions">
       <button type="button" class="btn-sub" @click="openModsFolder">打开文件夹</button>
       <button type="button" class="btn-sub" @click="installFromFile">从文件安装</button>
-      <button type="button" class="btn-sub" :disabled="checking" @click="checkUpdates">
+      <button
+        type="button"
+        class="btn-sub"
+        :disabled="checking || modUpdateDisabled"
+        :title="modUpdateDisabled ? '已在版本设置 → 高级选项里禁止更新 Mod' : ''"
+        @click="checkUpdates"
+      >
         {{ checking ? '检查中…' : '检查更新' }}
       </button>
       <button type="button" class="btn-sub" @click="downloadNewMods">

@@ -998,6 +998,15 @@ pub async fn bedrock_instance_delete(id: String) -> Result<(), String> {
         .map_err(|e| format!("删除基岩版实例失败：{e}"))?
 }
 
+/// 从启动器里移除基岩版实例：只取消登记，目录和存档都留着。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_instance_forget(id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_instance_forget(id))
+        .await
+        .map_err(|e| format!("移除基岩版实例失败：{e}"))?
+}
+
 /// 基岩版实例里的内容列表（worlds / resourcepacks / behaviorpacks / mods）。
 #[tauri::command]
 #[specta::specta]

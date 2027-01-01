@@ -640,6 +640,16 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  /** 只把实例从启动器里移除（不删目录与存档）。 */
+  async function forgetBedrockInstance(id: string) {
+    try {
+      await call('bedrock_instance_forget', { id })
+      await refreshBedrockInstances()
+    } catch (e) {
+      toast.error(`移除基岩版实例失败：${(e as Error).message}`)
+    }
+  }
+
   /** 每个实例的数据目录挂载状态（只读查询，进弹窗时读一次）。 */
   const bedrockMounts = ref<Record<string, BedrockMount>>({})
   /**
@@ -3094,6 +3104,13 @@ export const useAppStore = defineStore('app', () => {
           launcherVisibility: extras.launcherVisibility,
           processPriority: extras.processPriority,
           gcMode: extras.gcMode,
+          disableJlw: extras.disableJlw,
+          disableLua: extras.disableLua,
+          // 文件校验的开关在「版本设置 → 高级选项」里按版本管，全局不设
+          skipFileCheck: false,
+          highPerfGpu: extras.highPerfGpu,
+          verifySslOnLogin: extras.verifySslOnLogin,
+          memoryOptimize: extras.memoryOptimize,
           quickPlay: extras.quickPlay,
           quickPlayTarget:
             extras.quickPlay === 'none' ? '' : (quickPlayTarget.value ?? '').trim(),
@@ -3827,6 +3844,7 @@ export const useAppStore = defineStore('app', () => {
     importBedrockPortable,
     launchBedrockInstance,
     deleteBedrockInstance,
+    forgetBedrockInstance,
     refreshBedrockMount,
     bedrockContent,
     bedrockContentLoading,

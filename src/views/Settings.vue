@@ -116,6 +116,16 @@ function setExtra<K extends keyof SettingsExtras>(key: K, value: SettingsExtras[
   persistExtras()
 }
 
+/** 高级选项末尾的出口：去当前实例的「版本设置」；还没选实例时先去实例选择页。 */
+function goInstanceSetup() {
+  const id = store.selectedInstance?.id
+  if (!id) {
+    void store.routerPush('/select')
+    return
+  }
+  void store.routerPush(`/instance/${id}/setup`)
+}
+
 /**
  * 启动器更新通道：选「跟随当前版本」只是清掉手选标记，选具体通道则记为手选。
  * 这样除非用户主动切换，通道永远跟着本机安装的那个版本走。
@@ -1031,7 +1041,7 @@ async function clearDownloadCache() {
           <div class="setting-label">
             版本隔离
             <div class="setting-desc">
-              存档、模组、资源包都跟着各自版本走，互不串味；单个版本可在版本设置里覆盖
+              存档、模组、资源包都跟着各自版本走；单个版本可在版本设置里覆盖
             </div>
           </div>
           <AlxSelect
@@ -1193,7 +1203,67 @@ async function clearDownloadCache() {
             @update:model-value="(v: string) => setExtra('gcMode', v as SettingsExtras['gcMode'])"
           />
         </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            启动游戏前进行内存优化
+            <div class="setting-desc">启动前把启动器的空闲内存交还系统，刚开机就启动时少卡一下</div>
+          </div>
+          <AlxToggle
+            :model-value="extras.memoryOptimize"
+            @update:model-value="(v: boolean) => setExtra('memoryOptimize', v)"
+          />
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            禁用 Java Launch Wrapper
+            <div class="setting-desc">只在非 GBK 代码页的系统上生效，用于修 Java 18+ 传中文参数乱码</div>
+          </div>
+          <AlxToggle
+            :model-value="extras.disableJlw"
+            @update:model-value="(v: boolean) => setExtra('disableJlw', v)"
+          />
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            禁用 LWJGL Unsafe Agent
+            <div class="setting-desc">只对依赖 lwjgl 3.4.1 的版本生效，用于修它的反射性能问题</div>
+          </div>
+          <AlxToggle
+            :model-value="extras.disableLua"
+            @update:model-value="(v: boolean) => setExtra('disableLua', v)"
+          />
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            使用高性能显卡
+            <div class="setting-desc">把 java.exe 登记进 Windows 图形首选项，双显卡机器上不走核显</div>
+          </div>
+          <AlxToggle
+            :model-value="extras.highPerfGpu"
+            @update:model-value="(v: boolean) => setExtra('highPerfGpu', v)"
+          />
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            在正版登录时验证 SSL 证书
+            <div class="setting-desc">关掉后登录请求不校验证书链，只给本地代理或抓包调试用</div>
+          </div>
+          <AlxToggle
+            :model-value="extras.verifySslOnLogin"
+            @update:model-value="(v: boolean) => setExtra('verifySslOnLogin', v)"
+          />
+        </div>
       </SettingGroup>
+
+      <!-- 这一组管的是所有版本通用的启动行为，单版本的设置去对应版本里改 -->
+      <div class="setting-actions">
+        <button type="button" class="btn-download" @click="goInstanceSetup">版本独立设置</button>
+      </div>
     </template>
 
     <!-- ==================== Java 运行环境管理 ==================== -->

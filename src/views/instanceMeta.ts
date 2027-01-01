@@ -44,6 +44,16 @@ export interface InstanceSettings {
   advanceRun: string
   /** 内存管理（GC 策略） */
   advanceGc: 'follow' | 'g1' | 'zgc' | 'generationalZgc' | 'tunedG1' | 'custom'
+  /** 启动前整理内存（follow 跟随全局 / on 开启 / off 关闭） */
+  advanceMemoryOptimize: 'follow' | 'on' | 'off'
+  /** 禁止更新 Mod：模组管理页的「检查更新」入口按此关掉 */
+  advanceDisableModUpdate: boolean
+  /** 关闭文件校验：跳过启动前的 classpath / natives 完整性检查 */
+  advanceSkipFileCheck: boolean
+  /** 禁用 Java Launch Wrapper */
+  advanceDisableJLW: boolean
+  /** 禁用 LWJGL Unsafe Agent */
+  advanceDisableLUA: boolean
   /** 版本隔离：follow 跟随全局 / on 强制隔离 / off 强制共用存档与 mods */
   isolation: 'follow' | 'on' | 'off'
 }
@@ -62,6 +72,11 @@ export const DEFAULT_INSTANCE_SETTINGS: InstanceSettings = {
   advanceGame: '',
   advanceRun: '',
   advanceGc: 'follow',
+  advanceMemoryOptimize: 'follow',
+  advanceDisableModUpdate: false,
+  advanceSkipFileCheck: false,
+  advanceDisableJLW: false,
+  advanceDisableLUA: false,
   isolation: 'follow',
 }
 

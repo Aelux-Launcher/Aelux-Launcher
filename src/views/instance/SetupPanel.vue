@@ -15,6 +15,7 @@ import { confirmDialog } from '../../lib/dialog'
 import type { GameInstance } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
 import AlxSelect from '../../components/AlxSelect.vue'
+import AlxToggle from '../../components/AlxToggle.vue'
 import SettingGroup from '../../components/SettingGroup.vue'
 import { clampMemoryMb } from '../SettingsModel'
 import {
@@ -50,10 +51,18 @@ const JAVA_MODE_OPTIONS = [
   { value: 'custom', label: '自定义' },
 ]
 
-/** 内存分配方式（内核只区分「跟随全局」与「自定义」）。 */
+/** 内存分配方式（内核区分「跟随全局 / 自动配置 / 自定义」）。 */
 const RAM_TYPE_OPTIONS: { value: InstanceSettings['ramType']; label: string }[] = [
   { value: 'follow', label: '跟随全局设置' },
+  { value: 'auto', label: '自动配置' },
   { value: 'custom', label: '自定义' },
+]
+
+/** 启动前内存优化。 */
+const MEMORY_OPTIMIZE_OPTIONS: { value: InstanceSettings['advanceMemoryOptimize']; label: string }[] = [
+  { value: 'follow', label: '跟随全局设置' },
+  { value: 'on', label: '开启' },
+  { value: 'off', label: '关闭' },
 ]
 
 /** 内存管理（GC）。 */
@@ -66,12 +75,31 @@ const GC_OPTIONS = [
   { value: 'custom', label: '自定义' },
 ]
 
-/** 全局登录方式 → 中文名（版本设置里只做说明，切换入口在侧栏账号区）。 */const LOGIN_MODE_LABEL: Record<string, string> = {
+/** 登录方式：本版本可覆盖全局账号的登录方式。 */
+const LOGIN_MODE_OPTIONS: { value: InstanceSettings['serverLogin']; label: string }[] = [
+  { value: 'follow', label: '跟随全局设置' },
+  { value: 'both', label: '正版登录或离线登录' },
+  { value: 'official', label: '仅正版登录' },
+  { value: 'offline', label: '仅离线登录' },
+  { value: 'nide', label: '第三方登录：统一通行证' },
+  { value: 'authlib', label: '第三方登录：Authlib Injector / LittleSkin' },
+]
+
+/** 全局当前的登录方式（跟随全局时写清楚跟着走的是哪个）。 */
+const GLOBAL_LOGIN_LABEL: Record<string, string> = {
   official: '正版验证',
   third: '第三方登录（Authlib Injector）',
   offline: '离线模式',
 }
-const loginModeText = computed(() => LOGIN_MODE_LABEL[store.loginMode] ?? '正版验证')
+
+const loginModeDesc = computed(() => {
+  const value = props.settings.serverLogin
+  if (value === 'follow') {
+    return `跟随全局设置（当前：${GLOBAL_LOGIN_LABEL[store.loginMode] ?? '正版验证'}）`
+  }
+  const hit = LOGIN_MODE_OPTIONS.find((o) => o.value === value)
+  return hit ? `本版本固定使用：${hit.label}` : ''
+})
 
 /** 版本隔离：单版本可「跟随全局 / 强制开启 / 强制关闭」。 */
 const ISOLATION_OPTIONS = [
@@ -123,10 +151,18 @@ const javaListOptions = computed(() => [
   ...jres.value.map((j) => ({ value: j.path, label: `Java ${j.major} (${j.version})` })),
 ])
 
-/** 实际分配给游戏的堆内存（GB）：自定义取实例值，其余跟随全局设置。 */
+/** 「自动配置」的堆大小（MB）：与内核同一套规则——物理内存一半，夹在 1–8 GB。 */
+const autoRamMb = computed(() => {
+  const total = totalMemoryMb.value
+  if (total <= 0) return store.settings.memoryMb
+  return Math.min(8192, Math.max(1024, Math.floor(total / 2)))
+})
+
+/** 实际分配给游戏的堆内存（GB）：自定义取实例值，自动按本机内存算，其余跟随全局。 */
 const assignedMemoryGb = computed(() => {
-  const mb =
-    props.settings.ramType === 'custom' ? props.settings.ramCustomMb : store.settings.memoryMb
+  let mb = store.settings.memoryMb
+  if (props.settings.ramType === 'custom') mb = props.settings.ramCustomMb
+  else if (props.settings.ramType === 'auto') mb = autoRamMb.value
   return (Math.max(128, mb) / 1024).toFixed(1)
 })
 
@@ -313,7 +349,7 @@ watch(
         </div>
       </div>
       <AlxSelect
-        :model-value="settings.ramType === 'custom' ? 'custom' : 'follow'"
+        :model-value="settings.ramType"
         :options="RAM_TYPE_OPTIONS"
         @update:model-value="(v: string) => patch({ ramType: v as InstanceSettings['ramType'] })"
       />
@@ -339,10 +375,36 @@ watch(
       <div class="setting-label">游戏分配内存</div>
       <span class="item-meta">{{ assignedMemoryGb }} GB</span>
     </div>
+    <div class="setting-row">
+      <div class="setting-label">
+        启动游戏前进行内存优化
+        <div class="setting-desc">启动前整理一次本机可用内存，减少刚开机就启动时的卡顿</div>
+      </div>
+      <AlxSelect
+        :model-value="settings.advanceMemoryOptimize"
+        :options="MEMORY_OPTIMIZE_OPTIONS"
+        @update:model-value="
+          (v: string) => patch({ advanceMemoryOptimize: v as InstanceSettings['advanceMemoryOptimize'] })
+        "
+      />
+    </div>
   </SettingGroup>
 
   <!-- ---------------------- 服务器 ---------------------- -->
   <SettingGroup title="服务器" :collapsible="false">
+    <div class="setting-row">
+      <div class="setting-label">
+        登录方式
+        <div class="setting-desc">{{ loginModeDesc }}</div>
+      </div>
+      <AlxSelect
+        :model-value="settings.serverLogin"
+        :options="LOGIN_MODE_OPTIONS"
+        @update:model-value="
+          (v: string) => patch({ serverLogin: v as InstanceSettings['serverLogin'] })
+        "
+      />
+    </div>
     <div class="setting-row">
       <div class="setting-label">
         自动进入服务器
@@ -354,13 +416,6 @@ watch(
         placeholder="例如：127.0.0.1:25565"
         @change="onTextInput('serverAutoEnter', $event)"
       />
-    </div>
-    <div class="setting-row">
-      <div class="setting-label">
-        登录方式
-        <div class="setting-desc">本启动器的登录方式由全局账号统一管理</div>
-      </div>
-      <span class="item-meta">{{ loginModeText }}</span>
     </div>
   </SettingGroup>
 
@@ -410,6 +465,46 @@ watch(
         :model-value="settings.advanceGc"
         :options="GC_OPTIONS"
         @update:model-value="(v: string) => patch({ advanceGc: v as InstanceSettings['advanceGc'] })"
+      />
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">
+        禁止更新 Mod
+        <div class="setting-desc">模组管理页的「检查更新」按钮按此关掉，别的实例不受影响</div>
+      </div>
+      <AlxToggle
+        :model-value="settings.advanceDisableModUpdate"
+        @update:model-value="(v: boolean) => patch({ advanceDisableModUpdate: v })"
+      />
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">
+        关闭文件校验
+        <div class="setting-desc">跳过启动前的 jar 与 natives 完整性检查，缺文件时改由 JVM 自己报错</div>
+      </div>
+      <AlxToggle
+        :model-value="settings.advanceSkipFileCheck"
+        @update:model-value="(v: boolean) => patch({ advanceSkipFileCheck: v })"
+      />
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">
+        禁用 Java Launch Wrapper
+        <div class="setting-desc">只在非 GBK 代码页的系统上生效，用于修 Java 18+ 传中文参数乱码</div>
+      </div>
+      <AlxToggle
+        :model-value="settings.advanceDisableJLW"
+        @update:model-value="(v: boolean) => patch({ advanceDisableJLW: v })"
+      />
+    </div>
+    <div class="setting-row">
+      <div class="setting-label">
+        禁用 LWJGL Unsafe Agent
+        <div class="setting-desc">只对依赖 lwjgl 3.4.1 的版本生效</div>
+      </div>
+      <AlxToggle
+        :model-value="settings.advanceDisableLUA"
+        @update:model-value="(v: boolean) => patch({ advanceDisableLUA: v })"
       />
     </div>
   </SettingGroup>

@@ -108,6 +108,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::bedrock_instance_status,
         commands::bedrock_instance_launch,
         commands::bedrock_instance_delete,
+        commands::bedrock_instance_forget,
         commands::bedrock_content_list,
         commands::bedrock_content_import,
         commands::bedrock_content_delete,

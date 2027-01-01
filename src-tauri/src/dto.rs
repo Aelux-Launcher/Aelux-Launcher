@@ -135,6 +135,18 @@ pub struct LauncherConfig {
     /// 启动游戏前执行的命令（空 = 不执行）
     pub pre_launch_command: String,
     pub cache_dir: String,
+    /// 禁用 Java Launch Wrapper（非 GBK 代码页下 Java 18+ 中文参数乱码的垫片）
+    pub disable_jlw: bool,
+    /// 禁用 LWJGL Unsafe Agent（lwjgl 3.4.1 的性能修复）
+    pub disable_lua: bool,
+    /// 跳过启动前的文件完整性检查
+    pub skip_file_check: bool,
+    /// 使用高性能显卡（给 java.exe 登记 Windows 图形首选项）
+    pub high_perf_gpu: bool,
+    /// 正版登录时校验 SSL 证书
+    pub verify_ssl_on_login: bool,
+    /// 启动游戏前整理内存
+    pub memory_optimize: bool,
 }
 
 impl Default for LauncherConfig {
@@ -163,6 +175,12 @@ impl Default for LauncherConfig {
             game_info: String::new(),
             pre_launch_command: String::new(),
             cache_dir: String::new(),
+            disable_jlw: false,
+            disable_lua: false,
+            skip_file_check: false,
+            high_perf_gpu: true,
+            verify_ssl_on_login: true,
+            memory_optimize: false,
         }
     }
 }

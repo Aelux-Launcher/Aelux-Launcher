@@ -468,6 +468,12 @@ pub fn bedrock_instance_delete(id: String) -> Result<(), CoreError> {
         .map_err(|e| e.to_string())
 }
 
+pub fn bedrock_instance_forget(id: String) -> Result<(), CoreError> {
+    core()
+        .bedrock_instance_forget(&id)
+        .map_err(|e| e.to_string())
+}
+
 /* ------------------- 基岩版内容（世界 / 资源包 / 模组） ------------------- */
 
 pub fn bedrock_content_list(

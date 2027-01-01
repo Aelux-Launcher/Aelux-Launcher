@@ -134,6 +134,16 @@ export interface SettingsExtras {
   gameArgs: string
   /** 内存管理（垃圾回收器） */
   gcMode: GcMode
+  /** 禁用 Java Launch Wrapper（非 GBK 代码页上 Java 18+ 中文参数乱码的垫片） */
+  disableJlw: boolean
+  /** 禁用 LWJGL Unsafe Agent（lwjgl 3.4.1 的性能修复） */
+  disableLua: boolean
+  /** 使用高性能显卡：给 java.exe 登记 Windows 图形首选项 */
+  highPerfGpu: boolean
+  /** 正版登录时校验 SSL 证书 */
+  verifySslOnLogin: boolean
+  /** 启动游戏前整理内存 */
+  memoryOptimize: boolean
 }
 
 /** 界面层默认值（模块内使用；视图经 readExtras 间接取得）。 */
@@ -179,9 +189,23 @@ const DEFAULT_EXTRAS: SettingsExtras = {
   windowHeight: 480,
   quickPlay: 'none',
   presetName: '预设1',
-  jvmArgs: '',
+  jvmArgs: [
+    // 默认就带上的四条：都是「让崩溃日志能看懂 / 让老 Forge 能装」的常识项，
+    // 内核按数组逐条拼进命令行，用户在上面继续加自己的参数即可。
+    '-XX:-OmitStackTraceInFastThrow',
+    '-Djdk.lang.Process.allowAmbiguousCommands=True',
+    '-Dfml.ignoreInvalidMinecraftCertificates=True',
+    '-Dfml.ignorePatchDiscrepancies=True',
+  ].join('\n'),
   gameArgs: '',
-  gcMode: 'none',
+  // 缺省走标准 G1GC：现代 JVM 的通用选择，不像 ZGC 那样挑版本
+  gcMode: 'g1',
+  // 两个垫片默认都启用（勾选的是「禁用」，所以缺省 false）
+  disableJlw: false,
+  disableLua: false,
+  highPerfGpu: true,
+  verifySslOnLogin: true,
+  memoryOptimize: false,
 }
 
 /* ============================== 选项表 ============================== */
@@ -386,6 +410,11 @@ export function readExtras(raw: unknown): SettingsExtras {
   if (typeof obj.jvmArgs === 'string') out.jvmArgs = obj.jvmArgs
   if (typeof obj.gameArgs === 'string') out.gameArgs = obj.gameArgs
   out.gcMode = pick(obj.gcMode, GC_MODE_VALUES, out.gcMode)
+  if (typeof obj.disableJlw === 'boolean') out.disableJlw = obj.disableJlw
+  if (typeof obj.disableLua === 'boolean') out.disableLua = obj.disableLua
+  if (typeof obj.highPerfGpu === 'boolean') out.highPerfGpu = obj.highPerfGpu
+  if (typeof obj.verifySslOnLogin === 'boolean') out.verifySslOnLogin = obj.verifySslOnLogin
+  if (typeof obj.memoryOptimize === 'boolean') out.memoryOptimize = obj.memoryOptimize
   return out
 }
 

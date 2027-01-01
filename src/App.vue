@@ -300,6 +300,8 @@ onMounted(() => {
   const boot = store.init().then(() => {
     // 设置是异步读盘/读内核的，读完再应用一次真实偏好
     applyLauncherLanguage(readExtras(store.settings).launcherLanguage)
+    // 支持正版提示：等公告先排完队，再按启动次数 + 随机决定这次弹不弹
+    void maybeShowPiracyHint()
     // 启动时恢复窗口图标：预设图标只存名字，老配置里也可能还是文件路径
     const icon = readExtras(store.settings).iconPath
     if (isTauri && icon) {
@@ -389,6 +391,64 @@ const announceBlocks = computed(() => parseAnnounceBody(announcement.value?.body
 /** 更新说明与公告同格式（同一份 release-notes），一起按条目渲染。 */
 const updateNoteBlocks = computed(() => parseAnnounceBody(store.updateInfo?.entry.notes ?? ''))
 const showPreviewTip = ref(true)
+
+/* ---------------------- 支持正版提示（启动次数 + 随机） ----------------------
+ * 不按固定次数弹，也不每次启动都弹：满 5 次才开始有资格，且两次之间至少隔 8 次，
+ * 命中概率 35%，命中后才会真正弹一次。这样既提醒得到，又不烦人。 */
+const piracyHintOpen = ref(false)
+const PIRACY_COUNT_KEY = 'launcher-launch-count'
+const PIRACY_SHOWN_KEY = 'piracy-hint-at'
+const PIRACY_MIN_LAUNCHES = 5
+const PIRACY_GAP = 8
+const PIRACY_CHANCE = 0.35
+
+async function readKv(key: string): Promise<string> {
+  try {
+    return (await call<string | null>('kv_get', { key })) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+async function writeKv(key: string, value: string) {
+  try {
+    await call('kv_set', { key, value })
+  } catch {
+    /* 记忆写不进去就退化成每次都可能弹，不影响其它功能 */
+  }
+}
+
+async function maybeShowPiracyHint() {
+  // 公告弹窗优先：同时有公告时先让公告走完，正版提示留到下次
+  if (!isTauri) return
+  const count = Number(await readKv(PIRACY_COUNT_KEY) || '0') + 1
+  await writeKv(PIRACY_COUNT_KEY, String(count))
+  if (count < PIRACY_MIN_LAUNCHES) return
+  const last = Number(await readKv(PIRACY_SHOWN_KEY) || '0')
+  if (count - last < PIRACY_GAP) return
+  if (Math.random() > PIRACY_CHANCE) return
+  // 公告弹窗优先：同时有公告时先让公告走完，正版提示留到下次
+  if (store.pendingAnnouncements.length > 0) return
+  piracyHintOpen.value = true
+}
+
+/** 记下「这次已经提示过」，再关弹窗。 */
+async function closePiracyHint() {
+  piracyHintOpen.value = false
+  await writeKv(PIRACY_SHOWN_KEY, await readKv(PIRACY_COUNT_KEY) || '0')
+}
+
+/** 支持正版：打开官方商店页（外链交给系统浏览器）。 */
+async function openMinecraftStore() {
+  await closePiracyHint()
+  try {
+    await call('open_external', {
+      url: 'https://www.minecraft.net/zh-hans/store/minecraft-java-bedrock-edition-pc',
+    })
+  } catch (e) {
+    toast.error(`打开商店页失败：${(e as Error).message}`)
+  }
+}
 
 /** 更新弹窗副标题：包大小 · 发布日期 · 来源，缺哪个就不显示哪个。 */
 const updateMeta = computed(() => {
@@ -530,6 +590,24 @@ async function openCrashFolder() {
         >
           知道了
         </button>
+      </template>
+    </AlxModal>
+
+    <!-- 支持正版提示（启动次数 + 随机触发，不是每次启动都弹） -->
+    <AlxModal :open="piracyHintOpen" title="支持正版，联机不折腾" @close="closePiracyHint()">
+      <div class="announce-body">
+        <p class="announce-p">
+          现在用的是正版账号吗？正版账号才能进正版验证服务器，皮肤和名字在联机时也能正常显示。
+        </p>
+        <ul class="announce-list">
+          <li>正版账号可以直连正版验证服务器，不用外置登录或改 hosts</li>
+          <li>买一份正版，等于支持这个游戏继续更新下去</li>
+        </ul>
+        <p class="announce-p">已经在用正版的话点「下次一定」就好，这条提示不会频繁出现。</p>
+      </div>
+      <template #actions>
+        <button type="button" class="btn-sub" @click="closePiracyHint()">下次一定</button>
+        <button type="button" class="btn-download" @click="openMinecraftStore()">支持正版</button>
       </template>
     </AlxModal>
 

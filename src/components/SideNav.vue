@@ -444,9 +444,154 @@ async function openBedrockDir(path: string) {
   }
 }
 
-function openBedrockDirMenu(path: string) {
+/* ----- 基岩版文件夹卡：一张卡 = 一批实例实际所在的目录 ----- */
+
+type BedrockFolderCard = {
+  key: string
+  name: string
+  path: string
+  instanceIds: string[]
+}
+
+/** 路径归一（大小写与斜杠都不敏感），用来判断两个实例是不是同一个目录下的。 */
+function normPath(p: string): string {
+  return p.replace(/[\\/]+/g, '\\').replace(/\\+$/, '').toLowerCase()
+}
+
+/** 用户改过的文件夹显示名（只改启动器里显示，不动磁盘目录）。 */
+const bedrockFolderNames = ref<Record<string, string>>({})
+
+/**
+ * 文件夹卡列表：本地实例目录一张 + 每个外部目录（比如别的启动器的 Instances）各一张，
+ * 按名字 a–z 排。外部目录是靠实例登记的实际路径反推出来的，不做目录扫描。
+ */
+const bedrockFolders = computed<BedrockFolderCard[]>(() => {
+  const root = bedrockInstancesRoot.value
+  const cards = new Map<string, BedrockFolderCard>()
+  if (root) {
+    cards.set(normPath(root), {
+      key: normPath(root),
+      name: t('bedrock.instancesFolder'),
+      path: root,
+      instanceIds: [],
+    })
+  }
+  for (const inst of store.bedrockInstances) {
+    const dir = store.bedrockMounts[inst.id]?.instanceDir ?? ''
+    const parent = dir ? dir.replace(/[\\/][^\\/]+$/, '') : root
+    if (!parent) continue
+    const key = normPath(parent)
+    const card =
+      cards.get(key) ??
+      ({
+        key,
+        // 外部目录用末两段当名字，比只显示最后一级（可能全叫 Instances）更好认
+        name: parent.split(/[\\/]/).filter(Boolean).slice(-2).join('\\'),
+        path: parent,
+        instanceIds: [],
+      } satisfies BedrockFolderCard)
+    card.instanceIds.push(inst.id)
+    cards.set(key, card)
+  }
+  const list = [...cards.values()]
+  for (const card of list) {
+    const custom = bedrockFolderNames.value[card.key]
+    if (custom) card.name = custom
+  }
+  return list.sort((a, b) => a.name.localeCompare(b.name, 'zh-Hans-CN', { numeric: true }))
+})
+
+/** 读回改过的显示名（一个键存一份映射）。 */
+async function loadBedrockFolderNames() {
+  try {
+    const raw = await call<string | null>('kv_get', { key: 'bedrock-folder-names' })
+    if (!raw) return
+    const parsed = JSON.parse(raw) as Record<string, string>
+    if (parsed && typeof parsed === 'object') bedrockFolderNames.value = parsed
+  } catch {
+    /* 没存过就当空 */
+  }
+}
+
+async function saveBedrockFolderName(key: string, name: string) {
+  const next = { ...bedrockFolderNames.value }
+  if (name.trim()) next[key] = name.trim()
+  else delete next[key]
+  bedrockFolderNames.value = next
+  try {
+    await call('kv_set', { key: 'bedrock-folder-names', value: JSON.stringify(next) })
+  } catch (e) {
+    toast.error(`保存文件夹名称失败：${(e as Error).message}`)
+  }
+}
+
+/** 文件夹卡动作：刷新 / 打开 / 重命名 / 移除（不删文件）/ 删除（连文件一起删）。 */
+async function bedrockFolderAction(
+  action: 'open' | 'refresh' | 'rename' | 'forget' | 'delete',
+  card: BedrockFolderCard,
+) {
   folderMenuId.value = null
-  void openBedrockDir(path)
+
+  if (action === 'open') {
+    await openBedrockDir(card.path)
+    return
+  }
+
+  if (action === 'refresh') {
+    if (refreshingFolderId.value) return
+    refreshingFolderId.value = card.key
+    const started = performance.now()
+    try {
+      await store.refreshBedrock()
+      await store.refreshBedrockInstances()
+      for (const id of card.instanceIds) await store.refreshBedrockMount(id)
+    } catch (e) {
+      toast.error(`刷新失败：${(e as Error).message}`)
+    } finally {
+      const remain = 600 - (performance.now() - started)
+      if (remain > 0) await new Promise((resolve) => setTimeout(resolve, remain))
+      refreshingFolderId.value = null
+    }
+    return
+  }
+
+  if (action === 'rename') {
+    const r = await promptDialog({
+      title: '重命名文件夹',
+      message: '只改启动器里显示的名称，磁盘目录不受影响。',
+      fields: [{ key: 'name', label: '文件夹名称', value: card.name, placeholder: '例如 我的基岩实例' }],
+      confirmText: '保存',
+    })
+    if (!r) return
+    await saveBedrockFolderName(card.key, r.name ?? '')
+    return
+  }
+
+  if (card.instanceIds.length === 0) {
+    toast.info('这个文件夹里还没有实例')
+    return
+  }
+
+  if (action === 'forget') {
+    const ok = await confirmDialog({
+      title: t('bedrock.forgetFolderTitle'),
+      message: t('bedrock.forgetFolderMessage', { name: card.name, n: card.instanceIds.length }),
+      confirmText: t('bedrock.forgetFolder'),
+      danger: true,
+    })
+    if (!ok) return
+    for (const id of card.instanceIds) await store.forgetBedrockInstance(id)
+    return
+  }
+
+  const ok = await confirmDialog({
+    title: t('bedrock.deleteFolderTitle'),
+    message: t('bedrock.deleteFolderMessage', { name: card.name, n: card.instanceIds.length }),
+    confirmText: t('bedrock.deleteFolder'),
+    danger: true,
+  })
+  if (!ok) return
+  for (const id of card.instanceIds) await store.deleteBedrockInstance(id)
 }
 
 /** 导入已解包的 GDK 目录（目录里有 Minecraft.Windows.exe 就行）。 */
@@ -479,6 +624,7 @@ watch(
     for (const inst of store.bedrockInstances) {
       if (!store.bedrockMounts[inst.id]) void store.refreshBedrockMount(inst.id)
     }
+    void loadBedrockFolderNames()
   },
   { immediate: true },
 )
@@ -949,29 +1095,50 @@ function selectFolder(f: StoredFolder) {
       <div v-else-if="sidePanelKind === 'bedrockSelect'" class="folder-panel">
         <div class="folder-section-title">{{ t('bedrock.folderList') }}</div>
 
-        <div class="folder-card">
+        <div v-for="card in bedrockFolders" :key="card.key" class="folder-card">
           <div class="folder-head">
-            <span class="folder-name">{{ t('bedrock.instancesFolder') }}</span>
+            <span class="folder-name" :title="card.path">{{ card.name }}</span>
             <button
               type="button"
               class="icon-btn"
               :title="t('bedrock.folderMenu')"
-              @click.stop="toggleFolderMenu('bc:root')"
+              @click.stop="toggleFolderMenu(card.key)"
             >
               <AlxIcon name="settings" :size="15" />
             </button>
           </div>
-          <div class="folder-path bc-root-path" :title="bedrockInstancesRoot">
-            <span class="bc-root-dir">{{ bedrockInstancesRoot || t('bedrock.dirLoading') }}</span>
-            <span v-if="store.bedrockInstances.length" class="bc-folder-count">
-              {{ t('bedrock.instanceCount', { n: store.bedrockInstances.length }) }}
+          <div class="folder-path bc-root-path" :title="card.path">
+            <span class="bc-root-dir">{{ card.path || t('bedrock.dirLoading') }}</span>
+            <span v-if="card.instanceIds.length" class="bc-folder-count">
+              {{ t('bedrock.instanceCount', { n: card.instanceIds.length }) }}
             </span>
           </div>
 
           <!-- 文件夹菜单（点击别处自动收起） -->
-          <div v-if="folderMenuId === 'bc:root'" class="folder-menu" @click.stop>
-            <button type="button" @click="openBedrockDirMenu(bedrockInstancesRoot)">
+          <div v-if="folderMenuId === card.key" class="folder-menu" @click.stop>
+            <button type="button" @click="bedrockFolderAction('refresh', card)">
+              {{ t('bedrock.refreshFolder') }}
+            </button>
+            <button type="button" @click="bedrockFolderAction('open', card)">
               {{ t('bedrock.openFolder') }}
+            </button>
+            <button type="button" @click="bedrockFolderAction('rename', card)">
+              {{ t('bedrock.renameFolder') }}
+            </button>
+            <button
+              type="button"
+              :title="t('bedrock.forgetFolderSub')"
+              @click="bedrockFolderAction('forget', card)"
+            >
+              {{ t('bedrock.forgetFolder') }}
+            </button>
+            <button
+              type="button"
+              class="danger"
+              :title="t('bedrock.deleteFolderSub')"
+              @click="bedrockFolderAction('delete', card)"
+            >
+              {{ t('bedrock.deleteFolder') }}
             </button>
           </div>
         </div>
