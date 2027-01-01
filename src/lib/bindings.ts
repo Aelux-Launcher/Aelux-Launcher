@@ -106,6 +106,14 @@ export const commands = {
 	terracottaLog: (lines: number | null) => typedError<string, string>(__TAURI_INVOKE("terracotta_log", { lines })),
 	/**  打开陶瓦组件目录。 */
 	terracottaOpenDir: () => typedError<null, string>(__TAURI_INVOKE("terracotta_open_dir")),
+	/**
+	 *  删除已就位的联机组件（整个安装目录）。
+	 * 
+	 *  三个组件各自是一个独立目录（`easytier` / `frp` / `terracotta`），只认
+	 *  `*_status` 报出来的 `dir`，不自己拼路径。进程还在跑时 Windows 会锁住 exe，
+	 *  删除会失败——这时报「可能正在运行」，让用户先停再删，不做强制 kill。
+	 */
+	onlineComponentRemove: (kind: string) => typedError<null, string>(__TAURI_INVOKE("online_component_remove", { kind })),
 	loaderVersions: (loader: string, mcVersion: string) => typedError<string[], string>(__TAURI_INVOKE("loader_versions", { loader, mcVersion })),
 	modApiVersions: (api: string, mcVersion: string) => typedError<string[], string>(__TAURI_INVOKE("mod_api_versions", { api, mcVersion })),
 	authStartDeviceFlow: () => typedError<DeviceCodeSession, string>(__TAURI_INVOKE("auth_start_device_flow")),
@@ -132,6 +140,13 @@ export const commands = {
 	clearCache: () => typedError<number, string>(__TAURI_INVOKE("clear_cache")),
 	/**  用本地 PNG 设置窗口图标（自定义启动器图标）。 */
 	setWindowIcon: (path: string) => typedError<null, string>(__TAURI_INVOKE("set_window_icon", { path })),
+	/**
+	 *  用内置预设图标换窗口图标（空串 = 恢复默认 Aelux 图标）。
+	 * 
+	 *  预设图在编译期嵌进二进制，界面只传名字：不依赖资源被装到哪个目录，
+	 *  也不会出现「换台机器预设图丢了」。
+	 */
+	setWindowIconPreset: (name: string) => typedError<null, string>(__TAURI_INVOKE("set_window_icon_preset", { name })),
 	/**
 	 *  扫描本机 Java 运行时。
 	 * 
