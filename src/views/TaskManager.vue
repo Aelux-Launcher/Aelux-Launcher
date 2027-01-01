@@ -143,6 +143,9 @@ function clearQueue() {
       <button type="button" class="btn-download" @click="store.setView('download')">
         返回下载页重试
       </button>
+      <button type="button" class="btn-download btn-ghost" @click="store.clearDownloadResult()">
+        清除
+      </button>
     </div>
 
     <!-- 空态：安装刚开始时任务清单还没生成，先显示准备中 -->
@@ -222,6 +225,16 @@ function clearQueue() {
               <AlxIcon v-else name="more-horizontal" :size="14" />
             </span>
             <span class="task-step-name" :title="t.name">{{ t.name }}</span>
+            <!-- 单个任务取消：只对还在跑/排队的行显示，hover 整行才显形 -->
+            <button
+              v-if="t.status === 'downloading' || t.status === 'pending'"
+              type="button"
+              class="task-step-cancel"
+              :title="`取消这个任务：${t.name}`"
+              @click.stop="store.cancelTask(t.id)"
+            >
+              <AlxIcon name="x" :size="12" />
+            </button>
           </div>
         </div>
 

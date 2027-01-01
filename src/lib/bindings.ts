@@ -193,6 +193,8 @@ export const commands = {
 	installInstance: (id: string) => typedError<InstallResult_Serialize, string>(__TAURI_INVOKE("install_instance", { id })),
 	setInstanceLoader: (id: string, loader: string, loaderVersion: string | null) => typedError<InstallResult_Serialize, string>(__TAURI_INVOKE("set_instance_loader", { id, loader, loaderVersion })),
 	cancelDownload: () => typedError<null, string>(__TAURI_INVOKE("cancel_download")),
+	/**  取消下载任务里的某一组（任务页单个文件后面的「取消」）。 */
+	cancelTask: (taskId: string) => typedError<null, string>(__TAURI_INVOKE("cancel_task", { taskId })),
 	launchInstance: (id: string) => typedError<LaunchOutcome, string>(__TAURI_INVOKE("launch_instance", { id })),
 	killInstance: (id: string) => __TAURI_INVOKE<boolean>("kill_instance", { id }),
 	cancelLaunch: (id: string) => __TAURI_INVOKE<boolean>("cancel_launch", { id }),

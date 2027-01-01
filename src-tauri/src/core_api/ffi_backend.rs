@@ -894,6 +894,15 @@ pub fn cancel_download() -> Result<(), CoreError> {
     invoke_sync("downloads.cancel", &Value::Null).map(|_| ())
 }
 
+/// 取消下载任务里的某一组（任务页单个任务后面的「取消」）。
+pub fn cancel_task(task_id: String) -> Result<(), CoreError> {
+    invoke_sync(
+        "downloads.cancel_task",
+        &serde_json::json!({ "taskId": task_id }),
+    )
+    .map(|_| ())
+}
+
 pub async fn launch_instance(id: String) -> Result<LaunchOutcome, CoreError> {
     let value = invoke("launch.start", &serde_json::json!({ "id": id })).await?;
     serde_json::from_value(value).map_err(|e| e.to_string())

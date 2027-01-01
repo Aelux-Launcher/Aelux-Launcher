@@ -802,6 +802,11 @@ pub fn cancel_download() -> Result<(), CoreError> {
     Ok(())
 }
 
+pub fn cancel_task(task_id: String) -> Result<(), CoreError> {
+    core().cancel_task(&task_id);
+    Ok(())
+}
+
 pub async fn install_java(major: u32, vendor: Option<String>) -> Result<JavaInstallResult, CoreError> {
     let result = core()
         .install_java(major, vendor)

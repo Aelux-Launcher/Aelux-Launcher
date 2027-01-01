@@ -1374,6 +1374,9 @@ export const useAppStore = defineStore('app', () => {
   /** 启动后延迟静默检查更新（自动检查开启时；延迟避免抢占启动带宽）。 */
   function scheduleSilentUpdateCheck() {
     if (!isTauri) return
+    // 开发模式不自动检查：HMR 会让页面上下文重建，Rust 侧还在跑的请求回来时
+    // 找不到旧回调，控制台会刷 "Couldn't find callback id"。手动点检查更新仍可用。
+    if (import.meta.env.DEV) return
     setTimeout(() => {
       if (settings.value.autoUpdate) void checkForUpdates(true)
     }, 30_000)
@@ -2000,6 +2003,40 @@ export const useAppStore = defineStore('app', () => {
     } catch (e) {
       toast.error(`取消下载失败：${(e as Error).message}`)
     }
+    // 取消后任务条目一并清掉：内核已中止，留着这些「下载中」的行只会一直挂在
+    // 任务页上点不动（用户反馈的就是这个「取消不掉、清不掉」）。
+    dropAllDownloadTasks()
+  }
+
+  /** 取消 / 失败之后把任务页彻底清干净（任务行 + 错误卡片 + 取消标记）。 */
+  function clearDownloadResult() {
+    dropAllDownloadTasks()
+    installError.value = null
+    cancelRequested.value = false
+    dismissInstallFailure()
+  }
+
+  /** 把整个任务列表清空（取消 / 放弃后使用）。 */
+  function dropAllDownloadTasks() {
+    const ds = downloadState.value
+    downloadState.value = { ...ds, tasks: [], active: 0, pending: 0, failed: 0, done: 0, finished: true }
+    stopStallWatch()
+  }
+
+  /**
+   * 取消单个任务组（任务页每一行后面的「取消」）：
+   * 内核把这一组后续文件跳过，界面立刻把这行移出列表，其余任务继续。
+   */
+  async function cancelTask(taskId: string) {
+    try {
+      await call('cancel_task', { taskId })
+    } catch (e) {
+      toast.error(`取消该任务失败：${(e as Error).message}`)
+      return
+    }
+    const ds = downloadState.value
+    downloadState.value = { ...ds, tasks: ds.tasks.filter((t) => t.id !== taskId) }
+    recomputeDownloadState()
   }
 
   /** 拉取版本 JSON（含 client / server 下载地址）。 */
@@ -3652,6 +3689,9 @@ export const useAppStore = defineStore('app', () => {
     runningJob,
     cancelQueuedInstall,
     cancelDownload,
+    cancelTask,
+    dropAllDownloadTasks,
+    clearDownloadResult,
     saveVersionClient,
     downloadVersionServer,
     loaderVersions,

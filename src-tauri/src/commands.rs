@@ -1175,6 +1175,13 @@ pub fn cancel_download() -> Result<(), String> {
     core_api::cancel_download()
 }
 
+/// 取消下载任务里的某一组（任务页单个文件后面的「取消」）。
+#[tauri::command]
+#[specta::specta]
+pub fn cancel_task(task_id: String) -> Result<(), String> {
+    core_api::cancel_task(task_id)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn launch_instance(id: String) -> Result<LaunchOutcome, String> {

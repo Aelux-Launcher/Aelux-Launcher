@@ -126,6 +126,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::install_instance,
         commands::set_instance_loader,
         commands::cancel_download,
+        commands::cancel_task,
         commands::launch_instance,
         commands::kill_instance,
         commands::cancel_launch,
