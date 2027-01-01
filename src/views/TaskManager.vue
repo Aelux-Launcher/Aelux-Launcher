@@ -8,7 +8,7 @@
  * 数据全部来自 store 的 downloadState / installing / installError。
  * 启动进度不在这里展示——它在启动页右侧的独立面板里。
  */
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed } from 'vue'
 import { useAppStore } from '../stores/app'
 import type { DownloadTaskState } from '../lib/types'
 import { toast } from '../lib/toast'
@@ -87,39 +87,10 @@ function pct(t: DownloadTaskState): number {
 /* ------------------------------ 下载速度 ------------------------------ */
 
 /**
- * 每秒采样一次已接收字节，用「近 4 秒窗口平均」算速度（内核暂未直接上报速度）。
- *
- * 不用 1 秒瞬时值：连接刚建立、内核 1MB 缓冲刷盘、换文件空档都会让单次采样
- * 掉到几 KB/s，早期版本会因此显示「4.8 KB/s、预计 6.3 小时」这种离谱数字。
- * 窗口平均在 2 个采样点后才给值，宁可先显示占位也不误导。
+ * 速度由 store 全局采样（本页挂载前就在算），进页面直接有值。
+ * 窗口平均在 2 个采样点后才给数，宁可先显示占位也不误导。
  */
-const speed = ref(0)
-const WINDOW_SAMPLES = 4
-let speedTimer: ReturnType<typeof setInterval> | null = null
-
-onMounted(() => {
-  const samples: Array<{ at: number; bytes: number }> = []
-  speedTimer = setInterval(() => {
-    const now = performance.now()
-    const bytes = receivedBytes.value
-    samples.push({ at: now, bytes })
-    while (samples.length > WINDOW_SAMPLES + 1) samples.shift()
-    if (samples.length < 2) {
-      speed.value = 0
-      return
-    }
-    const first = samples[0]
-    const seconds = Math.max(1, (now - first.at) / 1000)
-    const avg = Math.max(0, (bytes - first.bytes) / seconds)
-    // 窗口平均本身已经够稳，只做一次轻衰减让「下载刚停」时数值自然滑落
-    speed.value = avg > 0 ? avg : speed.value * 0.5
-    if (speed.value > 0 && speed.value < 512) speed.value = 0
-  }, 1000)
-})
-
-onUnmounted(() => {
-  if (speedTimer) clearInterval(speedTimer)
-})
+const speed = computed(() => store.downloadSpeed)
 
 /** 速度文案（没有流量时显示占位符）。 */
 const speedLabel = computed(() => (speed.value > 0 ? `${human(speed.value)}/s` : '—'))

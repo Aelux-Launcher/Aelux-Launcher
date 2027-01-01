@@ -1242,6 +1242,7 @@ export const useAppStore = defineStore('app', () => {
       doneCleanupTimer = null
     }
     parallelWindow.value = 0
+    startSpeedSampling()
     prepareTaskId = `prepare-${Date.now()}`
     downloadState.value = {
       tasks: [
@@ -1270,10 +1271,66 @@ export const useAppStore = defineStore('app', () => {
     return next
   }
 
+  /* --------------------------- 下载速度（全局采样） --------------------------- */
+
+  /**
+   * 每秒采样一次已接收字节，用「近 4 秒窗口平均」算速度（内核暂未直接上报速度）。
+   *
+   * 采样放在 store 而不是下载页：页面挂载才开始采样的话，中途进页面时
+   * 速度、预计剩余这两栏会先空好几秒，看着像「进了页面才开始下载」。
+   * 这里始终跟着下载任务跑，页面一打开就有值。
+   */
+  const downloadSpeed = ref(0)
+  const SPEED_WINDOW = 4
+  let speedTimer: ReturnType<typeof setInterval> | null = null
+  let speedSamples: Array<{ at: number; bytes: number }> = []
+
+  function receivedBytesOf(tasks: DownloadTaskState[]): number {
+    return tasks.reduce((sum, t) => sum + Math.max(0, t.received), 0)
+  }
+
+  function stopSpeedSampling() {
+    if (speedTimer !== null) {
+      clearInterval(speedTimer)
+      speedTimer = null
+    }
+    speedSamples = []
+    downloadSpeed.value = 0
+  }
+
+  function tickSpeed() {
+    const ds = downloadState.value
+    // 没有任务或本轮已收尾：停掉采样并清零，别让上次的速度留在页面上
+    if (ds.finished || ds.tasks.length === 0) {
+      stopSpeedSampling()
+      return
+    }
+    const now = performance.now()
+    const bytes = receivedBytesOf(ds.tasks)
+    speedSamples.push({ at: now, bytes })
+    while (speedSamples.length > SPEED_WINDOW + 1) speedSamples.shift()
+    if (speedSamples.length < 2) return
+    const first = speedSamples[0]
+    const seconds = Math.max(1, (now - first.at) / 1000)
+    const avg = Math.max(0, (bytes - first.bytes) / seconds)
+    // 窗口平均本身够稳，只做一次轻衰减让「下载刚停」时数值自然滑落
+    downloadSpeed.value = avg > 0 ? avg : downloadSpeed.value * 0.5
+    if (downloadSpeed.value > 0 && downloadSpeed.value < 512) downloadSpeed.value = 0
+  }
+
+  /** 新一轮下载开始：清空旧采样立刻起表（首秒就能给出第一段平均）。 */
+  function startSpeedSampling() {
+    speedSamples = [{ at: performance.now(), bytes: receivedBytesOf(downloadState.value.tasks) }]
+    downloadSpeed.value = 0
+    if (speedTimer === null) speedTimer = setInterval(tickSpeed, 1000)
+  }
+
   /** 批量写入任务列表（同 taskId 覆盖，未知则追加）并只重算一次总进度。 */
   function flushDownloadProgress() {
     progressTimer = null
     if (pendingProgress.size === 0) return
+    // 任何一条路径（安装 / 模组 / 资源包 / 自更新）开始推进度就起表，页面后进来也有速度
+    if (speedTimer === null) startSpeedSampling()
     const batch = Array.from(pendingProgress.values()).filter(
       (ev) => !cancelledTaskIds.has(ev.taskId),
     )
@@ -3768,6 +3825,7 @@ export const useAppStore = defineStore('app', () => {
     dismissLaunch,
     downloadState,
     parallelWindow,
+    downloadSpeed,
     downloadActive,
     rooms,
     resourceKind,
