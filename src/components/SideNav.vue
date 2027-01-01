@@ -13,6 +13,7 @@ import {
   extrasPatch,
   LOGIN_MODE_PREF_OPTIONS,
   readExtras,
+  type LoginModeGroup,
   type SettingsExtras,
 } from '../views/SettingsModel'
 import { openDialog } from '../lib/dialogs'
@@ -61,26 +62,41 @@ function openAccounts() {
  */
 const loginPref = computed(() => readExtras(store.settings).loginMode)
 
-const LOGIN_PREF_LABEL: Record<string, string> = {
-  auto: '自动（跟随当前账户）',
-  both: '正版登录或离线登录',
-  official: '仅正版登录',
-  offline: '仅离线登录',
-  nide: '第三方登录：统一通行证',
-  authlib: '第三方登录：Authlib Injector / LittleSkin',
-}
+/** 方式名（文案与设置页下拉同源，不在这里另抄一份）。 */
+const LOGIN_PREF_LABEL: Record<string, string> = Object.fromEntries(
+  LOGIN_MODE_PREF_OPTIONS.map((o) => [o.value, o.label]),
+)
+
+/**
+ * 切换弹窗的分段：六种方式平铺在一列里读不出层次，
+ * 按「跟随当前账户 / 账户登录 / 第三方登录」三段摆，每项带一句行为说明。
+ */
+const LOGIN_PREF_GROUPS: Array<{ key: LoginModeGroup; title: string; icon: string }> = [
+  { key: 'follow', title: '跟随当前账户', icon: 'user' },
+  { key: 'account', title: '账户登录', icon: 'key' },
+  { key: 'third', title: '第三方登录', icon: 'globe' },
+]
+
+const loginPrefGroups = computed(() =>
+  LOGIN_PREF_GROUPS.map((g) => ({
+    ...g,
+    items: LOGIN_MODE_PREF_OPTIONS.filter((o) => o.group === g.key),
+  })).filter((g) => g.items.length > 0),
+)
 
 /** 齿轮弹窗：切换登录方式（只改偏好，不立刻登录）。 */
 const loginPrefModalOpen = ref(false)
 
 async function chooseLoginPref(value: SettingsExtras['loginMode']) {
+  loginPrefModalOpen.value = false
+  // 选的就是当前项：不动配置，省掉一次无意义的写盘
+  if (value === loginPref.value) return
   const extras = readExtras(store.settings)
   try {
     await store.saveSettings(extrasPatch({ ...extras, loginMode: value }))
   } catch (e) {
     toast.error(`保存登录方式失败：${(e as Error).message}`)
   }
-  loginPrefModalOpen.value = false
 }
 
 /** 账户卡点击：按登录方式分流。 */
@@ -1364,19 +1380,28 @@ function selectFolder(f: StoredFolder) {
     </div>
     <!-- 登录方式切换（账户标题行齿轮触发；只改偏好，不立刻登录） -->
     <AlxModal :open="loginPrefModalOpen" title="登录方式" @close="loginPrefModalOpen = false">
-      <div class="login-pref-list">
-        <button
-          v-for="opt in LOGIN_MODE_PREF_OPTIONS"
-          :key="opt.value"
-          type="button"
-          class="add-account-item"
-          @click="chooseLoginPref(opt.value)"
-        >
-          <span>
-            <span class="main">{{ opt.label }}</span>
-            <span v-if="loginPref === opt.value" class="sub">当前</span>
-          </span>
-        </button>
+      <div class="login-pref">
+        <div v-for="group in loginPrefGroups" :key="group.key" class="login-pref-group">
+          <div class="login-pref-group-title">
+            <AlxIcon :name="group.icon" :size="13" />
+            <span>{{ group.title }}</span>
+          </div>
+          <button
+            v-for="opt in group.items"
+            :key="opt.value"
+            type="button"
+            class="login-pref-item"
+            :class="{ 'is-active': loginPref === opt.value }"
+            :aria-pressed="loginPref === opt.value"
+            @click="chooseLoginPref(opt.value)"
+          >
+            <span class="login-pref-text">
+              <span class="login-pref-label">{{ opt.label }}</span>
+              <span class="login-pref-desc">{{ opt.desc }}</span>
+            </span>
+            <AlxIcon v-if="loginPref === opt.value" name="check" :size="15" class="login-pref-check" />
+          </button>
+        </div>
       </div>
     </AlxModal>
 

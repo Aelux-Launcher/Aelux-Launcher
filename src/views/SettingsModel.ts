@@ -460,17 +460,56 @@ export const UPDATE_CHANNEL_OPTIONS: Array<{ value: UpdateChannel; label: string
   { value: 'dev', label: '测试版' },
 ]
 
+/** 登录方式分组：跟随当前账户 / 账户登录（正版·离线）/ 第三方外置认证 */
+export type LoginModeGroup = 'follow' | 'account' | 'third'
+
 /**
  * 全局登录方式选项。
  * 选了固定项之后，侧栏账户卡点击不再跳账户页，而是直接用这种方式（有账户就切过去，没有就弹对应的登录）。
+ * `group` 决定它出现在切换弹窗的哪一段，`desc` 是该方式的行为说明（弹窗里直接给一行解释，不堆在设置页）。
  */
-export const LOGIN_MODE_PREF_OPTIONS: Array<{ value: LoginModePref; label: string }> = [
-  { value: 'auto', label: '自动（跟随当前账户）' },
-  { value: 'both', label: '正版登录或离线登录' },
-  { value: 'official', label: '仅正版登录' },
-  { value: 'offline', label: '仅离线登录' },
-  { value: 'nide', label: '第三方登录：统一通行证' },
-  { value: 'authlib', label: '第三方登录：Authlib Injector / LittleSkin' },
+export const LOGIN_MODE_PREF_OPTIONS: Array<{
+  value: LoginModePref
+  label: string
+  group: LoginModeGroup
+  desc: string
+}> = [
+  {
+    value: 'auto',
+    label: '自动（跟随当前账户）',
+    group: 'follow',
+    desc: '点账户卡进账户管理，启动时用当前选中的那个账户',
+  },
+  {
+    value: 'official',
+    label: '正版登录',
+    group: 'account',
+    desc: '只用微软正版账户；没有正版账户时直接拉起微软登录',
+  },
+  {
+    value: 'offline',
+    label: '离线登录',
+    group: 'account',
+    desc: '只用离线账户；没有离线账户时直接新建一个',
+  },
+  {
+    value: 'both',
+    label: '正版或离线都可以',
+    group: 'account',
+    desc: '优先正版账户，没有正版账户就用离线账户',
+  },
+  {
+    value: 'nide',
+    label: '统一通行证',
+    group: 'third',
+    desc: '走第三方认证服务器登录，需先在账户管理里添加服务器',
+  },
+  {
+    value: 'authlib',
+    label: 'Authlib Injector / LittleSkin',
+    group: 'third',
+    desc: '同上，按填入的外置认证地址登录',
+  },
 ]
 const LOGIN_MODE_PREF_VALUES = LOGIN_MODE_PREF_OPTIONS.map((o) => o.value)
 

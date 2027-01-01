@@ -2424,6 +2424,63 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .add-account-item .main { font-size: 14px; font-weight: 600; }
 .add-account-item .sub { font-size: 11px; color: var(--text-sub); }
 
+/* ---------------------------------------------------------------------------
+ * 登录方式切换弹窗（侧栏账户标题行齿轮）
+ *   三段分组：跟随当前账户 / 账户登录 / 第三方登录。
+ *   每项一行标题 + 一句行为说明，当前项描黑边并打勾，不再是六行纯文字平铺。
+ * ------------------------------------------------------------------------- */
+.login-pref {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  /* 六项三组比一般弹窗高，超出就在弹窗里滚，不把整块框顶出窗口 */
+  max-height: min(78vh, 620px);
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.login-pref::-webkit-scrollbar { width: 8px; }
+.login-pref::-webkit-scrollbar-thumb {
+  background: var(--border-light);
+  border-radius: 4px;
+}
+.login-pref::-webkit-scrollbar-thumb:hover { background: var(--text-sub); }
+
+.login-pref-group { display: flex; flex-direction: column; gap: 6px; }
+
+.login-pref-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-sub);
+  letter-spacing: 0.02em;
+}
+
+.login-pref-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 7px 12px;
+  font-family: inherit;
+  text-align: left;
+  color: var(--text-main);
+  background: transparent;
+  border: 1px solid var(--border-light);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background var(--alx-dur-hover), border-color var(--alx-dur-hover);
+}
+.login-pref-item:hover { background: var(--hover-bg); }
+.login-pref-item:active { background: var(--icon-bg); }
+.login-pref-item.is-active { border-color: var(--text-main); background: var(--hover-bg); }
+
+.login-pref-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.login-pref-label { font-size: 14px; font-weight: 600; }
+.login-pref-desc { font-size: 12px; line-height: 1.4; color: var(--text-sub); }
+.login-pref-check { margin-left: auto; flex-shrink: 0; color: var(--text-main); }
+
 .account-list { min-width: 0; }
 .account-empty { padding: 60px 0; }
 
