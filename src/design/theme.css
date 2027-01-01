@@ -3853,12 +3853,17 @@ select.filter-control { cursor: pointer; }
 }
 .account-title:hover .account-title-platform,
 .account-title-platform:focus-visible { opacity: 1; }
-/* 平台切换图标：64px 像素贴图缩到 14px，用最近邻保持方块边缘锐利 */
+/* 平台切换图标：单色遮罩，颜色随 currentColor，和侧栏其它图标同一套明暗 */
 .platform-switch-icon {
   width: 14px;
   height: 14px;
-  border-radius: 2px;
-  image-rendering: pixelated;
+  background: currentColor;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
   display: block;
 }
 .account-title-platform:hover { color: var(--text-main); background: var(--icon-bg); }

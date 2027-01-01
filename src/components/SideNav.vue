@@ -24,7 +24,8 @@ import type {
   StoredFolder,
 } from '../lib/types'
 import { t } from '../lib/i18n'
-import { bedrockChannelIcon } from '../lib/bedrockIcons'
+import grassMask from '../assets/ui/switch-grass.png'
+import creeperMask from '../assets/ui/switch-creeper.png'
 
 interface NavEntry {
   key: string
@@ -70,12 +71,12 @@ async function togglePlatform() {
 /**
  * 平台切换按钮上的图标 = 点下去会去的那个平台：
  * Java 版时显示草方块（去基岩），基岩版时显示苦力怕脸（回 Java）。
- * 素材走 assets/bedrock/ 同一套像素贴图，和下载页通道图标视觉一致。
+ *
+ * 用的是单色遮罩图（只有形状，带灰度层次），靠 CSS mask + currentColor 上色，
+ * 颜色、明暗跟侧栏其它图标完全一致；换成彩色贴图会和整排线框图标打架。
  */
 const switchIcon = computed(() =>
-  isBedrock.value
-    ? (bedrockChannelIcon('creeper') ?? '')
-    : (bedrockChannelIcon('grass-block') ?? ''),
+  isBedrock.value ? creeperMask : grassMask,
 )
 
 /* 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不需要再登一次。 */
@@ -411,13 +412,18 @@ async function refreshBedrockTab(tab: string) {
 
 /* ----- 基岩版实例选择页：侧栏是「文件夹列表」（一张卡 = 实例所在的文件夹） ----- */
 
+/** 启动器数据根（`.aelux`），进页面取一次；没有实例时也靠它算出基岩实例目录。 */
+const dataRoot = ref('')
+
 /** 实例所在的文件夹：内核把每个实例放在 <数据根>/bedrock/instances/<id>，取任一个的上一级。 */
 const bedrockInstancesRoot = computed(() => {
   for (const inst of store.bedrockInstances) {
     const dir = store.bedrockMounts[inst.id]?.instanceDir
     if (dir) return dir.replace(/[\\/][^\\/]+$/, '')
   }
-  return ''
+  // 一个实例都没有时（刚装完 / 全删了）也得给出真实路径，否则侧栏永远停在「读取中」
+  if (!dataRoot.value) return ''
+  return `${dataRoot.value.replace(/[\\/]+$/, '')}\\bedrock\\instances`
 })
 
 /**
@@ -517,6 +523,16 @@ function closeFolderMenu() {
 }
 
 onMounted(() => document.addEventListener('click', closeFolderMenu))
+
+onMounted(() => {
+  void (async () => {
+    try {
+      dataRoot.value = await call<string>('get_data_dir')
+    } catch {
+      dataRoot.value = ''
+    }
+  })()
+})
 onBeforeUnmount(() => document.removeEventListener('click', closeFolderMenu))
 
 /** 正在刷新的文件夹 id（null = 空闲，同时防止重复点击）。 */
@@ -1089,8 +1105,16 @@ function selectFolder(f: StoredFolder) {
           :title="store.platform === 'bedrock' ? '当前：基岩版（点击切回 Java 版）' : '当前：Java 版（点击切换到基岩版）'"
           @click="togglePlatform"
         >
-          <!-- 图标画的是「点下去会去哪个平台」：Java→基岩 给草方块，基岩→Java 给苦力怕脸 -->
-          <img class="platform-switch-icon" :src="switchIcon" alt="" />
+          <!-- 图标画的是「点下去会去哪个平台」：Java→基岩 给草方块，基岩→Java 给苦力怕脸。
+               颜色跟侧栏其它图标一样取 currentColor（单色剪影），不额外上色。 -->
+          <span
+            class="platform-switch-icon"
+            :style="{
+              maskImage: `url('${switchIcon}')`,
+              WebkitMaskImage: `url('${switchIcon}')`,
+            }"
+            aria-hidden="true"
+          />
         </button>
         <button
           type="button"
