@@ -39,11 +39,13 @@
         transition: opacity 0.3s ease;
       }
       html[data-theme='light'] #boot-splash {
-        background: #f6f6f7;
+        background:
+          radial-gradient(120% 90% at 50% 42%, #ffffff 0%, #f6f6f7 62%, #f2f2f3 100%);
         color: #111113;
       }
       html[data-theme='dark'] #boot-splash {
-        background: #111112;
+        background:
+          radial-gradient(120% 90% at 50% 42%, #191919 0%, #111112 60%, #0d0d0e 100%);
         color: #f3f3f4;
       }
       #boot-splash.boot-out {
