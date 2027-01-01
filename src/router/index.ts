@@ -8,6 +8,7 @@
  *     —— 顶栏出现返回按钮，侧栏保持来源模块分组
  */
 import { createRouter, createWebHashHistory } from 'vue-router'
+import { nextTick } from 'vue'
 import Home from '../views/Home.vue'
 
 /**
@@ -140,7 +141,15 @@ router.afterEach(async (to) => {
     /* localStorage 不可用时忽略 */
   }
   if (!stageVeilOn.value) return
-  // 内容已经换好，稍停一帧再退幕，否则幕刚盖上就撤，看着像闪了一下
+  // 内容已经换好，等新页真正画到屏幕上再退幕。
+  // 只等固定时长不够：详情页是动态 import 的 chunk，首次进入时
+  // 「组件已挂载」和「第一帧已绘制」之间还差一两个 rAF，
+  // 幕要是先退，露出来的就是旧列表 + 新页空白，看着像没切成功。
+  await nextTick()
+  await new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  })
+  // 再停一帧：避免幕刚盖上就撤，看着像闪了一下
   await new Promise((r) => setTimeout(r, STAGE_VEIL_HOLD_MS))
   stageVeilOn.value = false
 })
