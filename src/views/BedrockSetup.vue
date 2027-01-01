@@ -62,6 +62,21 @@ const mount = computed(() =>
   activeInstance.value ? store.bedrockMounts[activeInstance.value.id] ?? null : null,
 )
 
+/* --------------------------- GDK 便携版实例 --------------------------- */
+
+/** 是不是 GDK 便携实例（直接跑解包目录里的 exe，不绑商店包）。 */
+const isPortable = computed(
+  () => !!mount.value?.portable || activeInstance.value?.versionId === 'portable',
+)
+
+/** 解包目录（从主程序路径取父目录；目录被挪走时为空）。 */
+const portableDir = computed(() => {
+  const exe = mount.value?.gameExe ?? ''
+  if (!exe) return ''
+  const idx = Math.max(exe.lastIndexOf('\\'), exe.lastIndexOf('/'))
+  return idx > 0 ? exe.slice(0, idx) : exe
+})
+
 /* ------------------------------ 版本隔离 ------------------------------ */
 
 /** 全局隔离模式（与内核同一个 kv 键）。 */
@@ -217,18 +232,36 @@ onMounted(() => {
             {{ t('bc.launchVersion') }}
             <div class="setting-desc">
               {{
-                activePackage
-                  ? `${channelLabel(activePackage.channel)} · ${packTypeLabel(activePackage)}`
-                  : t('bc.loading')
+                isPortable
+                  ? t('bc.portableTag')
+                  : activePackage
+                    ? `${channelLabel(activePackage.channel)} · ${packTypeLabel(activePackage)}`
+                    : t('bc.loading')
               }}
             </div>
           </div>
           <div class="row-buttons">
-            <span class="item-meta">{{ activePackage?.version ?? t('bc.loading') }}</span>
-            <button type="button" class="btn-sub" @click="openDir(activePackage?.installLocation)">
+            <span class="item-meta">
+              {{ isPortable ? activeInstance.version : (activePackage?.version ?? t('bc.loading')) }}
+            </span>
+            <button
+              type="button"
+              class="btn-sub"
+              @click="openDir(isPortable ? portableDir : activePackage?.installLocation)"
+            >
               {{ t('bc.openInstallDir') }}
             </button>
           </div>
+        </div>
+        <!-- 便携实例额外一行：解包目录在哪（目录被挪走时直接说找不到） -->
+        <div v-if="isPortable" class="setting-row">
+          <div class="setting-label">
+            {{ t('bc.portableDir') }}
+            <div class="setting-desc">{{ portableDir || t('bc.portableMissing') }}</div>
+          </div>
+          <button type="button" class="btn-sub" :disabled="!portableDir" @click="openDir(portableDir)">
+            {{ t('bc.openDir') }}
+          </button>
         </div>
         <div class="setting-row">
           <div class="setting-label">

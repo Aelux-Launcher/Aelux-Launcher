@@ -99,6 +99,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::bedrock_installer_dir,
         commands::bedrock_instance_list,
         commands::bedrock_instance_create,
+        commands::bedrock_portable_import,
         commands::bedrock_instance_mount,
         commands::bedrock_instance_unmount,
         commands::bedrock_instance_status,

@@ -422,6 +422,14 @@ pub fn bedrock_instance_create(name: String, package_family: String) -> Result<G
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
+pub fn bedrock_portable_import(source: String, name: String) -> Result<GameInstance, CoreError> {
+    let inst = core()
+        .bedrock_portable_import(&source, &name)
+        .map_err(|e| e.to_string())?;
+    let value = serde_json::to_value(inst).map_err(|e| e.to_string())?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
 pub fn bedrock_instance_mount(id: String) -> Result<BedrockMount, CoreError> {
     let state = core()
         .bedrock_instance_mount(&id)

@@ -87,6 +87,7 @@ export default {
     addInstanceSub: '去下载页装一个版本',
     importPackage: '导入',
     importPackageSub: '把内容包放进当前实例',
+    importGdkSub: '解包好的 GDK 游戏目录',
     pickInstanceFirst: '先在「实例选择」里选一个实例，再导入内容',
     packageFiles: '基岩版内容包',
     openDir: '打开实例目录',
@@ -123,6 +124,11 @@ export default {
     noPackages: '本机还没装基岩版',
     manageContent: '管理内容',
     createFromVersion: '用这个版本建实例',
+    importGdk: '导入 GDK 目录',
+    importGdkFailed: '导入 GDK 目录失败',
+    portableTag: 'GDK 便携',
+    portableDir: '解包目录',
+    portableMissing: '解包目录找不到了',
     openInstallDir: '打开安装位置',
 
     // 版本设置页

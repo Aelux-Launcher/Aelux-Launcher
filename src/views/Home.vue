@@ -15,6 +15,7 @@ import AlxIcon from '../components/AlxIcon.vue'
 import AccountAvatar from '../components/AccountAvatar.vue'
 import MicrosoftLoginModal from '../components/MicrosoftLoginModal.vue'
 import { readExtras } from './SettingsModel'
+import { t } from '../lib/i18n'
 
 /** 登录方式（与 store 偏好一致） */
 type LoginMode = 'official' | 'third' | 'offline'
@@ -355,8 +356,12 @@ const bedrockOthers = computed(() =>
 
 /** 主按钮副标题：只说这次启动的是哪个版本（实例名放 title，不跟着偏好跳）。 */
 const bedrockPrimaryLabel = computed(() => {
+  const id = readExtras(store.settings).bedrockInstanceId
+  const inst = id ? store.bedrockInstances.find((i) => i.id === id) : null
+  // 便携实例没有商店包可对照，直接报它的形态与版本
+  if (inst?.versionId === 'portable') return `${t('bc.portableTag')} ${inst.version}`
   const p = bedrockPrimary.value
-  if (!p) return ''
+  if (!p) return inst?.name ?? ''
   const label = p.channel === 'preview' ? '预览版' : p.channel === 'beta' ? 'Beta 版' : '正式版'
   return `${label} ${p.version}`
 })
@@ -520,8 +525,9 @@ watch(
               <span class="main-text">正在检测基岩版…</span>
               <span class="sub-text" />
             </button>
+            <!-- 本机没有商店包、也没有便携实例时才引导去下载 -->
             <button
-              v-else-if="!store.bedrockPackages.length"
+              v-else-if="!store.bedrockPackages.length && !store.bedrockInstances.length"
               type="button"
               class="btn-launch"
               @click="store.setView('download')"

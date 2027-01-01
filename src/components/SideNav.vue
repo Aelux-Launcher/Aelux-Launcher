@@ -9,7 +9,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import { toast } from '../lib/toast'
 import { confirmDialog, promptDialog } from '../lib/dialog'
-import { readExtras } from '../views/SettingsModel'
+import { extrasPatch, readExtras } from '../views/SettingsModel'
 import { openDialog } from '../lib/dialogs'
 import { call } from '../lib/bridge'
 import AlxIcon from './AlxIcon.vue'
@@ -452,6 +452,28 @@ async function importBedrockPackage() {
     }
   } finally {
     importingBedrock.value = false
+  }
+}
+
+/** 导入已解包的 GDK 目录（目录里有 Minecraft.Windows.exe 就行）。 */
+const importingPortable = ref(false)
+
+/* 导入一份已解包的 GDK 目录：直接登记成便携实例（不复制游戏文件）。 */
+async function importBedrockPortable() {
+  if (importingPortable.value) return
+  const picked = await openDialog({ directory: true, multiple: false })
+  const path = typeof picked === 'string' ? picked : Array.isArray(picked) ? picked[0] ?? '' : ''
+  if (!path) return
+  importingPortable.value = true
+  try {
+    const inst = await store.importBedrockPortable(path)
+    if (!inst) return
+    // 导入后直接选中它，回到启动页就能点启动
+    const extras = readExtras(store.settings)
+    await store.saveSettings(extrasPatch({ ...extras, bedrockInstanceId: inst.id, bedrockInstance: '' }))
+    store.setView('home')
+  } finally {
+    importingPortable.value = false
   }
 }
 
@@ -956,6 +978,13 @@ function selectFolder(f: StoredFolder) {
           <span>
             <span class="main">{{ t('bedrock.addInstance') }}</span>
             <span class="sub">{{ t('bedrock.addInstanceSub') }}</span>
+          </span>
+        </button>
+        <button type="button" class="add-account-item" @click="importBedrockPortable">
+          <AlxIcon name="apps" :size="18" />
+          <span>
+            <span class="main">{{ t('bc.importGdk') }}</span>
+            <span class="sub">{{ t('bedrock.importGdkSub') }}</span>
           </span>
         </button>
         <button type="button" class="add-account-item" @click="importBedrockPackage">

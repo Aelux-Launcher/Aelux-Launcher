@@ -504,6 +504,18 @@ pub struct BedrockMount {
     pub games_linked: bool,
     /// 两个挂载点都指向本实例
     pub active: bool,
+    /// 是否为 GDK 便携版实例（直接跑解包目录里的 exe）
+    #[serde(default)]
+    pub portable: bool,
+    /// 便携版主程序路径（目录被挪走时为 None）
+    #[serde(default)]
+    pub game_exe: Option<String>,
+    /// 便携版启动后的进程 id
+    #[serde(default)]
+    pub pid: Option<u32>,
+    /// 基岩版是否正在运行
+    #[serde(default)]
+    pub running: bool,
 }
 
 /// 旧实例描述没有 kind 字段时的默认值。

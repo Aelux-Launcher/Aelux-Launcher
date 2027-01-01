@@ -545,8 +545,8 @@ pub fn bedrock_list() -> Result<Vec<BedrockPackage>, CoreError> {
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
-pub fn bedrock_versions(force: bool) -> Result<Vec<BedrockVersion>, CoreError> {
-    let value = invoke_sync("bedrock.versions", &serde_json::json!({ "force": force }))?;
+pub async fn bedrock_versions(force: bool) -> Result<Vec<BedrockVersion>, CoreError> {
+    let value = invoke("bedrock.versions", &serde_json::json!({ "force": force })).await?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
@@ -558,11 +558,12 @@ pub fn bedrock_launch(package_family: String) -> Result<(), CoreError> {
     Ok(())
 }
 
-pub fn bedrock_resolve(update_id: String) -> Result<BedrockDownload, CoreError> {
-    let value = invoke_sync(
+pub async fn bedrock_resolve(update_id: String) -> Result<BedrockDownload, CoreError> {
+    let value = invoke(
         "bedrock.resolve",
         &serde_json::json!({ "updateId": update_id }),
-    )?;
+    )
+    .await?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
@@ -590,6 +591,14 @@ pub fn bedrock_instance_create(
     let value = invoke_sync(
         "bedrock.instance_create",
         &serde_json::json!({ "name": name, "packageFamily": package_family }),
+    )?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_portable_import(source: String, name: String) -> Result<GameInstance, CoreError> {
+    let value = invoke_sync(
+        "bedrock.portable_import",
+        &serde_json::json!({ "source": source, "name": name }),
     )?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }

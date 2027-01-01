@@ -87,6 +87,7 @@ export default {
     addInstanceSub: 'Install a version from Downloads',
     importPackage: 'Import',
     importPackageSub: 'Put a content package into the current instance',
+    importGdkSub: 'An extracted GDK game folder',
     pickInstanceFirst: 'Pick an instance in Instance select first, then import',
     packageFiles: 'Bedrock content package',
     openDir: 'Open instance folder',
@@ -123,6 +124,11 @@ export default {
     noPackages: 'Bedrock Edition is not installed',
     manageContent: 'Manage content',
     createFromVersion: 'Create instance from this version',
+    importGdk: 'Import GDK folder',
+    importGdkFailed: 'Failed to import GDK folder',
+    portableTag: 'GDK portable',
+    portableDir: 'Extracted folder',
+    portableMissing: 'Extracted folder is gone',
     openInstallDir: 'Open install location',
 
     // instance settings

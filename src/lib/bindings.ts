@@ -150,14 +150,16 @@ export const commands = {
 	bedrockInstanceList: () => typedError<GameInstance_Serialize[], string>(__TAURI_INVOKE("bedrock_instance_list")),
 	/**  用本机已安装的商店包创建基岩版实例。 */
 	bedrockInstanceCreate: (name: string, packageFamily: string) => typedError<GameInstance_Serialize, string>(__TAURI_INVOKE("bedrock_instance_create", { name, packageFamily })),
+	/**  把一个已解包的 GDK 目录导入为基岩版便携实例（只登记路径，不复制文件）。 */
+	bedrockPortableImport: (source: string, name: string) => typedError<GameInstance_Serialize, string>(__TAURI_INVOKE("bedrock_portable_import", { source, name })),
 	/**  把实例设成当前生效的数据目录（只挂载，不启动游戏）。 */
-	bedrockInstanceMount: (id: string) => typedError<BedrockMount, string>(__TAURI_INVOKE("bedrock_instance_mount", { id })),
+	bedrockInstanceMount: (id: string) => typedError<BedrockMount_Serialize, string>(__TAURI_INVOKE("bedrock_instance_mount", { id })),
 	/**  摘掉挂载，把游戏数据目录还给系统共用存档（有备份就还原原名）。 */
-	bedrockInstanceUnmount: (id: string) => typedError<BedrockMount, string>(__TAURI_INVOKE("bedrock_instance_unmount", { id })),
+	bedrockInstanceUnmount: (id: string) => typedError<BedrockMount_Serialize, string>(__TAURI_INVOKE("bedrock_instance_unmount", { id })),
 	/**  读实例的数据目录挂载状态（只读，不建立联接）。 */
-	bedrockInstanceStatus: (id: string) => typedError<BedrockMount, string>(__TAURI_INVOKE("bedrock_instance_status", { id })),
+	bedrockInstanceStatus: (id: string) => typedError<BedrockMount_Serialize, string>(__TAURI_INVOKE("bedrock_instance_status", { id })),
 	/**  挂载后启动基岩版实例。 */
-	bedrockInstanceLaunch: (id: string) => typedError<BedrockMount, string>(__TAURI_INVOKE("bedrock_instance_launch", { id })),
+	bedrockInstanceLaunch: (id: string) => typedError<BedrockMount_Serialize, string>(__TAURI_INVOKE("bedrock_instance_launch", { id })),
 	/**  删除基岩版实例（先摘数据目录联接，有备份就还原）。 */
 	bedrockInstanceDelete: (id: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_instance_delete", { id })),
 	/**  基岩版实例里的内容列表（worlds / resourcepacks / behaviorpacks / mods）。 */
@@ -326,7 +328,10 @@ export type BedrockDownload_Serialize = {
 };
 
 /**  一个基岩版实例当前的数据目录挂载状态。 */
-export type BedrockMount = {
+export type BedrockMount = BedrockMount_Serialize | BedrockMount_Deserialize;
+
+/**  一个基岩版实例当前的数据目录挂载状态。 */
+export type BedrockMount_Deserialize = {
 	instanceId: string,
 	packageFamily: string,
 	/**  实例目录（数据根下） */
@@ -339,6 +344,38 @@ export type BedrockMount = {
 	gamesLinked: boolean,
 	/**  两个挂载点都指向本实例 */
 	active: boolean,
+	/**  是否为 GDK 便携版实例（直接跑解包目录里的 exe） */
+	portable?: boolean,
+	/**  便携版主程序路径（目录被挪走时为 None） */
+	gameExe?: string | null,
+	/**  便携版启动后的进程 id */
+	pid?: number | null,
+	/**  基岩版是否正在运行 */
+	running?: boolean,
+};
+
+/**  一个基岩版实例当前的数据目录挂载状态。 */
+export type BedrockMount_Serialize = {
+	instanceId: string,
+	packageFamily: string,
+	/**  实例目录（数据根下） */
+	instanceDir: string,
+	/**  该包的游戏数据目录（LocalState） */
+	localState: string,
+	/**  存档目录是否已指向本实例 */
+	worldsLinked: boolean,
+	/**  资源包 / 配置目录是否已指向本实例 */
+	gamesLinked: boolean,
+	/**  两个挂载点都指向本实例 */
+	active: boolean,
+	/**  是否为 GDK 便携版实例（直接跑解包目录里的 exe） */
+	portable: boolean,
+	/**  便携版主程序路径（目录被挪走时为 None） */
+	gameExe: string | null,
+	/**  便携版启动后的进程 id */
+	pid: number | null,
+	/**  基岩版是否正在运行 */
+	running: boolean,
 };
 
 /**  本机已安装的基岩版包（正式 / 预览）。 */

@@ -75,9 +75,12 @@ function toggleGroup(key: string) {
 /** 实例行副文本：`独立存档 · 启动时挂上`；已是当前项时不再重复「当前生效」。 */
 function instanceDesc(inst: GameInstance): string {
   const mount = store.bedrockMounts[inst.id]
+  const portable = mount?.portable || inst.versionId === 'portable'
+  const head = portable ? t('bc.portableTag') : t('bc.soloSave')
+  if (portable && mount && !mount.gameExe) return [head, t('bc.portableMissing')].join(' · ')
   const state = mount ? (mount.active ? t('bc.mountNowActive') : t('bc.mountOnLaunch')) : t('bc.loading')
-  if (activeInstanceId.value === inst.id && mount?.active) return t('bc.soloSave')
-  return [t('bc.soloSave'), state].join(' · ')
+  if (activeInstanceId.value === inst.id && mount?.active) return head
+  return [head, state].join(' · ')
 }
 
 /** 本机版本行副文本：`GDK · 共用存档`（通道与版本号已在标题里）。 */

@@ -590,6 +590,19 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  /** 把一个已经解包的 GDK 目录导入为基岩版便携实例（只登记路径，不复制文件）。 */
+  async function importBedrockPortable(source: string, name = '') {
+    try {
+      const inst = await call<GameInstance>('bedrock_portable_import', { source, name })
+      await refreshBedrockInstances()
+      void refreshBedrockMount(inst.id)
+      return inst
+    } catch (e) {
+      toast.error(`导入 GDK 目录失败：${(e as Error).message}`)
+      return null
+    }
+  }
+
   /** 启动基岩版实例：内核先挂载它的数据目录，再拉起游戏。 */
   async function launchBedrockInstance(id: string) {
     if (bedrockLaunching.value) return
@@ -3632,6 +3645,7 @@ export const useAppStore = defineStore('app', () => {
     bedrockMounts,
     refreshBedrockInstances,
     createBedrockInstance,
+    importBedrockPortable,
     launchBedrockInstance,
     deleteBedrockInstance,
     refreshBedrockMount,

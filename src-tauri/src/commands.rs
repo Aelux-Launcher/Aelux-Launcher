@@ -890,6 +890,15 @@ pub async fn bedrock_instance_create(
     .map_err(|e| format!("创建基岩版实例失败：{e}"))?
 }
 
+/// 把一个已解包的 GDK 目录导入为基岩版便携实例（只登记路径，不复制文件）。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_portable_import(source: String, name: String) -> Result<GameInstance, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_portable_import(source, name))
+        .await
+        .map_err(|e| format!("导入 GDK 目录失败：{e}"))?
+}
+
 /// 把实例设成当前生效的数据目录（只挂载，不启动游戏）。
 #[tauri::command]
 #[specta::specta]
