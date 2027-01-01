@@ -1558,7 +1558,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             文件下载源
-            <div class="setting-desc">资源 / 依赖库 / 大文件走镜像，其余官方优先、失败自动回退。</div>
+            <div class="setting-desc">自动：官方优先，连接慢或失败立刻换镜像；依赖库另加阿里云 Maven 兜底。</div>
           </div>
           <AlxSelect
             :model-value="extras.fileSource"
@@ -1569,7 +1569,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             版本下载源
-            <div class="setting-desc">版本清单与版本 JSON 的下载来源；自动模式官方优先，失败后自动切镜像</div>
+            <div class="setting-desc">版本清单与版本 JSON 的来源；自动模式官方优先，失败后自动切镜像</div>
           </div>
           <AlxSelect
             :model-value="extras.versionSource"
