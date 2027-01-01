@@ -25,6 +25,11 @@ export type ProcessPriority = 'high' | 'normal' | 'low'
 export type GameWindowSize = 'fullscreen' | 'default' | 'launcher' | 'custom'
 /** 快速游玩目标 */
 export type QuickPlay = 'none' | 'multiplayer' | 'singleplayer' | 'realms'
+/**
+ * 全局登录方式。
+ * auto 跟随当前账户（点账户卡去账户页）；其余固定一种，点账户卡就直接用那种方式。
+ */
+export type LoginModePref = 'auto' | 'both' | 'official' | 'offline' | 'nide' | 'authlib'
 /** 内存管理（垃圾回收器） */
 export type GcMode = 'zgc' | 'generational-zgc' | 'g1' | 'tuned-g1' | 'none'
 /** 启动器更新通道（auto = 跟随当前安装的版本属于哪个通道） */
@@ -122,6 +127,8 @@ export interface SettingsExtras {
   windowHeight: number
   /** 快速游玩 */
   quickPlay: QuickPlay
+  /** 全局登录方式：auto 跟随当前账户，其余固定一种（账户卡点击行为随之变化） */
+  loginMode: LoginModePref
 
   /* --------------------------- 全局设置：预设 --------------------------- */
   /** 当前预设名 */
@@ -188,6 +195,8 @@ const DEFAULT_EXTRAS: SettingsExtras = {
   windowWidth: 854,
   windowHeight: 480,
   quickPlay: 'none',
+  // 缺省「自动」：账户卡照旧进账户页，不擅自改变点一下会发生什么
+  loginMode: 'auto',
   presetName: '预设1',
   jvmArgs: [
     // 默认就带上的四条：都是「让崩溃日志能看懂 / 让老 Forge 能装」的常识项，
@@ -403,6 +412,7 @@ export function readExtras(raw: unknown): SettingsExtras {
   if (typeof obj.windowWidth === 'number') out.windowWidth = clampWindowWidth(obj.windowWidth)
   if (typeof obj.windowHeight === 'number') out.windowHeight = clampWindowHeight(obj.windowHeight)
   out.quickPlay = pick(obj.quickPlay, QUICK_PLAY_VALUES, out.quickPlay)
+  out.loginMode = pick(obj.loginMode, LOGIN_MODE_PREF_VALUES, out.loginMode)
   if (typeof obj.iconPath === 'string') out.iconPath = obj.iconPath
   if (typeof obj.customInfo === 'string') out.customInfo = obj.customInfo
   if (typeof obj.presetName === 'string' && obj.presetName.trim()) out.presetName = obj.presetName
@@ -450,8 +460,21 @@ export const UPDATE_CHANNEL_OPTIONS: Array<{ value: UpdateChannel; label: string
   { value: 'dev', label: '测试版' },
 ]
 
-/** 启动器更新源选项 */
-export const UPDATE_SOURCE_OPTIONS: Array<{ value: UpdateSourcePref; label: string }> = [
+/**
+ * 全局登录方式选项。
+ * 选了固定项之后，侧栏账户卡点击不再跳账户页，而是直接用这种方式（有账户就切过去，没有就弹对应的登录）。
+ */
+export const LOGIN_MODE_PREF_OPTIONS: Array<{ value: LoginModePref; label: string }> = [
+  { value: 'auto', label: '自动（跟随当前账户）' },
+  { value: 'both', label: '正版登录或离线登录' },
+  { value: 'official', label: '仅正版登录' },
+  { value: 'offline', label: '仅离线登录' },
+  { value: 'nide', label: '第三方登录：统一通行证' },
+  { value: 'authlib', label: '第三方登录：Authlib Injector / LittleSkin' },
+]
+const LOGIN_MODE_PREF_VALUES = LOGIN_MODE_PREF_OPTIONS.map((o) => o.value)
+
+/** 启动器更新源选项 */export const UPDATE_SOURCE_OPTIONS: Array<{ value: UpdateSourcePref; label: string }> = [
   { value: 'auto', label: '自动（测速择优）' },
   { value: 'r2', label: 'Cloudflare 节点' },
   { value: 'self', label: '广州节点' },

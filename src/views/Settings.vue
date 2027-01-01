@@ -42,6 +42,7 @@ import {
   DOWNLOAD_SOURCE_OPTIONS,
   GC_MODE_OPTIONS,
   LAUNCHER_VISIBILITY_OPTIONS,
+  LOGIN_MODE_PREF_OPTIONS,
   PARALLEL_RANGE,
   PROCESS_PRIORITY_OPTIONS,
   QUICK_PLAY_OPTIONS,
@@ -1022,6 +1023,20 @@ async function clearDownloadCache() {
             :value="store.quickPlayTarget"
             :placeholder="extras.quickPlay === 'multiplayer' ? 'server.example.com:25565' : '无'"
             @change="onQuickPlayTarget($event)"
+          />
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-label">
+            登录方式
+            <div class="setting-desc">
+              选了固定方式后，点侧栏账户卡就直接用那种方式登录；自动则照旧进账户页
+            </div>
+          </div>
+          <AlxSelect
+            :model-value="extras.loginMode"
+            :options="LOGIN_MODE_PREF_OPTIONS"
+            @update:model-value="(v: string) => setExtra('loginMode', v as SettingsExtras['loginMode'])"
           />
         </div>
 

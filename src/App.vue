@@ -429,6 +429,8 @@ async function maybeShowPiracyHint() {
   if (Math.random() > PIRACY_CHANCE) return
   // 公告弹窗优先：同时有公告时先让公告走完，正版提示留到下次
   if (store.pendingAnnouncements.length > 0) return
+  // 已有别的弹窗开着（如登录方式、账户添加）就等下一次启动，避免两层弹窗叠在一起
+  if (document.querySelector('.alx-modal-mask, .alx-mask, .alx-modal') != null) return
   piracyHintOpen.value = true
 }
 

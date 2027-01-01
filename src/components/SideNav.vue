@@ -9,10 +9,16 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import { toast } from '../lib/toast'
 import { confirmDialog, promptDialog } from '../lib/dialog'
-import { extrasPatch, readExtras } from '../views/SettingsModel'
+import {
+  extrasPatch,
+  LOGIN_MODE_PREF_OPTIONS,
+  readExtras,
+  type SettingsExtras,
+} from '../views/SettingsModel'
 import { openDialog } from '../lib/dialogs'
 import { call } from '../lib/bridge'
 import AlxIcon from './AlxIcon.vue'
+import AlxModal from './AlxModal.vue'
 import AccountAvatar from './AccountAvatar.vue'
 import AuthServerModal from './AuthServerModal.vue'
 import AuthLoginModal from './AuthLoginModal.vue'
@@ -47,6 +53,79 @@ const ACCOUNT_TYPE_LABEL: Record<string, string> = {
 /** 账户卡 → 账户管理页（多账户列表）。 */
 function openAccounts() {
   store.openSubPage({ kind: 'accounts' })
+}
+
+/**
+ * 全局登录方式：auto 时点账户卡照旧进账户页；
+ * 选了固定方式就「有账户直接切过去，没账户直接弹该方式的登录」，不再绕去账户页。
+ */
+const loginPref = computed(() => readExtras(store.settings).loginMode)
+
+const LOGIN_PREF_LABEL: Record<string, string> = {
+  auto: '自动（跟随当前账户）',
+  both: '正版登录或离线登录',
+  official: '仅正版登录',
+  offline: '仅离线登录',
+  nide: '第三方登录：统一通行证',
+  authlib: '第三方登录：Authlib Injector / LittleSkin',
+}
+
+/** 齿轮弹窗：切换登录方式（只改偏好，不立刻登录）。 */
+const loginPrefModalOpen = ref(false)
+
+async function chooseLoginPref(value: SettingsExtras['loginMode']) {
+  const extras = readExtras(store.settings)
+  try {
+    await store.saveSettings(extrasPatch({ ...extras, loginMode: value }))
+  } catch (e) {
+    toast.error(`保存登录方式失败：${(e as Error).message}`)
+  }
+  loginPrefModalOpen.value = false
+}
+
+/** 账户卡点击：按登录方式分流。 */
+async function onAccountCardClick() {
+  const pref = loginPref.value
+  if (pref === 'auto') {
+    openAccounts()
+    return
+  }
+  // 基岩版只认微软账户，固定成离线 / 第三方时也按微软处理
+  const wanted: Array<StoredAccount['type']> = isBedrock.value
+    ? ['microsoft']
+    : pref === 'official'
+      ? ['microsoft']
+      : pref === 'offline'
+        ? ['offline']
+        : pref === 'both'
+          ? ['microsoft', 'offline']
+          : ['third']
+  let hit = store.accounts.find((a) => a.type === wanted[0])
+  if (!hit && wanted[1]) hit = store.accounts.find((a) => a.type === wanted[1])
+  if (hit) {
+    if (store.session?.uuid === hit.uuid) {
+      toast.info(`${hit.username} 正在使用`)
+      return
+    }
+    await store.switchAccount(hit.id)
+    return
+  }
+  // 没有对应账户：直接弹这种方式的登录
+  if (wanted[0] === 'microsoft') {
+    addMicrosoft()
+    return
+  }
+  if (wanted[0] === 'offline') {
+    await addOffline()
+    return
+  }
+  const server = store.authServers[0]
+  if (!server) {
+    toast.info('还没有认证服务器，先添加一台再登录')
+    openAccounts()
+    return
+  }
+  openAuthLogin(server)
 }
 
 /**
@@ -1240,6 +1319,15 @@ function selectFolder(f: StoredFolder) {
         <button
           type="button"
           class="account-title-refresh"
+          aria-label="切换登录方式"
+          :title="`登录方式：${LOGIN_PREF_LABEL[loginPref] ?? '自动'}（点击切换）`"
+          @click="loginPrefModalOpen = true"
+        >
+          <AlxIcon name="settings" :size="14" />
+        </button>
+        <button
+          type="button"
+          class="account-title-refresh"
           aria-label="刷新账户信息"
           title="刷新账户信息"
           :disabled="refreshingAccount"
@@ -1248,12 +1336,13 @@ function selectFolder(f: StoredFolder) {
           <AlxIcon name="refresh" :size="14" :class="{ spinning: refreshingAccount }" />
         </button>
       </div>
-      <!-- 账户卡：Java 显示当前游戏账户；基岩版只认微软账户（Java 里登录过的直接共用） -->
+      <!-- 账户卡：Java 显示当前游戏账户；基岩版只认微软账户（Java 里登录过的直接共用）。
+           点击做什么由全局「登录方式」决定：自动进账户页，固定方式则直接切账户或弹登录。 -->
       <button
         type="button"
         class="account-card"
-        title="账户管理"
-        @click="openAccounts"
+        :title="loginPref === 'auto' ? '账户管理' : LOGIN_PREF_LABEL[loginPref]"
+        @click="onAccountCardClick"
       >
         <AccountAvatar
           v-if="shownAccount"
@@ -1273,6 +1362,24 @@ function selectFolder(f: StoredFolder) {
         </div>
       </button>
     </div>
+    <!-- 登录方式切换（账户标题行齿轮触发；只改偏好，不立刻登录） -->
+    <AlxModal :open="loginPrefModalOpen" title="登录方式" @close="loginPrefModalOpen = false">
+      <div class="login-pref-list">
+        <button
+          v-for="opt in LOGIN_MODE_PREF_OPTIONS"
+          :key="opt.value"
+          type="button"
+          class="add-account-item"
+          @click="chooseLoginPref(opt.value)"
+        >
+          <span>
+            <span class="main">{{ opt.label }}</span>
+            <span v-if="loginPref === opt.value" class="sub">当前</span>
+          </span>
+        </button>
+      </div>
+    </AlxModal>
+
     <!-- 添加认证服务器弹窗（两步；账户管理页底部按钮触发） -->
     <AuthServerModal
       :open="authServerModalOpen"
