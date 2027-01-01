@@ -800,7 +800,7 @@ export const useAppStore = defineStore('app', () => {
       try {
         const path = await call<string>('download_file', {
           url: info.url,
-          dest: `installers/bedrock/${fileName}`,
+          dest: `.aelux/installers/bedrock/${fileName}`,
           sha1: info.sha1 ?? null,
           taskId,
           name: fileName,
@@ -840,11 +840,12 @@ export const useAppStore = defineStore('app', () => {
    *
    * 直链靠商店更新 ID 现取（CDN 签名会过期，不能缓存），下完交给系统包安装器
    * `Add-AppxPackage`，装完刷新「本机已装」。1.21.120 起的 GDK（MSIXVC）包
-   * 直链同样能解析，但安装方式还没接，先明确拦住，不做半截假按钮。
+   * 安装许可由 Store 服务端登记，第三方拿直链也装不上——这类版本在下载页
+   * 直接不显示，真点到也只拦一句，不做半截假按钮。
    */
   async function installBedrockVersion(version: BedrockVersion) {
     if (version.gdk) {
-      toast.warning(`${version.version} 是 GDK（MSIXVC）包，安装方式还没接，先装老 UWP 版本`)
+      toast.warning(`${version.version} 是 GDK（MSIXVC）包，无法离线安装`)
       return
     }
     if (bedrockActive.value.includes(version.version) || bedrockQueued.value.includes(version.version)) {
@@ -852,58 +853,6 @@ export const useAppStore = defineStore('app', () => {
     }
     bedrockQueued.value = [...bedrockQueued.value, version.version]
     pumpBedrockQueue()
-  }
-
-  /** 商店产品页里的基岩版（Windows 版）产品 id。 */
-  const BEDROCK_STORE_PRODUCT_ID = '9NBLGGH2JHXJ'
-  /** 预览版是商店里另一个独立产品（Minecraft Preview for Windows），不能复用正式版 id。 */
-  const BEDROCK_PREVIEW_STORE_PRODUCT_ID = '9P5X4QVLC2XR'
-  /** 正在等商店把包装好（按钮切成「等待商店安装…」，只允许同时等一个）。 */
-  const bedrockStoreWaiting = ref(false)
-
-  /**
-   * 走 Microsoft Store 装一个基岩版（GDK / MSIXVC 包唯一可用的安装通道）。
-   *
-   * 为什么不能再像 UWP 那样自己下直链：1.21.120 起官方只发 MSIXVC，安装要
-   * Store 的许可（账号确实买了这个游戏）由 Store 服务端登记，第三方拿直链
-   * 也过不了许可校验。所以这里做三件真的事——打开商店产品页发起安装、
-   * 每 4 秒查本机包（bedrock_list）、装好后立刻刷新清单并接管（可直接建实例）。
-   * 中途用户没装/关掉商店，就不弹成功提示，只提示一次没等到。
-   */
-  async function installBedrockFromStore(target?: BedrockVersion) {
-    if (bedrockStoreWaiting.value) return 'busy' as const
-    const before = new Set(bedrockPackages.value.map((p) => `${p.version}|${p.channel}`))
-    bedrockStoreWaiting.value = true
-    try {
-      const productId =
-        target?.channel === 'preview' ? BEDROCK_PREVIEW_STORE_PRODUCT_ID : BEDROCK_STORE_PRODUCT_ID
-      await call('open_external', {
-        url: `ms-windows-store://pdp/?productid=${productId}`,
-      })
-      // 最多等 10 分钟：商店下载 + 解包几百 MB 够用了
-      const deadline = Date.now() + 10 * 60_000
-      while (Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 4000))
-        await refreshBedrock()
-        const fresh = bedrockPackages.value.find((p) => {
-          const key = `${p.version}|${p.channel}`
-          if (target && p.version !== target.version) return false
-          return !before.has(key)
-        })
-        if (fresh) {
-          await refreshBedrockInstances()
-          toast.success(`基岩版 ${fresh.version} 已就绪，可以建实例了`)
-          return 'installed' as const
-        }
-      }
-      toast.warning('没等到商店装完，装好后点一下「刷新清单」就能接管')
-      return 'timeout' as const
-    } catch (e) {
-      toast.error(`打开 Microsoft Store 失败：${(e as Error).message}`)
-      return 'failed' as const
-    } finally {
-      bedrockStoreWaiting.value = false
-    }
   }
 
   /** 基岩版只认微软账户：优先跟随当前选中的账户，切账户后基岩版一起换人。 */
@@ -1375,7 +1324,6 @@ export const useAppStore = defineStore('app', () => {
       refreshInstances(),
       // 基岩版本状态首屏就要定下来（主按钮靠它决定「启动」还是「下载」）
       refreshBedrock(),
-      refreshBedrockInstances(),
       sessionBoot,
       kvGet('login-mode').then((savedMode) => {
         if (savedMode === 'official' || savedMode === 'third' || savedMode === 'offline') {
@@ -1401,6 +1349,9 @@ export const useAppStore = defineStore('app', () => {
       selectedFolderId.value = 'current'
     }
     ready.value = true
+    // 基岩实例清单要扫每个实例的目录与存档挂载，比首屏其它数据慢一档；
+    // 首页主按钮只看「本机有没有基岩版」，所以不必让它等首屏。
+    void refreshBedrockInstances()
     // 首屏不需要等这两段：版本清单与公告都走网络，最坏要等超时；
     // 让界面先可用，再在后台补齐（公告弹窗、下载页数据晚一点出现没关系）。
     void loadVersions()
@@ -3689,8 +3640,6 @@ export const useAppStore = defineStore('app', () => {
     bedrockActive,
     bedrockQueued,
     installBedrockVersion,
-    installBedrockFromStore,
-    bedrockStoreWaiting,
     bedrockAccount,
     refreshRunningInstances,
     loadVersions,
