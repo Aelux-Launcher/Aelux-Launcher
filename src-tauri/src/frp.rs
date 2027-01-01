@@ -303,7 +303,7 @@ fn pid_alive(pid: u32) -> bool {
     }
     #[cfg(target_os = "windows")]
     {
-        let mut cmd = Command::new("tasklist");
+        let mut cmd = crate::winproc::hidden("tasklist");
         cmd.args(["/FI", &format!("PID eq {pid}"), "/NH"]);
         hidden(&mut cmd);
         match cmd.output() {
@@ -488,7 +488,7 @@ pub fn frp_start(args: FrpStartArgs) -> Result<FrpRuntime, String> {
     // 同一时间只跑一个 frpc：先把上一个收掉
     if let Some(old) = read_state() {
         if pid_alive(old.pid) {
-            let mut kill = Command::new("taskkill");
+            let mut kill = crate::winproc::hidden("taskkill");
             kill.args(["/PID", &old.pid.to_string(), "/F"]);
             hidden(&mut kill);
             let _ = kill.output();
@@ -550,7 +550,7 @@ pub fn frp_start(args: FrpStartArgs) -> Result<FrpRuntime, String> {
 pub fn frp_stop() -> Result<FrpRuntime, String> {
     if let Some(state) = read_state() {
         if pid_alive(state.pid) {
-            let mut kill = Command::new("taskkill");
+            let mut kill = crate::winproc::hidden("taskkill");
             kill.args(["/PID", &state.pid.to_string(), "/F"]);
             hidden(&mut kill);
             let _ = kill.output();

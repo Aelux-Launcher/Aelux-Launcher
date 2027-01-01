@@ -232,7 +232,7 @@ pub async fn install() -> Result<TcStatus, String> {
 /// 用系统自带的 `tar`（Windows 10+ / macOS / Linux 都有）：为解一个包引入
 /// tar + flate2 两个依赖不值得。
 fn unpack_package(archive: &PathBuf, dir: &PathBuf) -> Result<(), String> {
-    let mut cmd = Command::new("tar");
+    let mut cmd = crate::winproc::hidden("tar");
     cmd.arg("-xzf").arg(archive).arg("-C").arg(dir);
     hidden(&mut cmd);
     let out = cmd
@@ -397,7 +397,7 @@ fn hidden(_cmd: &mut Command) {}
 fn kill_running() {
     #[cfg(target_os = "windows")]
     {
-        let mut cmd = Command::new("taskkill");
+        let mut cmd = crate::winproc::hidden("taskkill");
         cmd.args(["/IM", &exe_name(), "/F"]);
         cmd.stdout(Stdio::null()).stderr(Stdio::null());
         hidden(&mut cmd);
@@ -405,7 +405,7 @@ fn kill_running() {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = Command::new("pkill").args(["-f", "terracotta"]).status();
+        let _ = crate::winproc::hidden("pkill").args(["-f", "terracotta"]).status();
     }
 }
 
@@ -413,7 +413,7 @@ fn kill_running() {
 fn proc_alive() -> bool {
     #[cfg(target_os = "windows")]
     {
-        let mut cmd = Command::new("tasklist");
+        let mut cmd = crate::winproc::hidden("tasklist");
         cmd.args(["/FI", &format!("IMAGENAME eq {}", exe_name()), "/NH"]);
         hidden(&mut cmd);
         return match cmd.output() {
@@ -425,7 +425,7 @@ fn proc_alive() -> bool {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        match Command::new("pgrep").arg("-x").arg("terracotta").output() {
+        match crate::winproc::hidden("pgrep").arg("-x").arg("terracotta").output() {
             Ok(out) => out.status.success(),
             Err(_) => false,
         }

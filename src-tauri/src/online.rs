@@ -159,7 +159,7 @@ fn newest_log() -> Option<PathBuf> {
 fn process_alive() -> bool {
     #[cfg(target_os = "windows")]
     {
-        let mut cmd = Command::new("tasklist");
+        let mut cmd = crate::winproc::hidden("tasklist");
         cmd.args(["/FI", "IMAGENAME eq easytier-core.exe", "/NH"]);
         hidden(&mut cmd);
         match cmd.output() {
@@ -172,7 +172,7 @@ fn process_alive() -> bool {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        Command::new("pgrep")
+        crate::winproc::hidden("pgrep")
             .args(["-x", "easytier-core"])
             .output()
             .map(|out| out.status.success())
@@ -271,7 +271,7 @@ fn build_args(args: &OnlineStartArgs) -> Vec<String> {
 fn lan_cidr() -> Option<String> {
     #[cfg(target_os = "windows")]
     {
-        let mut cmd = Command::new("powershell");
+        let mut cmd = crate::winproc::hidden("powershell");
         cmd.args([
             "-NoProfile",
             "-Command",
@@ -313,7 +313,7 @@ pub fn online_status() -> Result<OnlineRuntime, String> {
         };
         if fatal_in(&full) {
             if !state.elevated {
-                let mut cmd = Command::new("taskkill");
+                let mut cmd = crate::winproc::hidden("taskkill");
                 cmd.args(["/IM", "easytier-core.exe", "/F"]);
                 hidden(&mut cmd);
                 let _ = cmd.output();
@@ -427,7 +427,7 @@ fn monitor_start(room: &str, elevated: bool) -> Result<OnlineRuntime, String> {
         let full = room_logs(room);
         if fatal_in(&full) {
             if !elevated {
-                let mut cmd = Command::new("taskkill");
+                let mut cmd = crate::winproc::hidden("taskkill");
                 cmd.args(["/IM", "easytier-core.exe", "/F"]);
                 hidden(&mut cmd);
                 let _ = cmd.output();
@@ -572,12 +572,12 @@ pub fn online_stop() -> Result<OnlineRuntime, String> {
         let elevated = read_state().elevated;
         if elevated {
             let script = "Start-Process -FilePath 'taskkill.exe' -ArgumentList '/IM','easytier-core.exe','/F' -Verb RunAs -WindowStyle Hidden";
-            let mut cmd = Command::new("powershell");
+            let mut cmd = crate::winproc::hidden("powershell");
             cmd.args(["-NoProfile", "-Command", script]);
             hidden(&mut cmd);
             let _ = cmd.output();
         } else {
-            let mut cmd = Command::new("taskkill");
+            let mut cmd = crate::winproc::hidden("taskkill");
             cmd.args(["/IM", "easytier-core.exe", "/F"]);
             hidden(&mut cmd);
             let _ = cmd.output();
@@ -585,7 +585,7 @@ pub fn online_stop() -> Result<OnlineRuntime, String> {
     }
     #[cfg(not(target_os = "windows"))]
     {
-        let _ = Command::new("pkill").args(["-x", "easytier-core"]).output();
+        let _ = crate::winproc::hidden("pkill").args(["-x", "easytier-core"]).output();
     }
 
     std::thread::sleep(std::time::Duration::from_millis(600));
@@ -679,7 +679,7 @@ fn spawn_elevated(exe: &str, args: &[String], out: &PathBuf, err: &PathBuf) -> R
             ps_quote(&out.to_string_lossy()),
             ps_quote(&err.to_string_lossy())
         );
-        let mut cmd = Command::new("powershell");
+        let mut cmd = crate::winproc::hidden("powershell");
         cmd.args(["-NoProfile", "-NonInteractive", "-Command", &script]);
         hidden(&mut cmd);
         // 这里只负责把 UAC 弹出去，进程是否真起来由后面的轮询判定
