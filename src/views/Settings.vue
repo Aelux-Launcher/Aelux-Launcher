@@ -1340,7 +1340,7 @@ async function clearDownloadCache() {
         <div class="setting-row">
           <div class="setting-label">
             更新源
-            <div class="setting-desc">并发测速择优：自建源与 R2 接近时优先自建，GitHub 兜底。</div>
+            <div class="setting-desc">并发测速择优：官方源与自定义地址接近时优先官方源，GitHub 兜底。</div>
           </div>
           <AlxSelect
             :model-value="extras.updateSource"
@@ -1350,8 +1350,8 @@ async function clearDownloadCache() {
         </div>
         <div v-if="extras.updateSource === 'self' || extras.updateSource === 'auto'" class="setting-row">
           <div class="setting-label">
-            自建源地址
-            <div class="setting-desc">根目录存放 launcher-update.json 的地址；留空则自动模式跳过该源</div>
+            自定义源地址
+            <div class="setting-desc">自己的更新服务器根地址（放 launcher-update.json）；留空则跳过该源，走官方源</div>
           </div>
           <input
             class="setting-input"
@@ -1363,8 +1363,8 @@ async function clearDownloadCache() {
         </div>
         <div v-if="extras.updateSource === 'r2' || extras.updateSource === 'auto'" class="setting-row">
           <div class="setting-label">
-            Cloudflare 镜像地址
-            <div class="setting-desc">Pages / R2 等静态托管的根地址；留空则不参与测速</div>
+            官方源地址
+            <div class="setting-desc">内置为 Cloudflare 托管的官方地址；也可以填自己的 Pages / R2 根地址</div>
           </div>
           <input
             class="setting-input"

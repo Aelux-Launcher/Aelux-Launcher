@@ -398,9 +398,9 @@ export const UPDATE_CHANNEL_OPTIONS: Array<{ value: UpdateChannel; label: string
 /** 启动器更新源选项 */
 export const UPDATE_SOURCE_OPTIONS: Array<{ value: UpdateSourcePref; label: string }> = [
   { value: 'auto', label: '自动（测速择优）' },
-  { value: 'self', label: '自建服务器' },
-  { value: 'r2', label: 'Cloudflare 镜像' },
-  { value: 'github', label: 'GitHub Releases' },
+  { value: 'r2', label: '官方源（Cloudflare）' },
+  { value: 'self', label: '自定义地址' },
+  { value: 'github', label: 'GitHub' },
 ]
 
 /** 背景图片来源选项 */
