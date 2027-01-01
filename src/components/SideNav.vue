@@ -389,9 +389,17 @@ const bedrockTab = computed(() => {
   return page && page.kind === 'bedrock' ? page.tab : ''
 })
 
+/**
+ * 去某一类内容页。
+ * 还没选实例（本机版本共用存档）时，先让用户挑一个实例再进内容页 ——
+ * 四类入口始终摆在侧栏，但点它要真的能走，不做点了没反应的假开关。
+ */
 function gotoBedrockTab(tab: string) {
   const id = bedrockInstanceId.value
-  if (!id) return
+  if (!id) {
+    store.openSubPage({ kind: 'bedrockSelect' })
+    return
+  }
   void store.routerPush(`/bedrock/${id}/${tab}`)
 }
 
@@ -889,7 +897,7 @@ function selectFolder(f: StoredFolder) {
         </div>
       </div>
 
-      <!-- 基岩版：版本设置在前，实例内容四类在后（只有实例内容页才有四类） -->
+      <!-- 基岩版：版本设置 + 实例内容四类（四类始终在，没选实例时点进去先选实例） -->
       <div v-else-if="sidePanelKind === 'bedrock' || sidePanelKind === 'bedrockSetup'">
         <div class="nav-group active">
           <div class="nav-title">{{ t('nav.bedrock') }}</div>
@@ -905,7 +913,7 @@ function selectFolder(f: StoredFolder) {
             {{ t('bedrock.instanceSetup') }}
           </div>
         </div>
-        <div v-if="bedrockInstanceId" class="nav-group active">
+        <div class="nav-group active">
           <div class="nav-title">{{ t('nav.instanceContent') }}</div>
           <div
             v-for="item in BEDROCK_TABS"
