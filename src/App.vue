@@ -482,11 +482,7 @@ async function openCrashFolder() {
       :title="announcement?.title ?? ''"
       @close="announcement && store.markAnnouncementShown(announcement.id)"
     >
-      <div v-if="announcement" class="announce-meta">
-        <span v-if="announcement.date" class="tag">{{ announcement.date }}</span>
-        <span class="tag">{{ announcement.scope === 'push' ? '服务器公告' : '随包公告' }}</span>
-      </div>
-      <p class="announce-body">{{ announcement?.body }}</p>
+      <p v-if="announcement" class="announce-body">{{ announcement.body }}</p>
       <template #actions>
         <button
           type="button"
