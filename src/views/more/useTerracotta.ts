@@ -10,6 +10,7 @@
  */
 import { computed, ref } from 'vue'
 import { call } from '../../lib/bridge'
+import { readUiCache, writeUiCache } from '../../lib/uiCache'
 
 /** 与 Rust `TcStatus` 对齐。 */
 export interface TcStatus {
@@ -50,7 +51,10 @@ export interface TcState {
   exception?: { type?: number; message?: string } | null
 }
 
-const status = ref<TcStatus | null>(null)
+/** 上次就位状态（localStorage），让进页面第一帧就能显示「已就位 vX」。 */
+const STATUS_CACHE = 'terracotta-status'
+
+const status = ref<TcStatus | null>(readUiCache<TcStatus>(STATUS_CACHE))
 const runtime = ref<TcRuntime | null>(null)
 const state = ref<TcState | null>(null)
 const busy = ref(false)
@@ -97,14 +101,14 @@ export const TC_EXCEPTION_TEXT: Record<number, string> = {
 
 export async function loadTerracotta(): Promise<void> {
   if (!loaded) loaded = true
-  await refreshTcStatus()
-  await refreshTc()
+  await Promise.all([refreshTcStatus(), refreshTc()])
 }
 
 export async function refreshTcStatus(): Promise<TcStatus | null> {
   try {
     status.value = await call<TcStatus>('terracotta_status')
     statusError.value = ''
+    if (status.value) writeUiCache(STATUS_CACHE, status.value)
   } catch (e) {
     statusError.value = errText(e)
     status.value = null
@@ -118,6 +122,7 @@ export async function installTerracotta(): Promise<TcStatus | null> {
   try {
     status.value = await call<TcStatus>('terracotta_install')
     statusError.value = ''
+    if (status.value) writeUiCache(STATUS_CACHE, status.value)
   } catch (e) {
     statusError.value = errText(e)
   } finally {

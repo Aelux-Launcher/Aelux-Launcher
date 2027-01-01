@@ -16,6 +16,7 @@ import { readExtras, UPDATE_NODE_BASES } from '../views/SettingsModel'
 import { fetchOnlineSkinUrl } from '../lib/skins'
 import { toast } from '../lib/toast'
 import { promptDialog } from '../lib/dialog'
+import { readUiCache, writeUiCache } from '../lib/uiCache'
 import type {
   Announcement,
   AppModuleKey,
@@ -938,8 +939,9 @@ export const useAppStore = defineStore('app', () => {
   /** 联机广场房间（自己的房间排在最前）。 */
   const rooms = ref<MultiplayerRoom[]>([])
 
-  /** EasyTier 运行环境状态（未安装时为 { installed:false }）。 */
-  const easyTier = ref<EasyTierStatus | null>(null)
+  /** EasyTier 运行环境状态（未安装时为 { installed:false }）。
+   *  初值取上次缓存，进页面第一帧就能显示「已就位 vX」，真结果回来再覆盖。 */
+  const easyTier = ref<EasyTierStatus | null>(readUiCache<EasyTierStatus>('easytier-status'))
 
   /** 联机中继 / 对等节点地址；空串表示只在局域网内互找（KV：online-relay）。 */
   const roomServer = ref('')
@@ -948,6 +950,7 @@ export const useAppStore = defineStore('app', () => {
   async function refreshEasyTier() {
     try {
       easyTier.value = await call<EasyTierStatus>('easytier_status')
+      if (easyTier.value) writeUiCache('easytier-status', easyTier.value)
     } catch {
       easyTier.value = null
     }

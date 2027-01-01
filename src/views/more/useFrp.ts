@@ -11,6 +11,7 @@
  */
 import { computed, ref } from 'vue'
 import { call, kvGet } from '../../lib/bridge'
+import { readUiCache, writeUiCache } from '../../lib/uiCache'
 
 /** 与 Rust `FrpStatus` 对齐。 */
 export interface FrpStatus {
@@ -52,10 +53,12 @@ export interface FrpNode {
 
 const NODES_KEY = 'frp-nodes'
 const DEFAULT_KEY = 'frp-default-node'
+/** 上次就位状态（localStorage），让进页面第一帧就能显示「已就位 vX」。 */
+const STATUS_CACHE = 'frp-status'
 
 export const nodes = ref<FrpNode[]>([])
 export const defaultNodeId = ref('')
-const status = ref<FrpStatus | null>(null)
+const status = ref<FrpStatus | null>(readUiCache<FrpStatus>(STATUS_CACHE))
 const runtime = ref<FrpRuntime | null>(null)
 const logs = ref<string[]>([])
 const busy = ref(false)
@@ -98,9 +101,13 @@ async function saveDefault() {
 export async function loadFrp(): Promise<void> {
   if (!loaded) {
     loaded = true
+    // 配置与状态互不依赖，一起发出去，别让两次 KV 读把状态检测排到后面
+    const [nodesRaw, defaultRaw] = await Promise.all([
+      kvGet(NODES_KEY).catch(() => ''),
+      kvGet(DEFAULT_KEY).catch(() => ''),
+    ])
     try {
-      const raw = await kvGet(NODES_KEY)
-      const list = raw ? (JSON.parse(raw) as FrpNode[]) : []
+      const list = nodesRaw ? (JSON.parse(nodesRaw) as FrpNode[]) : []
       nodes.value = Array.isArray(list)
         ? list.filter((n) => n && n.id && n.server).map((n) => ({
             id: n.id,
@@ -114,23 +121,19 @@ export async function loadFrp(): Promise<void> {
     } catch {
       nodes.value = []
     }
-    try {
-      defaultNodeId.value = (await kvGet(DEFAULT_KEY)) || ''
-    } catch {
-      defaultNodeId.value = ''
-    }
+    defaultNodeId.value = defaultRaw || ''
     if (!nodes.value.some((n) => n.id === defaultNodeId.value)) {
       defaultNodeId.value = nodes.value[0]?.id ?? ''
     }
   }
-  await refreshFrpStatus()
-  await refreshFrp()
+  await Promise.all([refreshFrpStatus(), refreshFrp()])
 }
 
 export async function refreshFrpStatus(): Promise<FrpStatus | null> {
   try {
     status.value = await call<FrpStatus>('frp_status')
     statusError.value = ''
+    if (status.value) writeUiCache(STATUS_CACHE, status.value)
   } catch (e) {
     statusError.value = errText(e)
     status.value = null
@@ -144,6 +147,7 @@ export async function installFrpc(): Promise<FrpStatus | null> {
   try {
     status.value = await call<FrpStatus>('frp_install')
     statusError.value = ''
+    if (status.value) writeUiCache(STATUS_CACHE, status.value)
   } catch (e) {
     statusError.value = errText(e)
   } finally {

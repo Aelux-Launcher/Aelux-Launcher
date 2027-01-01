@@ -17,12 +17,19 @@ import {
   installFrpc,
   loadFrp,
   openFrpcDir,
+  refreshFrpStatus,
   removeFrpNode,
   saveFrpNode,
   setDefaultFrpNode,
   useFrp,
 } from './useFrp'
-import { installTerracotta, loadTerracotta, openTcDir, useTerracotta } from './useTerracotta'
+import {
+  installTerracotta,
+  loadTerracotta,
+  openTcDir,
+  refreshTcStatus,
+  useTerracotta,
+} from './useTerracotta'
 
 const store = useAppStore()
 const { nodes, defaultNodeId, status: frpStatus, installing: frpInstalling } = useFrp()
@@ -103,6 +110,25 @@ async function downloadFrpc() {
 /** 组件行的状态文案：统一「已就位 vX / 未下载」。 */
 function compState(installed: boolean, version: string) {
   return installed ? (version ? `已就位 v${version.replace(/^v/, '')}` : '已就位') : '未下载'
+}
+
+/** 删除某个联机组件（整个安装目录），用于回收空间或彻底重装。 */
+async function removeComponent(kind: 'easytier' | 'terracotta' | 'frp', name: string) {
+  const ok = await confirmDialog({
+    title: `删除 ${name}`,
+    message: `会把 ${name} 的安装目录整个删掉，下次要用需要重新下载。`,
+    confirmText: '删除',
+    danger: true,
+  })
+  if (!ok) return
+  try {
+    await call('online_component_remove', { kind })
+  } catch (e) {
+    // 进程还占着 exe 时 Windows 不让删，这里原样把原因给用户
+    toast.error(String(e).replace(/^Error:\s*/i, ''))
+    return
+  }
+  await Promise.all([store.refreshEasyTier(), refreshFrpStatus(), refreshTcStatus()])
 }
 
 /* ------------------------------- 组网设置 ------------------------------- */
@@ -271,6 +297,9 @@ async function pickDefault(id: string) {
 /* ------------------------------- 初始化 ------------------------------- */
 
 onMounted(async () => {
+  // 三个组件状态都是纯本地查询，先发出去：界面第一帧就能按上次缓存显示「已就位」，
+  // 真结果回来立刻覆盖。别把它们排在下面几段 KV 读之后，否则状态会一行行陆续冒出来。
+  const detecting = Promise.all([store.refreshEasyTier(), loadFrp(), loadTerracotta()])
   try {
     mode.value = ((await kvGet(MODE_KEY)) as Mode) || 'p2p'
   } catch {
@@ -298,9 +327,7 @@ onMounted(async () => {
   } catch {
     tcNodes.value = []
   }
-  void store.refreshEasyTier()
-  void loadFrp()
-  void loadTerracotta()
+  await detecting
 })
 </script>
 
@@ -327,6 +354,15 @@ onMounted(async () => {
         >
           <AlxIcon name="folder" :size="16" />
         </button>
+        <button
+          type="button"
+          class="icon-btn"
+          title="删除组件"
+          :disabled="!easyTier?.installed"
+          @click="removeComponent('easytier', 'EasyTier 组网')"
+        >
+          <AlxIcon name="trash" :size="16" />
+        </button>
       </div>
     </div>
 
@@ -344,6 +380,15 @@ onMounted(async () => {
         <button type="button" class="icon-btn" title="打开所在目录" @click="openTcDir">
           <AlxIcon name="folder" :size="16" />
         </button>
+        <button
+          type="button"
+          class="icon-btn"
+          title="删除组件"
+          :disabled="!tcStatus?.installed"
+          @click="removeComponent('terracotta', '陶瓦')"
+        >
+          <AlxIcon name="trash" :size="16" />
+        </button>
       </div>
     </div>
 
@@ -360,6 +405,15 @@ onMounted(async () => {
         </button>
         <button type="button" class="icon-btn" title="打开所在目录" @click="openFrpcDir">
           <AlxIcon name="folder" :size="16" />
+        </button>
+        <button
+          type="button"
+          class="icon-btn"
+          title="删除组件"
+          :disabled="!frpStatus?.installed"
+          @click="removeComponent('frp', 'frpc')"
+        >
+          <AlxIcon name="trash" :size="16" />
         </button>
       </div>
     </div>
