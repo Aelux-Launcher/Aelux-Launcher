@@ -206,23 +206,36 @@ fn http_client(timeout: Duration) -> reqwest::Result<reqwest::Client> {
         .build()
 }
 
+/// GitHub 的 JSON 会显式给 null（例如没写正文的老 Release 是 `"body": null`）。
+/// `#[serde(default)]` 只兜「字段缺失」，不兜「显式 null」，这里统一把 null 当默认值。
+fn null_as_default<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de> + Default,
+{
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+}
+
 /// GitHub Releases 上的发布（内部解析）。
 #[derive(Debug, Deserialize)]
 struct GhRelease {
+    #[serde(default, deserialize_with = "null_as_default")]
     tag_name: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     draft: bool,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     body: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     published_at: String,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "null_as_default")]
     assets: Vec<GhAsset>,
 }
 
 #[derive(Debug, Deserialize)]
 struct GhAsset {
+    #[serde(default, deserialize_with = "null_as_default")]
     name: String,
+    #[serde(default, deserialize_with = "null_as_default")]
     browser_download_url: String,
 }
 
@@ -249,13 +262,17 @@ async fn fetch_github(client: &reqwest::Client, channel: &str) -> Result<UpdateC
     let want_beta = channel == "dev";
     let best = releases
         .iter()
-        .filter(|r| !r.draft)
+        .filter(|r| !r.draft && !r.tag_name.is_empty())
         .filter(|r| r.tag_name.to_lowercase().contains("beta") == want_beta)
         .max_by(|a, b| version_cmp(&a.tag_name, &b.tag_name))
         .ok_or_else(|| format!("GitHub 上还没有 {} 渠道的发布", if want_beta { "开发版" } else { "正式版" }))?;
 
     // 清单资产优先：带 sha256，下载后强制校验
-    if let Some(m) = best.assets.iter().find(|a| a.name == MANIFEST_NAME) {
+    if let Some(m) = best
+        .assets
+        .iter()
+        .find(|a| a.name == MANIFEST_NAME && !a.browser_download_url.is_empty())
+    {
         let m_text = client
             .get(&m.browser_download_url)
             .send()
@@ -270,7 +287,7 @@ async fn fetch_github(client: &reqwest::Client, channel: &str) -> Result<UpdateC
         let download_url = best
             .assets
             .iter()
-            .find(|a| a.name == entry.file)
+            .find(|a| a.name == entry.file && !a.browser_download_url.is_empty())
             .map(|a| a.browser_download_url.clone())
             .unwrap_or_else(|| entry_to_url_fallback(&repo, &best.tag_name, &entry.file));
         // 裸 exe 资产（可选；新客户端优先它，旧客户端继续用 ZIP）
@@ -279,7 +296,7 @@ async fn fetch_github(client: &reqwest::Client, channel: &str) -> Result<UpdateC
         } else {
             best.assets
                 .iter()
-                .find(|a| a.name == entry.exe_file)
+                .find(|a| a.name == entry.exe_file && !a.browser_download_url.is_empty())
                 .map(|a| a.browser_download_url.clone())
                 .unwrap_or_else(|| {
                     entry_to_url_fallback(&repo, &best.tag_name, &entry.exe_file)
@@ -297,7 +314,7 @@ async fn fetch_github(client: &reqwest::Client, channel: &str) -> Result<UpdateC
     let zip = best
         .assets
         .iter()
-        .find(|a| a.name.ends_with(".zip"))
+        .find(|a| a.name.ends_with(".zip") && !a.browser_download_url.is_empty())
         .ok_or_else(|| "Release 上没有可用的更新包资产".to_string())?;
     Ok(UpdateChannelEntry {
         version: best.tag_name.trim_start_matches('v').into(),
@@ -951,5 +968,37 @@ mod tests {
         let agg = r#"{"schema":1,"stable":{"version":"0.2.0","file":"a.zip","exeFile":"a.exe"},"beta":null}"#;
         let entry = parse_manifest(agg, "release").unwrap();
         assert_eq!(entry.exe_file, "a.exe");
+    }
+
+    #[test]
+    fn gh_release_tolerates_null_fields() {
+        // GitHub 真实返回：没写正文的老 Release 是 "body": null、"published_at": null，
+        // 带 null 资产的条目也出现过。整份列表一次反序列化，任一处 null 就会全灭。
+        let raw = r#"[
+          {"tag_name":"v0.1.0-beta.10","draft":false,"body":"条目式说明","published_at":"2027-01-01T10:32:55Z",
+           "assets":[{"name":"launcher-update.json","browser_download_url":"https://example.com/m.json"}]},
+          {"tag_name":"v0.1.0-beta.4","draft":false,"body":null,"published_at":null,
+           "assets":[{"name":"a.zip","browser_download_url":"https://example.com/a.zip"},
+                     {"name":null,"browser_download_url":null}]},
+          {"tag_name":null,"draft":null,"body":null,"published_at":null,"assets":null}
+        ]"#;
+        let releases: Vec<GhRelease> = serde_json::from_str(raw).expect("null 字段不该让解析失败");
+        assert_eq!(releases.len(), 3);
+        assert_eq!(releases[1].body, "");
+        assert_eq!(releases[1].published_at, "");
+        assert_eq!(releases[2].tag_name, "");
+        assert!(releases[2].assets.is_empty());
+        assert_eq!(releases[1].assets.len(), 2);
+        assert_eq!(releases[1].assets[1].name, "");
+
+        // 空 tag 的条目必须被过滤掉，否则会参与「挑最新」的版本比较
+        let want_beta = true;
+        let best = releases
+            .iter()
+            .filter(|r| !r.draft && !r.tag_name.is_empty())
+            .filter(|r| r.tag_name.to_lowercase().contains("beta") == want_beta)
+            .max_by(|a, b| version_cmp(&a.tag_name, &b.tag_name))
+            .map(|r| r.tag_name.clone());
+        assert_eq!(best.as_deref(), Some("v0.1.0-beta.10"));
     }
 }
