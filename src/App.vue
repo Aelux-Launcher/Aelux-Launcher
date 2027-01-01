@@ -24,6 +24,7 @@ import AlxModal from './components/AlxModal.vue'
 import { toasts, toast } from './lib/toast'
 import { copyText } from './lib/clipboard'
 import { stageVeilOn } from './lib/stageVeil'
+import { parseAnnounceBody } from './lib/announce'
 import { call, isTauri } from './lib/bridge'
 import { readExtras } from './views/SettingsModel'
 import { resolveLocale, setActiveLocale } from './lib/i18n'
@@ -299,9 +300,15 @@ onMounted(() => {
   const boot = store.init().then(() => {
     // 设置是异步读盘/读内核的，读完再应用一次真实偏好
     applyLauncherLanguage(readExtras(store.settings).launcherLanguage)
-    // 启动时恢复自定义窗口图标
+    // 启动时恢复窗口图标：预设图标只存名字，老配置里也可能还是文件路径
     const icon = readExtras(store.settings).iconPath
-    if (isTauri && icon) void call('set_window_icon', { path: icon }).catch(() => {})
+    if (isTauri && icon) {
+      const isPath = /[\\/]/.test(icon)
+      void (isPath
+        ? call('set_window_icon', { path: icon })
+        : call('set_window_icon_preset', { name: icon })
+      ).catch(() => {})
+    }
   })
   void openWindow(boot)
   // 浏览器预览提示只停留 3 秒：说明数据是模拟的即可，不常驻遮挡内容
@@ -377,6 +384,10 @@ onBeforeUnmount(() => {
 })
 
 const announcement = computed(() => store.pendingAnnouncements[0] ?? null)
+/** 公告正文按「小标题 + 条目」渲染，不再整段文本。 */
+const announceBlocks = computed(() => parseAnnounceBody(announcement.value?.body ?? ''))
+/** 更新说明与公告同格式（同一份 release-notes），一起按条目渲染。 */
+const updateNoteBlocks = computed(() => parseAnnounceBody(store.updateInfo?.entry.notes ?? ''))
 const showPreviewTip = ref(true)
 
 /** 更新弹窗副标题：包大小 · 发布日期 · 来源，缺哪个就不显示哪个。 */
@@ -502,7 +513,15 @@ async function openCrashFolder() {
       :title="announcement?.title ?? ''"
       @close="announcement && store.markAnnouncementShown(announcement.id)"
     >
-      <p v-if="announcement" class="announce-body">{{ announcement.body }}</p>
+      <div v-if="announcement" class="announce-body">
+        <template v-for="(b, i) in announceBlocks" :key="i">
+          <h4 v-if="b.type === 'head'" class="announce-head">{{ b.text }}</h4>
+          <ul v-else-if="b.type === 'list'" class="announce-list">
+            <li v-for="(it, j) in b.items" :key="j">{{ it }}</li>
+          </ul>
+          <p v-else class="announce-p">{{ b.text }}</p>
+        </template>
+      </div>
       <template #actions>
         <button
           type="button"
@@ -582,7 +601,13 @@ async function openCrashFolder() {
           <span v-if="updateMeta" class="update-ver-meta">{{ updateMeta }}</span>
         </div>
         <div v-if="store.updateInfo?.entry.notes" class="update-notes">
-          {{ store.updateInfo.entry.notes }}
+          <template v-for="(b, i) in updateNoteBlocks" :key="i">
+            <h4 v-if="b.type === 'head'" class="announce-head">{{ b.text }}</h4>
+            <ul v-else-if="b.type === 'list'" class="announce-list">
+              <li v-for="(it, j) in b.items" :key="j">{{ it }}</li>
+            </ul>
+            <p v-else class="announce-p">{{ b.text }}</p>
+          </template>
         </div>
         <div v-else class="update-notes update-notes--empty">这个版本没有写更新说明。</div>
         <div class="update-hint">
