@@ -496,6 +496,10 @@ export const useAppStore = defineStore('app', () => {
       toast.warning(`平台已切换，但偏好没存住：${(e as Error).message}`)
     }
     if (next === 'bedrock') await refreshBedrock()
+    // 公告按平台分发：切到基岩版要补拉一次，否则「基岩版还在预览阶段」这条永远不弹
+    void pullAnnouncements().then((list) => {
+      pendingAnnouncements.value = list
+    })
   }
 
   /**
@@ -3537,7 +3541,11 @@ export const useAppStore = defineStore('app', () => {
       if (!merged.has(a.id)) merged.set(a.id, a)
     }
     const shown = new Set(JSON.parse((await kvGet('shown-announcements')) ?? '[]') as string[])
-    return [...merged.values()].filter((a) => !shown.has(a.id))
+    // 平台定向的公告只在该平台弹（如「基岩版还在预览测试阶段」，Java 用户不必被它打扰）
+    const here = platform.value
+    return [...merged.values()].filter(
+      (a) => !shown.has(a.id) && (!a.platform || a.platform === here),
+    )
   }
 
   async function markAnnouncementShown(id: string) {

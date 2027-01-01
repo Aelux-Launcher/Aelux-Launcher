@@ -279,6 +279,11 @@ export interface Announcement {
   date: string
   scope: 'push' | 'bundled'
   sinceVersion?: string
+  /**
+   * 只给某个平台看的公告：留空 = 两个平台都弹。
+   * 基岩版「还在预览测试阶段」这类告知不该打扰只用 Java 版的人。
+   */
+  platform?: 'java' | 'bedrock'
 }
 
 /** 启动器设置（界面层；与内核 LauncherConfig 的映射在 store 内做）。 */
