@@ -7,7 +7,7 @@ use aelux_core::CoreApi;
 use serde_json::Value;
 
 use crate::dto::{
-    BedrockContentItem, BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion,
+    BedrockContentItem, BedrockDownload, BedrockMount, BedrockPackage, BedrockSkin, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
     FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
     LauncherConfig, LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
@@ -515,6 +515,59 @@ pub fn bedrock_content_set_enabled(
 pub fn bedrock_content_dir(instance_id: String, kind: String) -> Result<String, CoreError> {
     core()
         .bedrock_content_dir(&instance_id, &kind)
+        .map_err(|e| e.to_string())
+}
+
+fn bedrock_skin_from_core<T: serde::Serialize>(skin: T) -> Result<BedrockSkin, CoreError> {
+    let value = serde_json::to_value(skin).map_err(|e| e.to_string())?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+fn empty_to_none(value: Option<String>) -> Option<String> {
+    value.and_then(|v| if v.trim().is_empty() { None } else { Some(v) })
+}
+
+pub fn bedrock_skin_list(package_family: Option<String>) -> Result<Vec<BedrockSkin>, CoreError> {
+    let list = core()
+        .bedrock_skin_list(empty_to_none(package_family))
+        .map_err(|e| e.to_string())?;
+    let value = serde_json::to_value(list).map_err(|e| e.to_string())?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub async fn bedrock_skin_import_file(
+    package_family: Option<String>,
+    path: String,
+    name: String,
+    slim: bool,
+) -> Result<BedrockSkin, CoreError> {
+    let skin = core()
+        .bedrock_skin_import_file(empty_to_none(package_family), &path, &name, slim)
+        .await
+        .map_err(|e| e.to_string())?;
+    bedrock_skin_from_core(skin)
+}
+
+pub async fn bedrock_skin_import_account(
+    package_family: Option<String>,
+    account_id: String,
+) -> Result<BedrockSkin, CoreError> {
+    let skin = core()
+        .bedrock_skin_import_account(empty_to_none(package_family), &account_id)
+        .await
+        .map_err(|e| e.to_string())?;
+    bedrock_skin_from_core(skin)
+}
+
+pub fn bedrock_skin_remove(package_family: Option<String>, slug: String) -> Result<(), CoreError> {
+    core()
+        .bedrock_skin_remove(empty_to_none(package_family), &slug)
+        .map_err(|e| e.to_string())
+}
+
+pub fn bedrock_skin_dir(package_family: Option<String>) -> Result<String, CoreError> {
+    core()
+        .bedrock_skin_dir(empty_to_none(package_family))
         .map_err(|e| e.to_string())
 }
 

@@ -14,7 +14,7 @@ use serde_json::Value;
 use tauri::Manager;
 
 use crate::dto::{
-    BedrockContentItem, BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion,
+    BedrockContentItem, BedrockDownload, BedrockMount, BedrockPackage, BedrockSkin, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, DeviceCodeSession, EasyTierStatus,
     FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime, LaunchOutcome,
     LauncherConfig, LocalContentItem, ModUpdate, ModpackImportResult, OsInfo, RunningGame,
@@ -688,6 +688,68 @@ pub fn bedrock_content_dir(instance_id: String, kind: String) -> Result<String, 
     let value = invoke_sync(
         "bedrock.content_dir",
         &serde_json::json!({ "instanceId": instance_id, "kind": kind }),
+    )?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+fn skin_family_arg(package_family: Option<String>) -> String {
+    package_family.unwrap_or_default()
+}
+
+pub fn bedrock_skin_list(package_family: Option<String>) -> Result<Vec<BedrockSkin>, CoreError> {
+    let value = invoke_sync(
+        "bedrock.skin_list",
+        &serde_json::json!({ "packageFamily": skin_family_arg(package_family) }),
+    )?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub async fn bedrock_skin_import_file(
+    package_family: Option<String>,
+    path: String,
+    name: String,
+    slim: bool,
+) -> Result<BedrockSkin, CoreError> {
+    let value = invoke(
+        "bedrock.skin_import_file",
+        &serde_json::json!({
+            "packageFamily": skin_family_arg(package_family),
+            "path": path,
+            "name": name,
+            "slim": slim,
+        }),
+    )
+    .await?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub async fn bedrock_skin_import_account(
+    package_family: Option<String>,
+    account_id: String,
+) -> Result<BedrockSkin, CoreError> {
+    let value = invoke(
+        "bedrock.skin_import_account",
+        &serde_json::json!({
+            "packageFamily": skin_family_arg(package_family),
+            "accountId": account_id,
+        }),
+    )
+    .await?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
+pub fn bedrock_skin_remove(package_family: Option<String>, slug: String) -> Result<(), CoreError> {
+    invoke_sync(
+        "bedrock.skin_remove",
+        &serde_json::json!({ "packageFamily": skin_family_arg(package_family), "slug": slug }),
+    )?;
+    Ok(())
+}
+
+pub fn bedrock_skin_dir(package_family: Option<String>) -> Result<String, CoreError> {
+    let value = invoke_sync(
+        "bedrock.skin_dir",
+        &serde_json::json!({ "packageFamily": skin_family_arg(package_family) }),
     )?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }

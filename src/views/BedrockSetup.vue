@@ -14,9 +14,10 @@ import AlxSelect from '../components/AlxSelect.vue'
 import SettingGroup from '../components/SettingGroup.vue'
 import { toast } from '../lib/toast'
 import { call, kvGet } from '../lib/bridge'
+import { openDialog } from '../lib/dialogs'
 import { readExtras } from './SettingsModel'
 import { t } from '../lib/i18n'
-import type { BedrockPackage, GameInstance } from '../lib/bindings'
+import type { BedrockPackage, BedrockSkin, GameInstance } from '../lib/bindings'
 
 const store = useAppStore()
 
@@ -189,6 +190,95 @@ function goInstanceSelect() {
   store.openSubPage({ kind: 'bedrockSelect' })
 }
 
+/* -------------------------------- 皮肤 -------------------------------- */
+
+/** 皮肤包写到这个包族的 LocalState 里；没绑实例时内核取本机第一个包。 */
+const skinFamily = computed(() => activePackage.value?.packageFamily ?? null)
+
+const skins = ref<BedrockSkin[]>([])
+const skinBusy = ref(false)
+
+/** 皮肤站账户（外置登录 third）：按 UUID 才能查到它的令牌。 */
+const skinAccounts = computed(() => store.accounts.filter((a) => a.type === 'third'))
+const skinAccount = ref('')
+
+async function loadSkins() {
+  try {
+    skins.value = await call<BedrockSkin[]>('bedrock_skin_list', {
+      packageFamily: skinFamily.value,
+    })
+  } catch {
+    skins.value = []
+  }
+  if (!skinAccount.value && skinAccounts.value.length === 1) {
+    skinAccount.value = skinAccounts.value[0].uuid
+  }
+}
+
+/** 从本地 PNG 导入：文件名当皮肤名，游戏里按这个名字显示。 */
+async function importSkinFromFile() {
+  if (skinBusy.value) return
+  const picked = await openDialog({
+    title: '选择皮肤图片',
+    filters: [{ name: '皮肤图片', extensions: ['png'] }],
+  })
+  if (typeof picked !== 'string') return
+  const name = (picked.split(/[\\/]/).pop() ?? '').replace(/\.png$/i, '') || '自定义皮肤'
+  skinBusy.value = true
+  try {
+    await call('bedrock_skin_import_file', {
+      packageFamily: skinFamily.value,
+      path: picked,
+      name,
+      slim: false,
+    })
+    await loadSkins()
+  } catch (e) {
+    toast.error(`导入失败：${(e as Error).message}`)
+  } finally {
+    skinBusy.value = false
+  }
+}
+
+/** 从皮肤站账户拉这个角色的皮肤导进来（只搬皮肤图片，不改登录身份）。 */
+async function importSkinFromAccount() {
+  if (skinBusy.value || !skinAccount.value) return
+  skinBusy.value = true
+  try {
+    await call('bedrock_skin_import_account', {
+      packageFamily: skinFamily.value,
+      accountId: skinAccount.value,
+    })
+    await loadSkins()
+  } catch (e) {
+    toast.error(`导入失败：${(e as Error).message}`)
+  } finally {
+    skinBusy.value = false
+  }
+}
+
+async function removeSkin(skin: BedrockSkin) {
+  if (skinBusy.value) return
+  skinBusy.value = true
+  try {
+    await call('bedrock_skin_remove', { packageFamily: skinFamily.value, slug: skin.slug })
+    await loadSkins()
+  } catch (e) {
+    toast.error(`移除失败：${(e as Error).message}`)
+  } finally {
+    skinBusy.value = false
+  }
+}
+
+async function openSkinDir() {
+  try {
+    const path = await call<string>('bedrock_skin_dir', { packageFamily: skinFamily.value })
+    await call('open_folder_in_explorer', { path })
+  } catch (e) {
+    toast.error(t('bc.openDirFailed', { error: (e as Error).message }))
+  }
+}
+
 async function openDir(path: string | undefined) {
   if (!path) {
     toast.error(t('bc.pathNotReady'))
@@ -205,6 +295,7 @@ onMounted(() => {
   void store.refreshBedrock()
   void store.refreshBedrockInstances()
   void loadIsolation()
+  void loadSkins()
   for (const inst of store.bedrockInstances) void store.refreshBedrockMount(inst.id)
 })
 </script>
@@ -341,6 +432,65 @@ onMounted(() => {
         </div>
       </SettingGroup>
 
+      <!-- 皮肤：写进游戏的 development_skin_packs，进游戏的角色 → 皮肤里选 -->
+      <SettingGroup title="皮肤" :collapsible="false">
+        <div class="setting-row">
+          <div class="setting-label">
+            自定义皮肤
+            <div class="setting-desc">
+              {{
+                skins.length
+                  ? `已导入 ${skins.length} 个 · 进游戏「角色 → 皮肤」里选用`
+                  : '还没有导入皮肤'
+              }}
+            </div>
+          </div>
+          <div class="row-buttons">
+            <button
+              type="button"
+              class="btn-sub"
+              :disabled="skinBusy"
+              :title="'从本地 PNG 导入（64×64 / 64×32，或 64 的整数倍方图）'"
+              @click="importSkinFromFile"
+            >
+              从图片导入
+            </button>
+            <AlxSelect
+              v-if="skinAccounts.length > 1"
+              v-model="skinAccount"
+              class="skin-account-select"
+              :options="skinAccounts.map((a) => ({ value: a.uuid, label: a.username }))"
+            />
+            <button
+              type="button"
+              class="btn-sub"
+              :disabled="skinBusy || !skinAccounts.length"
+              :title="
+                skinAccounts.length
+                  ? '把这个皮肤站角色身上的皮肤图片导进来（只搬图片，不改登录身份）'
+                  : '还没有皮肤站账户，先在账户页登录外置账户'
+              "
+              @click="importSkinFromAccount"
+            >
+              从皮肤站导入
+            </button>
+            <button type="button" class="btn-sub" @click="openSkinDir">打开目录</button>
+          </div>
+        </div>
+        <div v-for="skin in skins" :key="skin.slug" class="setting-row">
+          <div class="setting-label">
+            {{ skin.name }}
+            <div class="setting-desc">
+              {{ skin.source === 'account' ? '皮肤站' : '本地图片' }} ·
+              {{ skin.slim ? '纤细模型' : '经典模型' }}
+            </div>
+          </div>
+          <button type="button" class="btn-sub" :disabled="skinBusy" @click="removeSkin(skin)">
+            移除
+          </button>
+        </div>
+      </SettingGroup>
+
       <!-- 本机版本：商店包本身的信息（选没选实例都显示） -->
       <SettingGroup v-if="activeInstance && activePackage" :title="t('bc.localVersion')" :collapsible="false">
         <div class="setting-row">
@@ -384,5 +534,11 @@ onMounted(() => {
 .setting-row .setting-desc {
   word-break: break-all;
   overflow-wrap: anywhere;
+}
+
+/* 多个皮肤站账户时的选择器：与按钮同高，不撑宽行 */
+.skin-account-select {
+  flex: 0 0 auto;
+  width: 132px;
 }
 </style>

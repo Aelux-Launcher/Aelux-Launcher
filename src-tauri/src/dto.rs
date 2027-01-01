@@ -474,6 +474,20 @@ pub struct BedrockVersion {
     pub gdk: bool,
 }
 
+/// 一个已导入的自定义皮肤（写在游戏 `development_skin_packs` 里的包）。
+#[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct BedrockSkin {
+    /// 包内唯一键（文件名 / skins.json 里的 id 都由它生成）
+    pub slug: String,
+    /// 显示名
+    pub name: String,
+    /// 来源：file（本地图片）/ account（皮肤站账户）
+    pub source: String,
+    /// true = 纤细（Alex）手臂模型
+    pub slim: bool,
+}
+
 /// 本机已安装的基岩版包（正式 / 预览）。
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

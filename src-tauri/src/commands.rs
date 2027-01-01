@@ -1009,6 +1009,61 @@ pub async fn bedrock_content_dir(instance_id: String, kind: String) -> Result<St
         .map_err(|e| format!("读取基岩版内容目录失败：{e}"))?
 }
 
+/// 已导入的基岩版自定义皮肤。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_skin_list(
+    package_family: Option<String>,
+) -> Result<Vec<crate::dto::BedrockSkin>, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_skin_list(package_family))
+        .await
+        .map_err(|e| format!("读取皮肤列表失败：{e}"))?
+}
+
+/// 从本地图片导入皮肤。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_skin_import_file(
+    package_family: Option<String>,
+    path: String,
+    name: String,
+    slim: bool,
+) -> Result<crate::dto::BedrockSkin, String> {
+    core_api::bedrock_skin_import_file(package_family, path, name, slim)
+        .await
+        .map_err(|e| format!("导入皮肤失败：{e}"))
+}
+
+/// 从皮肤站账户导入皮肤。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_skin_import_account(
+    package_family: Option<String>,
+    account_id: String,
+) -> Result<crate::dto::BedrockSkin, String> {
+    core_api::bedrock_skin_import_account(package_family, account_id)
+        .await
+        .map_err(|e| format!("从皮肤站导入失败：{e}"))
+}
+
+/// 删除一个已导入的皮肤。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_skin_remove(package_family: Option<String>, slug: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_skin_remove(package_family, slug))
+        .await
+        .map_err(|e| format!("删除皮肤失败：{e}"))?
+}
+
+/// 皮肤包目录（打开目录用）。
+#[tauri::command]
+#[specta::specta]
+pub async fn bedrock_skin_dir(package_family: Option<String>) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || core_api::bedrock_skin_dir(package_family))
+        .await
+        .map_err(|e| format!("读取皮肤目录失败：{e}"))?
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn get_instance_dir(id: String) -> Result<String, String> {

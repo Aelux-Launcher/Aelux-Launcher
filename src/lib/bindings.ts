@@ -172,6 +172,16 @@ export const commands = {
 	bedrockContentSetEnabled: (instanceId: string, dirName: string, enabled: boolean) => typedError<string, string>(__TAURI_INVOKE("bedrock_content_set_enabled", { instanceId, dirName, enabled })),
 	/**  基岩版内容目录（打开目录用）。 */
 	bedrockContentDir: (instanceId: string, kind: string) => typedError<string, string>(__TAURI_INVOKE("bedrock_content_dir", { instanceId, kind })),
+	/**  已导入的基岩版自定义皮肤。 */
+	bedrockSkinList: (packageFamily: string | null) => typedError<BedrockSkin[], string>(__TAURI_INVOKE("bedrock_skin_list", { packageFamily })),
+	/**  从本地图片导入皮肤。 */
+	bedrockSkinImportFile: (packageFamily: string | null, path: string, name: string, slim: boolean) => typedError<BedrockSkin, string>(__TAURI_INVOKE("bedrock_skin_import_file", { packageFamily, path, name, slim })),
+	/**  从皮肤站账户导入皮肤。 */
+	bedrockSkinImportAccount: (packageFamily: string | null, accountId: string) => typedError<BedrockSkin, string>(__TAURI_INVOKE("bedrock_skin_import_account", { packageFamily, accountId })),
+	/**  删除一个已导入的皮肤。 */
+	bedrockSkinRemove: (packageFamily: string | null, slug: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_skin_remove", { packageFamily, slug })),
+	/**  皮肤包目录（打开目录用）。 */
+	bedrockSkinDir: (packageFamily: string | null) => typedError<string, string>(__TAURI_INVOKE("bedrock_skin_dir", { packageFamily })),
 	requiredJava: (mcVersion: string) => __TAURI_INVOKE<number>("required_java", { mcVersion }),
 	getInstanceDir: (id: string) => typedError<string, string>(__TAURI_INVOKE("get_instance_dir", { id })),
 	/**  列出实例里某一类本地内容（目录遍历，模组多时也不阻塞界面）。 */
@@ -376,6 +386,18 @@ export type BedrockMount_Serialize = {
 	pid: number | null,
 	/**  基岩版是否正在运行 */
 	running: boolean,
+};
+
+/**  一个已导入的自定义皮肤（写在游戏 `development_skin_packs` 里的包）。 */
+export type BedrockSkin = {
+	/**  包内唯一键（文件名 / skins.json 里的 id 都由它生成） */
+	slug: string,
+	/**  显示名 */
+	name: string,
+	/**  来源：file（本地图片）/ account（皮肤站账户） */
+	source: string,
+	/**  true = 纤细（Alex）手臂模型 */
+	slim: boolean,
 };
 
 /**  本机已安装的基岩版包（正式 / 预览）。 */
