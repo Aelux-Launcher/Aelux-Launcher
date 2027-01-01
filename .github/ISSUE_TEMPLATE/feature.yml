@@ -1,0 +1,57 @@
+name: 新功能提案
+description: 想加一个新功能，或对已有功能做较大改动
+title: "[建议] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提之前先看一眼「设置」和「更多」里是不是已经有这个开关，很多能力只是位置不好找。
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 检查项
+      options:
+        - label: 我已在 [Issues](https://github.com/Aelux-Launcher/Aelux-Launcher/issues?q=is%3Aissue) 里搜索过，确认这个提案没有被提交过。
+          required: true
+        - label: 我确认现有设置里没有能实现同样效果的选项。
+          required: true
+        - label: 我知晓启动器还在测试阶段，功能按优先级排队，提案不一定会被采纳。
+          required: false
+
+  - type: textarea
+    id: what
+    attributes:
+      label: 想要什么
+      description: 描述你希望它长什么样、放在哪个页面、点了之后发生什么。
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: 为什么需要
+      description: 现在是怎么解决的？哪里不方便？这决定它排在多前面。
+    validations:
+      required: true
+
+  - type: dropdown
+    id: scope
+    attributes:
+      label: 影响范围
+      options:
+        - Java 版
+        - 基岩版
+        - 启动器整体（界面 / 下载 / 更新 / 账户）
+        - 内核与启动流程
+    validations:
+      required: true
+
+  - type: textarea
+    id: ref
+    attributes:
+      label: 参考
+      description: 其他启动器（PCL / HMCL / LeviLauncher 等）有类似的做法吗？截图或链接都行。
+    validations:
+      required: false
