@@ -19,7 +19,6 @@ import AuthLoginModal from './AuthLoginModal.vue'
 import MicrosoftLoginModal from './MicrosoftLoginModal.vue'
 import type {
   AuthServer,
-  BedrockContentItem,
   BedrockContentKind,
   StoredAccount,
   StoredFolder,
@@ -210,7 +209,6 @@ const groups = computed(() => {
       {
         title: 'nav.resource',
         items: [
-          { key: 'bc-all', label: 'nav.allResources', icon: 'grid' },
           { key: 'bc-world', label: 'nav.world', icon: 'globe' },
           { key: 'bc-resourcepack', label: 'nav.resourcepack', icon: 'image' },
           { key: 'bc-behaviorpack', label: 'nav.behaviorpack', icon: 'puzzle' },
@@ -392,9 +390,6 @@ async function refreshBedrockTab(tab: string) {
 
 /* ----- 基岩版实例选择页：侧栏是「文件夹列表」（一张卡 = 实例所在的文件夹） ----- */
 
-/** 当前选中的实例 id（写进界面偏好，和启动页共用）。 */
-const activeBedrockInstanceId = computed(() => readExtras(store.settings).bedrockInstanceId)
-
 /** 实例所在的文件夹：内核把每个实例放在 <数据根>/bedrock/instances/<id>，取任一个的上一级。 */
 const bedrockInstancesRoot = computed(() => {
   for (const inst of store.bedrockInstances) {
@@ -417,46 +412,6 @@ async function openBedrockDir(path: string) {
 function openBedrockDirMenu(path: string) {
   folderMenuId.value = null
   void openBedrockDir(path)
-}
-
-/** 导入附属包（.mcaddon / .mcpack 这类）到当前实例：内核按包内容自己分到世界 / 资源包 / 行为包。 */
-const importingBedrock = ref(false)
-async function importBedrockPackage() {
-  const id = activeBedrockInstanceId.value
-  if (!id) {
-    toast.warning(t('bedrock.pickInstanceFirst'))
-    store.openSubPage({ kind: 'bedrockSelect' })
-    return
-  }
-  if (importingBedrock.value) return
-  const picked = await openDialog({
-    multiple: true,
-    filters: [
-      {
-        name: t('bedrock.packageFiles'),
-        extensions: ['mcaddon', 'mcpack', 'mcworld', 'mctemplate', 'mcmod'],
-      },
-    ],
-  })
-  const files = Array.isArray(picked) ? picked : picked ? [picked] : []
-  if (files.length === 0) return
-  importingBedrock.value = true
-  try {
-    let added: BedrockContentItem[] = []
-    for (const file of files) {
-      try {
-        added = added.concat(await store.importBedrockContent(id, file))
-      } catch (e) {
-        toast.warning(t('bc.importFailed', { error: (e as Error).message }))
-      }
-    }
-    if (added.length > 0) {
-      toast.success(t('bc.importedCount', { n: added.length }))
-      void store.routerPush(`/bedrock/${id}/${added[0].kind}`)
-    }
-  } finally {
-    importingBedrock.value = false
-  }
 }
 
 /** 导入已解包的 GDK 目录（目录里有 Minecraft.Windows.exe 就行）。 */
@@ -987,15 +942,8 @@ function selectFolder(f: StoredFolder) {
         <button type="button" class="add-account-item" @click="importBedrockPortable">
           <AlxIcon name="apps" :size="18" />
           <span>
-            <span class="main">{{ t('bc.importGdk') }}</span>
+            <span class="main">{{ t('bedrock.importGdk') }}</span>
             <span class="sub">{{ t('bedrock.importGdkSub') }}</span>
-          </span>
-        </button>
-        <button type="button" class="add-account-item" @click="importBedrockPackage">
-          <AlxIcon name="package" :size="18" />
-          <span>
-            <span class="main">{{ t('bedrock.importPackage') }}</span>
-            <span class="sub">{{ t('bedrock.importPackageSub') }}</span>
           </span>
         </button>
       </div>
