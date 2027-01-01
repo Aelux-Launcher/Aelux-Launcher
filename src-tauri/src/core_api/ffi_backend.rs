@@ -369,7 +369,9 @@ pub async fn download_file(
             "taskId": task_id,
             "name": name,
             "versionId": version_id,
-            "mirrors": mirrors,
+            // 不能直接塞 Option：None 会序列化成 null，内核那边是 Vec<String>，
+            // 遇到 null 直接「invalid type: null, expected a sequence」整条下载失败。
+            "mirrors": mirrors.unwrap_or_default(),
         }),
     )
     .await?;
