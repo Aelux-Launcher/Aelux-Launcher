@@ -247,13 +247,10 @@ function clamp(n: number, min: number, max: number) {
   return Math.min(max, Math.max(min, n))
 }
 
-/** 最大并行线程数合法区间 */
-export const PARALLEL_RANGE: readonly [number, number] = [1, 256]
+/** 最大并行线程数合法区间：上限就压在内核窗口上限上，调更高只会被裁掉 */
+export const PARALLEL_RANGE: readonly [number, number] = [1, 96]
 
-/** 线程数超过该值会明显加剧下载期间的卡顿，需要提示用户。 */
-export const PARALLEL_WARN_THRESHOLD = 96
-
-/** 内核自适应窗口的硬上限（超过这个值的设置只会影响失败重试阶段）。 */
+/** 内核自适应窗口的硬上限（超过这个值没有意义，配置直接夹到它）。 */
 export const PARALLEL_KERNEL_CAP = 96
 
 /** 游戏窗口尺寸合法区间（与内核一致：宽 320–7680、高 240–4320）。 */

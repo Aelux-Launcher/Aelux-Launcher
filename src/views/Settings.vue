@@ -44,7 +44,6 @@ import {
   LAUNCHER_VISIBILITY_OPTIONS,
   PARALLEL_RANGE,
   PARALLEL_KERNEL_CAP,
-  PARALLEL_WARN_THRESHOLD,
   PROCESS_PRIORITY_OPTIONS,
   QUICK_PLAY_OPTIONS,
   THEME_OPTIONS,
@@ -837,9 +836,6 @@ function onVersionSourceValue(value: string) {
   setExtra('versionSource', value as SettingsExtras['versionSource'])
 }
 
-/** 线程数超过阈值时的提示（收益递减 / 更吃 CPU）。 */
-const parallelWarning = computed(() => extras.value.maxParallel > PARALLEL_WARN_THRESHOLD)
-
 /** 最大线程数提交。 */
 function onParallelChange(e: Event) {
   setExtra('maxParallel', clampParallel(Number((e.target as HTMLInputElement).value)))
@@ -1595,9 +1591,6 @@ async function clearDownloadCache() {
               当前 {{ extras.maxParallel }} 线程：同时下载的文件数上限。内核会从 16 线程起步、
               按失败率自动加减，最多爬到 {{ PARALLEL_KERNEL_CAP }} 线程
             </div>
-            <div v-if="parallelWarning" class="setting-warning">
-              超过 {{ PARALLEL_WARN_THRESHOLD }} 线程镜像容易限速，实际不会更快
-            </div>
           </div>
           <input
             type="range"
@@ -1606,7 +1599,7 @@ async function clearDownloadCache() {
             :max="PARALLEL_RANGE[1]"
             step="1"
             :value="extras.maxParallel"
-            title="镜像对单连接限速时，线程越多小文件下得越快；默认 64，超过 96 只会更容易被限速"
+            title="镜像对单连接限速时，线程越多小文件下得越快；默认 64 已足够，再高只会更容易被限速"
             @change="onParallelChange"
           />
         </div>
