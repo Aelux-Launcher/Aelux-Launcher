@@ -621,6 +621,37 @@ pub async fn terracotta_open_dir() -> Result<(), String> {
         .map_err(|e| format!("打开目录任务失败：{e}"))?
 }
 
+/* --------------------------- 联机组件卸载 --------------------------- */
+
+/// 删除已就位的联机组件（整个安装目录）。
+///
+/// 三个组件各自是一个独立目录（`easytier` / `frp` / `terracotta`），只认
+/// `*_status` 报出来的 `dir`，不自己拼路径。进程还在跑时 Windows 会锁住 exe，
+/// 删除会失败——这时报「可能正在运行」，让用户先停再删，不做强制 kill。
+#[tauri::command]
+#[specta::specta]
+pub async fn online_component_remove(kind: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || online_component_remove_blocking(&kind))
+        .await
+        .map_err(|e| format!("删除组件任务失败：{e}"))?
+}
+
+fn online_component_remove_blocking(kind: &str) -> Result<(), String> {
+    let dir = match kind {
+        "easytier" => core_api::easytier_status().map_err(|e| e.to_string())?.dir,
+        "frp" => frp::frp_status()?.dir,
+        "terracotta" => terracotta::terracotta_status()?.dir,
+        other => return Err(format!("没有这个联机组件：{other}")),
+    };
+    let path = std::path::PathBuf::from(&dir);
+    // 已经没了就当删成功：界面上的「重新下载」也走这条路
+    if !path.is_dir() {
+        return Ok(());
+    }
+    std::fs::remove_dir_all(&path)
+        .map_err(|e| format!("删除失败（组件可能正在运行，先停止再试）：{e}"))
+}
+
 #[tauri::command]
 #[specta::specta]
 pub async fn loader_versions(loader: String, mc_version: String) -> Result<Vec<String>, String> {
@@ -793,6 +824,29 @@ pub fn set_window_icon(path: String) -> Result<(), String> {
     let app = APP_HANDLE.get().ok_or("应用尚未初始化")?;
     let win = app.get_webview_window("main").ok_or("主窗口不存在")?;
     let image = tauri::image::Image::from_path(&path).map_err(|e| e.to_string())?;
+    win.set_icon(image).map_err(|e| e.to_string())
+}
+
+/// 用内置预设图标换窗口图标（空串 = 恢复默认 Aelux 图标）。
+///
+/// 预设图在编译期嵌进二进制，界面只传名字：不依赖资源被装到哪个目录，
+/// 也不会出现「换台机器预设图丢了」。
+#[tauri::command]
+#[specta::specta]
+pub fn set_window_icon_preset(name: String) -> Result<(), String> {
+    use tauri::Manager;
+    let bytes: &[u8] = match name.as_str() {
+        "" | "default" => include_bytes!("../icons/128x128.png"),
+        "grass" => include_bytes!("../icons/presets/grass.png"),
+        "command" => include_bytes!("../icons/presets/command.png"),
+        "lamp" => include_bytes!("../icons/presets/lamp.png"),
+        "gold" => include_bytes!("../icons/presets/gold.png"),
+        "aelux" => include_bytes!("../icons/presets/aelux.png"),
+        other => return Err(format!("没有这个预设图标：{other}")),
+    };
+    let app = APP_HANDLE.get().ok_or("应用尚未初始化")?;
+    let win = app.get_webview_window("main").ok_or("主窗口不存在")?;
+    let image = tauri::image::Image::from_bytes(bytes).map_err(|e| e.to_string())?;
     win.set_icon(image).map_err(|e| e.to_string())
 }
 
