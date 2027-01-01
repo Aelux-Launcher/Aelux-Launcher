@@ -1186,6 +1186,43 @@ export const useAppStore = defineStore('app', () => {
     if (progressTimer === null) progressTimer = setTimeout(flushDownloadProgress, 100)
   }
 
+  /**
+   * 「准备清单」占位行：内核在真正下发文件前要先拉版本 JSON、解析依赖库与资源索引，
+   * 原版一万多个资源对象这一步能干十几秒，期间一条进度事件都没有，
+   * 任务页就只是干巴巴一句「正在准备…」。这里先摆一行 0%，
+   * 等第一条真实进度到达再把它换掉。
+   */
+  let prepareTaskId: string | null = null
+
+  function setPrepareRow(label: string) {
+    prepareTaskId = `prepare-${Date.now()}`
+    downloadState.value = {
+      tasks: [
+        {
+          id: prepareTaskId,
+          name: `正在准备 ${label} 的下载清单…`,
+          url: '',
+          received: 0,
+          total: 0,
+          status: 'downloading',
+        },
+      ],
+      active: 1,
+      done: 0,
+      failed: 0,
+      pending: 0,
+      finished: false,
+    }
+  }
+
+  /** 真实进度到了就把占位行摘掉（只摘一次，避免每批都扫描）。 */
+  function dropPrepareRow(tasks: DownloadTaskState[]): DownloadTaskState[] {
+    if (!prepareTaskId) return tasks
+    const next = tasks.filter((t) => t.id !== prepareTaskId)
+    prepareTaskId = null
+    return next
+  }
+
   /** 批量写入任务列表（同 taskId 覆盖，未知则追加）并只重算一次总进度。 */
   function flushDownloadProgress() {
     progressTimer = null
@@ -1216,7 +1253,7 @@ export const useAppStore = defineStore('app', () => {
         tasks.push(next)
       }
     }
-    downloadState.value = { ...ds, tasks }
+    downloadState.value = { ...ds, tasks: dropPrepareRow(tasks) }
     recomputeDownloadState()
   }
 
@@ -1226,8 +1263,10 @@ export const useAppStore = defineStore('app', () => {
     const ds = downloadState.value
     downloadState.value = {
       ...ds,
-      tasks: ds.tasks.map((t) =>
-        t.status === 'downloading' || t.status === 'pending' ? { ...t, status } : t,
+      tasks: dropPrepareRow(
+        ds.tasks.map((t) =>
+          t.status === 'downloading' || t.status === 'pending' ? { ...t, status } : t,
+        ),
       ),
     }
     recomputeDownloadState()
@@ -2013,14 +2052,7 @@ export const useAppStore = defineStore('app', () => {
     installError.value = null
     installFailure.value = null
     cancelRequested.value = false
-    downloadState.value = {
-      tasks: [],
-      active: 0,
-      done: 0,
-      failed: 0,
-      pending: 0,
-      finished: false,
-    }
+    setPrepareRow(label)
     startStallWatch(seq, label)
 
     /** 本次任务新建的实例：安装失败/取消时它没有 jar，留着只会是个点不动的空壳。 */
