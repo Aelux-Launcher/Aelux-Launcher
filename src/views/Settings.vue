@@ -74,6 +74,10 @@ const section = computed<SettingsSection>(() => {
   const safe: SettingsSection = SECTIONS.includes(s) ? s : 'global'
   // 基岩版下没有 Java 启动设置 / Java 管理这两段，直接落到基岩版分节
   if (store.platform === 'bedrock' && (safe === 'global' || safe === 'java')) return 'bedrock'
+  // Java 版下没有基岩版下载设置（默认通道 / 安装包目录 / 本机已装），
+  // 直接进 /settings/bedrock（旧链接、历史返回、书签）会渲染出整屏基岩设置，
+  // 而侧栏还是 Java 分组 —— 落到「下载」分节，那里已有下载源与性能设置。
+  if (store.platform !== 'bedrock' && safe === 'bedrock') return 'download'
   return safe
 })
 
@@ -1276,7 +1280,7 @@ async function clearDownloadCache() {
           <div class="setting-label">
             安装包目录
             <div class="setting-desc">
-              {{ bedrockDir || '数据目录下的 installers/bedrock' }}
+              {{ bedrockDir || '.aelux/installers/bedrock' }}
             </div>
           </div>
           <button type="button" class="btn-download btn-ghost" @click="openBedrockDir">打开目录</button>
