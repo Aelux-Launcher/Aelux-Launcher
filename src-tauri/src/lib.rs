@@ -239,6 +239,15 @@ pub fn run() {    // 无痕更新第一步：完成上次会话遗留的换身 /
 
                 commands::init_window_tracking(&win);
 
+                // 任务栏 / 任务管理器图标：显式用 512 方形图设一次窗口图标。
+                //
+                // 打包进 exe 的 ICO 有多帧，系统按自己的缩放档位挑帧，
+                // 小尺寸帧一合成就会出现「图标被压扁」的观感；这里给窗口
+                // 一张确定的方形大图，交给 DWM 自己缩放，比例不会变。
+                if let Ok(icon) = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.png")) {
+                    let _ = win.set_icon(icon);
+                }
+
                 // 首帧：立刻把窗口显出来，底色先用配置里的主题色铺满。
                 //
                 // 之前是等前端首帧渲染完再 show，WebView2 冷启动那 1~2 秒里
