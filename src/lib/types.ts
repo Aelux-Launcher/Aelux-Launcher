@@ -136,7 +136,19 @@ export interface JavaInstallResult {
 
 /** 内核事件（dev-path 链路经 Tauri `core-event` 转发）。 */
 export type CoreEvent =
-  | { type: 'DownloadProgress'; taskId: string; name: string; received: number; total: number }
+  | {
+      type: 'DownloadProgress'
+      taskId: string
+      name: string
+      received: number
+      total: number
+      /** 当前并发窗口（内核这一轮真正同时在跑的文件数） */
+      parallel?: number
+      /** 组内最近在下的文件名 */
+      detail?: string
+      /** 组内本地已有、直接跳过的文件数 */
+      skipped?: number
+    }
   | { type: 'Log'; instanceId: string; line: string }
   | { type: 'Message'; level: string; text: string }
   | {
@@ -387,6 +399,10 @@ export interface DownloadTaskState {
   total: number
   status: 'pending' | 'downloading' | 'done' | 'failed'
   error?: string
+  /** 组内最近在下的文件名（内核上报，任务页显示「在下什么」） */
+  detail?: string
+  /** 组内本地已有、直接跳过的文件数 */
+  skipped?: number
 }
 
 export interface DownloadManagerState {

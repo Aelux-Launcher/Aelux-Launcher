@@ -124,6 +124,21 @@ onUnmounted(() => {
 /** 速度文案（没有流量时显示占位符）。 */
 const speedLabel = computed(() => (speed.value > 0 ? `${human(speed.value)}/s` : '—'))
 
+/** 并发：内核上报的这一轮真正同时在跑的文件数（0 表示还没开跑）。 */
+const concurrencyLabel = computed(() =>
+  store.parallelWindow > 0 ? `${store.parallelWindow} 个文件` : '—',
+)
+
+/**
+ * 组行右侧提示：在下的文件名，或「本地已有 N 个」。
+ * 原版安装的大多数文件本地已存在，一行「资源文件（340/340）」看不出到底下了什么，
+ * 这里把刚跳过的数量和当前文件都摆出来。
+ */
+function stepHint(t: DownloadTaskState): string {
+  if (t.status === 'done' && t.skipped && t.skipped > 0) return `本地已有 ${t.skipped} 个`
+  return t.detail ?? ''
+}
+
 /** 清空安装队列（正在跑的那个不受影响）。 */
 function clearQueue() {
   const n = store.cancelQueuedInstall()
@@ -176,6 +191,10 @@ function clearQueue() {
         <div class="task-stat">
           <div class="task-stat-label">下载速度</div>
           <div class="task-stat-value">{{ speedLabel }}</div>
+        </div>
+        <div class="task-stat">
+          <div class="task-stat-label">并发</div>
+          <div class="task-stat-value">{{ concurrencyLabel }}</div>
         </div>
         <div class="task-stat">
           <div class="task-stat-label">剩余文件</div>
@@ -233,7 +252,11 @@ function clearQueue() {
               <span v-else-if="t.status === 'downloading'" class="task-step-pct">{{ pct(t) }}%</span>
               <AlxIcon v-else name="more-horizontal" :size="14" />
             </span>
-            <span class="task-step-name" :title="t.name">{{ t.name }}</span>
+            <span class="task-step-name" :title="t.detail || t.name">{{ t.name }}</span>
+            <!-- 组行只显示「资源文件（12/340）」这种汇总，具体在哪个文件靠这一行小字透出 -->
+            <span v-if="stepHint(t)" class="task-step-detail" :title="t.detail || t.name">
+              {{ stepHint(t) }}
+            </span>
             <!-- 单个任务取消：只对还在跑/排队的行显示，hover 整行才显形 -->
             <button
               v-if="t.status === 'downloading' || t.status === 'pending'"
