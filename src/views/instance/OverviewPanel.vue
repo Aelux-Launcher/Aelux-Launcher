@@ -315,22 +315,17 @@ function confirmDesc() {
 
   <!-- ---------------------- 弹窗：修改版本名 ---------------------- -->
   <AlxModal :open="editName" title="修改版本名" @close="editName = false">
-    <div class="dialog-field">
-      <label class="dialog-field-label" for="instance-name-draft">新的版本名</label>
-      <input
-        id="instance-name-draft"
-        v-model="nameDraft"
-        class="dialog-input"
-        maxlength="64"
-        placeholder="输入新的版本名"
-        autocomplete="off"
-        @keydown.enter.prevent="confirmName"
-      />
-    </div>
+    <p class="dialog-message">输入新的版本名，重命名会同步修改版本文件夹。</p>
+    <input
+      v-model="nameDraft"
+      class="dialog-input"
+      maxlength="64"
+      placeholder="新的版本名"
+      autocomplete="off"
+      aria-label="新的版本名"
+      @keydown.enter.prevent="confirmName"
+    />
     <p v-if="nameError" class="dialog-error">{{ nameError }}</p>
-    <p class="dialog-message dialog-message--last">
-      会同时重命名版本文件夹（versions/…）及其中版本文件，并更新游戏内的版本标识；正在运行或与其他版本重名时无法修改。
-    </p>
     <template #actions>
       <button type="button" class="btn-sub" :disabled="naming" @click="editName = false">取消</button>
       <button type="button" class="btn-download" :disabled="naming" @click="confirmName">
@@ -341,20 +336,16 @@ function confirmDesc() {
 
   <!-- ---------------------- 弹窗：修改版本描述 ---------------------- -->
   <AlxModal :open="editDesc" title="修改版本描述" @close="editDesc = false">
-    <div class="dialog-field">
-      <label class="dialog-field-label" for="instance-desc-draft">新的版本描述</label>
-      <textarea
-        id="instance-desc-draft"
-        v-model="descDraft"
-        class="dialog-textarea"
-        rows="4"
-        maxlength="200"
-        placeholder="输入版本描述（留空恢复默认摘要）"
-      ></textarea>
-    </div>
-    <p class="dialog-message dialog-message--last">
-      描述会显示在版本信息卡片与版本列表中，留空则恢复自动生成的版本摘要。
-    </p>
+    <p class="dialog-message">输入新的版本描述，留空将使用自动生成的摘要。</p>
+    <input
+      v-model="descDraft"
+      class="dialog-input"
+      maxlength="200"
+      placeholder="新的版本描述"
+      autocomplete="off"
+      aria-label="新的版本描述"
+      @keydown.enter.prevent="confirmDesc"
+    />
     <template #actions>
       <button type="button" class="btn-sub" @click="editDesc = false">取消</button>
       <button type="button" class="btn-download" @click="confirmDesc">确定</button>

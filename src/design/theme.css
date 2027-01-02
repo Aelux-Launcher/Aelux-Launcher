@@ -2276,29 +2276,11 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 }
 .dialog-input:focus { border-color: var(--text-main); }
 .dialog-input::placeholder { color: var(--text-sub); }
-/* 多行输入框：与单行输入框同边框 / 圆角 / 内边距 / 字号，只把高度换成固定四行 */
-.dialog-textarea {
-  width: 100%;
-  height: 96px;
-  padding: 8px 12px;
-  border: 1px solid var(--border-light);
-  border-radius: 6px;
-  background: var(--bg-color);
-  color: var(--text-main);
-  font-size: 13px;
-  line-height: 1.6;
-  font-family: inherit;
-  outline: none;
-  resize: none;
-  transition: border-color var(--alx-dur-hover);
-}
-.dialog-textarea:focus { border-color: var(--text-main); }
-.dialog-textarea::placeholder { color: var(--text-sub); }
 /* 弹窗内灰字说明：去掉默认下边距，避免与底部按钮之间出现过大空隙 */
 .dialog-message--last { margin: 0; }
-/* 弹窗内校验 / 接口错误提示（与输入框左对齐） */
+/* 弹窗内校验 / 接口错误提示（紧跟在输入框下方） */
 .dialog-error {
-  margin: -6px 0 10px;
+  margin: 8px 0 0;
   font-size: 12px;
   line-height: 1.5;
   color: var(--danger);
