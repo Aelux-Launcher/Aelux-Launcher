@@ -131,6 +131,8 @@ export const commands = {
 	getInstances: () => typedError<GameInstance_Serialize[], string>(__TAURI_INVOKE("get_instances")),
 	createInstance: (name: string, version: string, loader: string | null, loaderVersion: string | null) => typedError<GameInstance_Serialize, string>(__TAURI_INVOKE("create_instance", { name, version, loader, loaderVersion })),
 	deleteInstance: (id: string) => typedError<null, string>(__TAURI_INVOKE("delete_instance", { id })),
+	/**  修改版本名：内核会把版本文件夹与其中的版本文件一起改名。 */
+	renameInstance: (id: string, name: string) => typedError<GameInstance_Serialize, string>(__TAURI_INVOKE("rename_instance", { id, name })),
 	kvGet: (key: string) => __TAURI_INVOKE<string | null>("kv_get", { key }),
 	kvSet: (key: string, value: string) => typedError<null, string>(__TAURI_INVOKE("kv_set", { key, value })),
 	kvRemove: (key: string) => typedError<null, string>(__TAURI_INVOKE("kv_remove", { key })),
@@ -248,6 +250,12 @@ export const commands = {
 	windowState: () => __TAURI_INVOKE<[boolean, boolean]>("window_state"),
 	openExternal: (url: string) => typedError<null, string>(__TAURI_INVOKE("open_external", { url })),
 	openFolderInExplorer: (path: string) => typedError<null, string>(__TAURI_INVOKE("open_folder_in_explorer", { path })),
+	/**
+	 *  打开版本设置 → 快捷方式对应的目录；目录不存在时由内核先自动创建再打开。
+	 * 
+	 *  `sub`：`version`（版本文件夹）/ `saves` / `mods` / `screenshots` …
+	 */
+	openInstanceFolder: (id: string, sub: string) => typedError<null, string>(__TAURI_INVOKE("open_instance_folder", { id, sub })),
 	writeText: (path: string, content: string) => typedError<null, string>(__TAURI_INVOKE("write_text", { path, content })),
 	/**  读取随包公告（src-tauri/resources/announcements.json）。 */
 	readBundledAnnouncements: () => __TAURI_INVOKE<string>("read_bundled_announcements"),

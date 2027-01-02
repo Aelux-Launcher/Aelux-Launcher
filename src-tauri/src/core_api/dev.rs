@@ -249,6 +249,14 @@ pub fn delete_instance(id: String) -> Result<(), CoreError> {
     core().delete_instance(&id).map_err(|e| e.to_string())
 }
 
+pub fn rename_instance(id: String, name: String) -> Result<GameInstance, CoreError> {
+    let inst = core()
+        .rename_instance(&id, &name)
+        .map_err(|e| e.to_string())?;
+    serde_json::from_value(serde_json::to_value(inst).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())
+}
+
 /* ----------------------- 账户 / 会话 / 认证服务器 ----------------------- */
 
 pub fn accounts_list() -> Result<Vec<StoredAccount>, CoreError> {
@@ -580,6 +588,13 @@ pub fn bedrock_skin_dir(package_family: Option<String>) -> Result<String, CoreEr
 pub fn get_instance_dir(id: String) -> Result<String, CoreError> {
     core()
         .get_instance_dir(&id)
+        .map(|p| p.to_string_lossy().into_owned())
+        .map_err(|e| e.to_string())
+}
+
+pub fn instance_folder(id: String, sub: String) -> Result<String, CoreError> {
+    core()
+        .get_instance_folder(&id, &sub)
         .map(|p| p.to_string_lossy().into_owned())
         .map_err(|e| e.to_string())
 }

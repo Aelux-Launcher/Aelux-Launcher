@@ -765,6 +765,13 @@ pub fn delete_instance(id: String) -> Result<(), String> {
     core_api::delete_instance(id)
 }
 
+/// 修改版本名：内核会把版本文件夹与其中的版本文件一起改名。
+#[tauri::command]
+#[specta::specta]
+pub fn rename_instance(id: String, name: String) -> Result<GameInstance, String> {
+    core_api::rename_instance(id, name)
+}
+
 #[tauri::command]
 #[specta::specta]
 pub fn kv_get(key: String) -> Option<String> {
@@ -1545,6 +1552,19 @@ pub fn open_external(app: tauri::AppHandle, url: String) -> Result<(), String> {
 #[specta::specta]
 pub fn open_folder_in_explorer(app: tauri::AppHandle, path: String) -> Result<(), String> {
     use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_path(path, None::<&str>)
+        .map_err(|e| e.to_string())
+}
+
+/// 打开版本设置 → 快捷方式对应的目录；目录不存在时由内核先自动创建再打开。
+///
+/// `sub`：`version`（版本文件夹）/ `saves` / `mods` / `screenshots` …
+#[tauri::command]
+#[specta::specta]
+pub fn open_instance_folder(app: tauri::AppHandle, id: String, sub: String) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let path = core_api::instance_folder(id, sub)?;
     app.opener()
         .open_path(path, None::<&str>)
         .map_err(|e| e.to_string())

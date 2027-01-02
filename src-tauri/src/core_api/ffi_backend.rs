@@ -445,6 +445,14 @@ pub fn delete_instance(id: String) -> Result<(), CoreError> {
     Ok(())
 }
 
+pub fn rename_instance(id: String, name: String) -> Result<GameInstance, CoreError> {
+    let value = invoke_sync(
+        "instances.rename",
+        &serde_json::json!({ "id": id, "name": name }),
+    )?;
+    serde_json::from_value(value).map_err(|e| e.to_string())
+}
+
 /* ----------------------- 账户 / 会话 / 认证服务器 ----------------------- */
 
 pub fn accounts_list() -> Result<Vec<StoredAccount>, CoreError> {
@@ -774,6 +782,17 @@ pub fn required_java(mc_version: String) -> u32 {
 
 pub fn get_instance_dir(id: String) -> Result<String, CoreError> {
     let value = invoke_sync("instance.dir", &serde_json::json!({ "id": id }))?;
+    value
+        .as_str()
+        .map(str::to_string)
+        .ok_or_else(|| "内核返回类型错误".into())
+}
+
+pub fn instance_folder(id: String, sub: String) -> Result<String, CoreError> {
+    let value = invoke_sync(
+        "instance.folder",
+        &serde_json::json!({ "id": id, "sub": sub }),
+    )?;
     value
         .as_str()
         .map(str::to_string)
