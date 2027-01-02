@@ -1268,6 +1268,12 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   height: 40px;
   padding: 0 12px;
 }
+.setting-row.actions > .btn-sub:disabled,
+.setting-row.actions > .btn-download:disabled {
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+}
 .setting-group-extra {
   margin-left: auto;
   font-size: 12px;
@@ -2270,6 +2276,51 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 }
 .dialog-input:focus { border-color: var(--text-main); }
 .dialog-input::placeholder { color: var(--text-sub); }
+/* 多行输入框：与单行输入框同边框 / 圆角 / 内边距 / 字号，只把高度换成固定四行 */
+.dialog-textarea {
+  width: 100%;
+  height: 96px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: var(--bg-color);
+  color: var(--text-main);
+  font-size: 13px;
+  line-height: 1.6;
+  font-family: inherit;
+  outline: none;
+  resize: none;
+  transition: border-color var(--alx-dur-hover);
+}
+.dialog-textarea:focus { border-color: var(--text-main); }
+.dialog-textarea::placeholder { color: var(--text-sub); }
+/* 弹窗内灰字说明：去掉默认下边距，避免与底部按钮之间出现过大空隙 */
+.dialog-message--last { margin: 0; }
+/* 弹窗内校验 / 接口错误提示（与输入框左对齐） */
+.dialog-error {
+  margin: -6px 0 10px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--danger);
+  word-break: break-word;
+}
+/* 实例人工分类标签（版本选择列表 / 版本信息卡片共用） */
+.instance-cat-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 9px;
+  border: 1px solid var(--border-light);
+  background: var(--icon-bg);
+  color: var(--text-sub);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 1;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
 
 /* 添加认证服务器：第二步的地址 / 名称行 */
 .auth-wizard-row {

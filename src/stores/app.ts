@@ -17,6 +17,12 @@ import { fetchOnlineSkinUrl } from '../lib/skins'
 import { toast } from '../lib/toast'
 import { promptDialog } from '../lib/dialog'
 import { readUiCache, writeUiCache } from '../lib/uiCache'
+import {
+  DEFAULT_INSTANCE_UI,
+  loadInstanceUiMap,
+  saveInstanceUiMap,
+  type InstanceUi,
+} from '../lib/instanceUi'
 import type {
   Announcement,
   AppModuleKey,
@@ -319,6 +325,32 @@ export const useAppStore = defineStore('app', () => {
   const session = ref<Session | null>(null)
   const settings = ref<Settings>({ ...DEFAULT_SETTINGS })
   const instances = ref<GameInstance[]>([])
+
+  /* -------- 实例外观偏好（版本设置 → 版本概览 → 个性化） --------
+   * 按实例 id 存本地 KV：图标 / 分类 / 收藏 / 版本描述。
+   * 放 store 里统一持有，版本设置改了图标 / 分类 / 描述后，
+   * 版本列表、日志页、概览卡片同一帧跟着变，不用重进页面。 */
+  const instanceUiMap = ref<Record<string, InstanceUi>>({})
+
+  /** 某实例的外观偏好（缺省字段补齐，控件不会拿到 undefined）。 */
+  function instanceUiOf(id: string): InstanceUi {
+    return { ...DEFAULT_INSTANCE_UI, ...(instanceUiMap.value[id] ?? {}) }
+  }
+
+  /** 从 KV 读全部实例的外观偏好（启动时一次）。 */
+  async function refreshInstanceUis() {
+    instanceUiMap.value = await loadInstanceUiMap()
+  }
+
+  /** 更新某实例的外观偏好（乐观更新 + 整表落 KV）。 */
+  async function updateInstanceUi(id: string, patch: InstanceUi): Promise<InstanceUi> {
+    const next = { ...(instanceUiMap.value[id] ?? {}), ...patch }
+    const map = { ...instanceUiMap.value, [id]: next }
+    instanceUiMap.value = map
+    const ok = await saveInstanceUiMap(map)
+    if (!ok) toast.error('外观偏好保存失败')
+    return next
+  }
 
   /** 当前选中的实例 id（启动页的启动目标）；持久化在 KV，实例列表刷新后按 id 反查。 */
   const selectedInstanceId = ref('')
@@ -1574,6 +1606,7 @@ export const useAppStore = defineStore('app', () => {
       }),
       loadAddedFolders(),
       loadFolderNames(),
+      refreshInstanceUis(),
       loadSettings(),
       loadQuickPlayTarget(),
       loadRooms(),
@@ -1798,8 +1831,55 @@ export const useAppStore = defineStore('app', () => {
   }
 
   async function deleteInstance(id: string) {
+    // 启动中 / 运行中不让删：内核会再校验一次正在运行的进程，前端先给明确提示
+    const ls = launchStates.value[id]
+    if (ls && !ls.done) throw new Error('该版本正在启动中，请先取消启动再删除')
     await call('delete_instance', { id })
     instances.value = instances.value.filter((i) => i.id !== id)
+    // 清理只属于这个实例的本地状态，避免残留脏数据（同名新实例继承旧设置 / 收藏夹）
+    try {
+      await call('kv_remove', { key: `instance-settings:${id}` })
+    } catch {
+      /* 没有该设置或预览环境：忽略 */
+    }
+    if (instanceSettings.value[id]) {
+      const next = { ...instanceSettings.value }
+      delete next[id]
+      instanceSettings.value = next
+    }
+    if (instanceUiMap.value[id]) {
+      const next = { ...instanceUiMap.value }
+      delete next[id]
+      instanceUiMap.value = next
+      void saveInstanceUiMap(next)
+    }
+    cancelledLaunches.delete(id)
+    dismissLaunch(id)
+    runningInstances.value = runningInstances.value.filter((r) => r.instanceId !== id)
+    if (selectedInstanceId.value === id) {
+      const nextId = instances.value[0]?.id ?? ''
+      selectedInstanceId.value = nextId
+      try {
+        await call('kv_set', { key: 'selected-instance', value: nextId })
+      } catch {
+        /* 忽略 */
+      }
+    }
+  }
+
+  /**
+   * 修改版本名：走内核真实重命名（版本文件夹、<名>.json/.jar/-natives 一起改名），
+   * 成功后用内核返回的最新描述替换列表项。旧版只把别名写在本地 KV，这里顺手清掉。
+   */
+  async function renameInstance(id: string, name: string): Promise<GameInstance> {
+    const updated = await call<GameInstance>('rename_instance', { id, name })
+    instances.value = instances.value.map((i) => (i.id === id ? updated : i))
+    if (instanceUiMap.value[id]?.alias) {
+      const next = { ...instanceUiMap.value, [id]: { ...instanceUiMap.value[id], alias: '' } }
+      instanceUiMap.value = next
+      void saveInstanceUiMap(next)
+    }
+    return updated
   }
 
   /** 启动实例：内核拉起进程，进度由 LaunchProgress 事件驱动（等待游戏窗口出现为止）。 */
@@ -3880,6 +3960,9 @@ export const useAppStore = defineStore('app', () => {
     session,
     settings,
     instances,
+    instanceUiMap,
+    instanceUiOf,
+    updateInstanceUi,
     theme,
     pendingAnnouncements,
     updateAvailable,
@@ -3959,6 +4042,7 @@ export const useAppStore = defineStore('app', () => {
     refreshInstances,
     createInstance,
     deleteInstance,
+    renameInstance,
     selectedInstanceId,
     selectedInstance,
     selectInstance,

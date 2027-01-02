@@ -17,6 +17,7 @@ import AlxIcon from '../components/AlxIcon.vue'
 import SettingGroup from '../components/SettingGroup.vue'
 import type { IconName } from '../components/icons'
 import { loaderIconUrl } from '../lib/loaderIcons'
+import { instanceBlockIconUrl } from '../lib/instanceUi'
 import type { GameInstance } from '../lib/types'
 import { useAppStore } from '../stores/app'
 import { HELP_ENTRIES, type HelpEntry } from './help'
@@ -85,7 +86,7 @@ const THANKS: Array<{ title: string; desc: string; url: string; icon: IconName; 
 /** 法律信息折叠面板展开态。 */
 const legalOpen = ref(false)
 
-/** 与 Rust 侧 reqwest 客户端一致的 UA：启动器名 + 版本号，镜像方据此识别接入方。 */
+/** 与 Rust 侧 reqwest 客户端一致的 UA：启动器名 + 版本号，镜像方据此识别接入方。 */
 
 /** 版权起始年份；当前年份大于起始年份时显示区间。 */
 const COPYRIGHT_START = 2026
@@ -197,8 +198,10 @@ function loaderLabel(i: GameInstance): string {
   return LOADER_LABEL[i.loader || 'vanilla'] ?? i.loader
 }
 
-/** 实例图标：原版草方块，其余用对应加载器图标。 */
+/** 实例图标：个性化里选了方块图标就用方块，否则原版草方块 / 对应加载器图标。 */
 function loaderIconSrc(i: GameInstance): string | null {
+  const custom = instanceBlockIconUrl(store.instanceUiOf(i.id).icon)
+  if (custom) return custom
   return loaderIconUrl(i.loader || 'vanilla')
 }
 

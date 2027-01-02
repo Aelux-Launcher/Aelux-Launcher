@@ -4,15 +4,19 @@
  *   侧栏 = 文件夹列表（见 SideNav 的子页面板）；本页内容 = 按加载器分组的版本，
  *   当前文件夹显示内核实例，其它文件夹显示扫描到的本地版本（只读）。
  */
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import AlxIcon from '../components/AlxIcon.vue'
 import AlxModal from '../components/AlxModal.vue'
 import { toast } from '../lib/toast'
 import { call } from '../lib/bridge'
 import { loaderIconUrl } from '../lib/loaderIcons'
+import {
+  INSTANCE_CATEGORY_OPTIONS,
+  instanceBlockIconUrl,
+  instanceCategoryLabel,
+} from '../lib/instanceUi'
 import type { GameInstance, ScannedVersion } from '../lib/types'
-import { loadInstanceUiMap, saveInstanceUi } from './instanceMeta'
 
 const store = useAppStore()
 
@@ -60,8 +64,10 @@ function loaderText(instance: GameInstance): string {
   return lv ? `${label} ${lv}` : label
 }
 
-/** 实例行副文本：`正式版 1.21.4, Fabric 0.20.1, 离线验证`（与版本概览同一版式）。 */
+/** 实例行副文本：自定义描述优先，否则 `正式版 1.21.4, Fabric 0.20.1, 离线验证`。 */
 function instanceDesc(instance: GameInstance): string {
+  const custom = store.instanceUiOf(instance.id).description?.trim()
+  if (custom) return custom
   const entry = store.versions.find((v) => v.id === instance.version)
   const kind = entry ? (KIND_LABEL[entry.kind] ?? entry.kind) : ''
   return [kind ? `${kind} ${instance.version}` : instance.version, loaderText(instance), verifyLabel()]
@@ -69,8 +75,10 @@ function instanceDesc(instance: GameInstance): string {
     .join(', ')
 }
 
-/** 实例图标跟随加载器：原版用草方块，其余用品牌图标；缺素材回退矢量图标。 */
-function loaderIconSrc(instance: GameInstance): string | null {
+/** 实例图标：个性化里选了方块图标就显示方块，自动回落到加载器图标；缺素材回退矢量图标。 */
+function instanceIconSrc(instance: GameInstance): string | null {
+  const custom = instanceBlockIconUrl(store.instanceUiOf(instance.id).icon)
+  if (custom) return custom
   return loaderIconUrl(instance.loader || 'vanilla')
 }
 
@@ -79,16 +87,52 @@ function loaderIcon(instance: GameInstance): string {
   return key === 'vanilla' ? 'minecraft' : key
 }
 
-/** 收藏状态（持久化在实例外观偏好里）。 */
-const favorites = ref<Record<string, boolean>>({})
+/** 人工分类下拉过滤：all = 全部分类（含未分类）。 */
+const categoryFilter = ref('all')
 
-/** 按加载器分组的实例（空组隐藏）；收藏夹固定在最顶部。 */
+/** 当前列表里实际出现的人工分类（没有实例用到的分类不显示筛选项）。 */
+const categoryFilterOptions = computed(() => {
+  const used = new Set<string>()
+  for (const i of store.instances) {
+    const cat = store.instanceUiOf(i.id).category ?? 'auto'
+    if (instanceCategoryLabel(cat)) used.add(cat)
+  }
+  return INSTANCE_CATEGORY_OPTIONS.filter((o) => o.value !== 'auto' && used.has(o.value))
+})
+
+// 分类被取消 / 实例被删后，选中的筛选项不存在了就回到「全部」
+watch(categoryFilterOptions, (opts) => {
+  if (categoryFilter.value !== 'all' && !opts.some((o) => o.value === categoryFilter.value)) {
+    categoryFilter.value = 'all'
+  }
+})
+
+/** 按分类筛选后的实例。 */
+const filteredInstances = computed(() => {
+  if (categoryFilter.value === 'all') return store.instances
+  return store.instances.filter(
+    (i) => (store.instanceUiOf(i.id).category ?? 'auto') === categoryFilter.value,
+  )
+})
+
+/** 收藏状态（持久化在实例外观偏好里，store 统一持有）。 */
+function isFavorite(id: string): boolean {
+  return !!store.instanceUiOf(id).favorite
+}
+
+/** 分类标签文案（auto 返回空串）。 */
+function categoryLabel(id: string): string {
+  return instanceCategoryLabel(store.instanceUiOf(id).category)
+}
+
+/** 按加载器分组的实例（空组隐藏）；收藏夹固定在最顶部；分类筛选在其之前生效。 */
 const instanceGroups = computed(() => {
-  const favorited = store.instances.filter((i) => favorites.value[i.id])
+  const pool = filteredInstances.value
+  const favorited = pool.filter((i) => isFavorite(i.id))
   const groups = LOADER_ORDER.map((key) => ({
     key: key as string,
     title: LOADER_TITLE[key],
-    items: store.instances.filter((i) => (i.loader || 'vanilla') === key),
+    items: pool.filter((i) => (i.loader || 'vanilla') === key),
   })).filter((g) => g.items.length > 0)
   return favorited.length
     ? [{ key: 'favorites', title: '收藏夹', items: favorited }, ...groups]
@@ -227,28 +271,9 @@ async function stopInRow(instance: GameInstance) {
 
 /* ------------------------------ 行尾操作 ------------------------------ */
 
-onMounted(async () => {
-  const map = await loadInstanceUiMap()
-  const next: Record<string, boolean> = {}
-  for (const [id, ui] of Object.entries(map)) {
-    if (ui.favorite) next[id] = true
-  }
-  favorites.value = next
-})
-
-function isFavorite(id: string): boolean {
-  return !!favorites.value[id]
-}
-
-/** 切换收藏（写回本地 KV）。 */
+/** 切换收藏（写回本地 KV，store 负责持久化与提示）。 */
 async function toggleFavorite(instance: GameInstance) {
-  const next = !isFavorite(instance.id)
-  favorites.value = { ...favorites.value, [instance.id]: next }
-  try {
-    await saveInstanceUi(instance.id, { favorite: next })
-  } catch {
-    toast.error('收藏状态保存失败')
-  }
+  await store.updateInstanceUi(instance.id, { favorite: !isFavorite(instance.id) })
 }
 
 /** 删除确认（二级锁）：行尾删除按钮先弹窗，确认后才真正删除。 */
@@ -300,6 +325,35 @@ function openSettings(instance: GameInstance) {
         </div>
       </div>
 
+      <!-- 人工分类筛选：只在有实例设置了分类时出现 -->
+      <div
+        v-if="store.instances.length > 0 && categoryFilterOptions.length > 0"
+        class="instance-category-filter"
+      >
+        <button
+          type="button"
+          class="category-chip"
+          :class="{ active: categoryFilter === 'all' }"
+          @click="categoryFilter = 'all'"
+        >
+          全部分类
+        </button>
+        <button
+          v-for="c in categoryFilterOptions"
+          :key="c.value"
+          type="button"
+          class="category-chip"
+          :class="{ active: categoryFilter === c.value }"
+          @click="categoryFilter = c.value"
+        >
+          {{ c.label }}
+        </button>
+      </div>
+      <div v-if="store.instances.length > 0 && filteredInstances.length === 0" class="empty-state">
+        <AlxIcon name="info" :size="28" />
+        <div>该分类下还没有版本</div>
+      </div>
+
       <!-- 实例按加载器分组 -->
       <div
         v-for="g in instanceGroups"
@@ -321,18 +375,25 @@ function openSettings(instance: GameInstance) {
             >
               <div class="item-left">
                 <div class="item-icon">
-                  <img v-if="loaderIconSrc(i)" :src="loaderIconSrc(i) || ''" width="20" height="20" alt="" />
+                  <img
+                    v-if="instanceIconSrc(i)"
+                    :src="instanceIconSrc(i) || ''"
+                    width="20"
+                    height="20"
+                    alt=""
+                  />
                   <AlxIcon v-else :name="loaderIcon(i)" :size="20" />
                 </div>
                 <div class="item-info">
                   <div class="item-title">
                     {{ i.name }}
+                    <span v-if="categoryLabel(i.id)" class="instance-cat-tag">{{ categoryLabel(i.id) }}</span>
                     <span v-if="isLaunching(i.id)" class="run-badge run-badge-launch">启动中</span>
                     <span v-else-if="isRunning(i.id)" class="run-badge">
                       游戏中{{ runningCount(i.id) > 1 ? ` ×${runningCount(i.id)}` : '' }}
                     </span>
                   </div>
-                  <div class="item-desc">{{ instanceDesc(i) }}</div>
+                  <div class="item-desc" :title="instanceDesc(i)">{{ instanceDesc(i) }}</div>
                 </div>
               </div>
               <div class="item-actions" @click.stop>
@@ -462,9 +523,8 @@ function openSettings(instance: GameInstance) {
       title="删除实例"
       variant="danger"
       @close="pendingDelete = null"
-    >
-      <p class="modal-note">
-        确定要删除「{{ pendingDelete?.name }}」吗？该实例的存档与配置会一并移除，此操作不可撤销。
+    >      <p class="modal-note">
+        确定要删除「{{ pendingDelete?.name }}」吗？该实例独占的版本文件夹（含存档、Mod、配置等全部文件）会一并删除，此操作不可撤销。
       </p>
       <template #actions>
         <button type="button" class="btn-sub" @click="pendingDelete = null">取消</button>
@@ -489,6 +549,40 @@ function openSettings(instance: GameInstance) {
 .empty-actions .btn-sub {
   flex: 0 0 auto;
   padding: 0 18px;
+}
+
+/* 分类筛选条：紧凑胶囊，和版本列表同一套圆角语言 */
+.instance-category-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px 0;
+}
+.category-chip {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-sub);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background-color var(--alx-dur-hover),
+    border-color var(--alx-dur-hover),
+    color var(--alx-dur-hover);
+}
+.category-chip:hover {
+  background: var(--hover-bg);
+  color: var(--text-main);
+}
+.category-chip.active {
+  background: var(--text-main);
+  border-color: var(--text-main);
+  color: var(--bg-color);
+  font-weight: 600;
 }
 
 /* 外部文件夹只读提示 */

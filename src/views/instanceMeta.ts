@@ -7,7 +7,7 @@
  *   - 实例外观偏好（InstanceUi）—— 走 bridge 的本地 KV；
  *   - 加载器中文名 / 实例副文本拼装 / 导出计划等纯逻辑。
  */
-import { call, kvGet } from '../lib/bridge'
+import { call } from '../lib/bridge'
 import type { GameInstance } from '../lib/types'
 
 /* ------------------------------ 实例设置 ------------------------------ */
@@ -87,63 +87,9 @@ export function fallbackInstanceSettings(settings?: Partial<InstanceSettings>): 
 
 /* ------------------------------ 外观偏好 ------------------------------ */
 
-/** 外观偏好（单个实例，走本地 KV）。 */
-export interface InstanceUi {
-  /** 图标：auto / stone / grass / diamond / furnace / chest */
-  icon?: string
-  /** 分类：auto / optimize / survival / fun / horror / server */
-  category?: string
-  /** 是否加入收藏夹 */
-  favorite?: boolean
-  /** 自定义版本名（为空时用实例原名） */
-  alias?: string
-  /** 版本描述 */
-  description?: string
-  /** 「修改」页提交的加载器版本（下载完成后生效） */
-  loaderVersion?: string
-}
-
-/** 外观偏好的缺省值。 */
-export const DEFAULT_INSTANCE_UI: InstanceUi = {
-  icon: 'auto',
-  category: 'auto',
-  favorite: false,
-  alias: '',
-  description: '',
-}
-
-/** KV 存储键：实例 id → 外观偏好。 */
-const UI_KEY = 'aelux.instance.ui'
-
-/** 读取全部实例的外观偏好。 */
-export async function loadInstanceUiMap(): Promise<Record<string, InstanceUi>> {
-  try {
-    const raw = await kvGet(UI_KEY)
-    if (!raw) return {}
-    const parsed = JSON.parse(raw) as unknown
-    if (!parsed || typeof parsed !== 'object') return {}
-    const out: Record<string, InstanceUi> = {}
-    for (const [id, value] of Object.entries(parsed as Record<string, unknown>)) {
-      if (value && typeof value === 'object') out[id] = value as InstanceUi
-    }
-    return out
-  } catch {
-    return {}
-  }
-}
-
-/** 写入单个实例的外观偏好（读改写，避免覆盖其它实例）。 */
-export async function saveInstanceUi(id: string, patch: InstanceUi): Promise<InstanceUi> {
-  const map = await loadInstanceUiMap()
-  const next = { ...(map[id] ?? {}), ...patch }
-  map[id] = next
-  try {
-    await call('kv_set', { key: UI_KEY, value: JSON.stringify(map) })
-  } catch {
-    /* 存储失败不影响界面 */
-  }
-  return next
-}
+// 外观偏好（图标 / 分类 / 收藏 / 描述）已拆到 lib/instanceUi.ts，由 store 统一持有；
+// 这里原样导出，旧引用（type InstanceUi 等）继续可用。
+export * from '../lib/instanceUi'
 
 /* ------------------------------ 文案与副文本 ------------------------------ */
 
@@ -232,6 +178,14 @@ export async function resolveInstanceDir(instanceId: string): Promise<string> {
 /** 在系统文件管理器里打开目录（失败时抛出，由调用方提示）。 */
 export async function openFolderInExplorer(path: string): Promise<void> {
   await call('open_folder_in_explorer', { path })
+}
+
+/**
+ * 打开版本设置 → 快捷方式对应的目录（版本文件夹 / saves / mods / screenshots）。
+ * 目录不存在时由内核先自动创建，再交给系统文件管理器打开。
+ */
+export async function openInstanceFolder(instanceId: string, sub: string): Promise<void> {
+  await call('open_instance_folder', { id: instanceId, sub })
 }
 
 /* ------------------------------ Java 运行时 ------------------------------ */
