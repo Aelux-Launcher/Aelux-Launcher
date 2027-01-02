@@ -201,7 +201,7 @@ onMounted(() => {
         :class="{ open: isGroupOpen(g.key) }"
       >
         <button type="button" class="version-group-header" @click="toggleGroup(g.key)">
-          <span>{{ t(g.title) }} ({{ g.count }})</span>
+          <span>{{ t(g.title) }}（{{ g.count }}）</span>
           <AlxIcon name="chevron-down" :size="18" class="version-group-chevron" />
         </button>
         <div class="version-group-body">
@@ -257,7 +257,7 @@ onMounted(() => {
         :class="{ open: isGroupOpen(g.key) }"
       >
         <button type="button" class="version-group-header" @click="toggleGroup(g.key)">
-          <span>{{ t(g.title) }} ({{ g.count }})</span>
+          <span>{{ t(g.title) }}（{{ g.count }}）</span>
           <AlxIcon name="chevron-down" :size="18" class="version-group-chevron" />
         </button>
         <div class="version-group-body">

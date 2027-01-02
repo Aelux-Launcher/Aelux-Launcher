@@ -460,9 +460,9 @@ const bedrockFiltered = computed(() =>
   ),
 )
 
-/** 一行包的类型 / 通道文案：GDK（MSIXVC）与 UWP（appx）都支持直接下载安装。 */
+/** 一行包的类型 / 通道文案：GDK（MSIXVC）与 UWP（APPX）都支持直接下载安装。 */
 function bedrockKindLabel(v: BedrockVersion): string {
-  return v.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）'
+  return v.gdk ? 'GDK（MSIXVC）' : 'UWP（APPX）'
 }
 
 /** 通道文案：与分组标题同一套说法。 */
@@ -485,9 +485,11 @@ const bedrockGroups = computed(() =>
   })),
 )
 
-/** 每个通道的最新一条：放「最新版本」卡里，一眼就能装。 */
+/** 每个通道的最新一条：放「最新版本」卡里，一眼就能装。
+ *  Beta 通道停更很久（最新一条还停在 1.19），放进「最新版本」会误导，只在对应分组里列。 */
 const bedrockLatest = computed(() =>
   bedrockGroups.value
+    .filter((g) => g.key !== 'beta')
     .map((g) => ({ group: g, item: g.items[0] }))
     .filter((x): x is { group: (typeof bedrockGroups.value)[number]; item: (typeof store.bedrockVersions)[number] } =>
       Boolean(x.item),
@@ -571,8 +573,6 @@ const bcGameVersion = ref('')
 const bcItems = ref<BedrockProject[]>([])
 const bcTotal = ref(0)
 const bcPage = ref(0)
-const BC_SOURCE_OPTIONS = [{ value: 'curseforge', label: 'CurseForge' }]
-const BC_CAT_OPTIONS = BEDROCK_CATS.map((c) => ({ value: c.key, label: c.label }))
 /** 游戏版本筛选项：基岩版版本清单按 <主>.<次> 归并（CurseForge 基岩内容按这个粒度打标签）。 */
 const bcVersionOptions = computed(() => {
   const set = new Set<string>()
@@ -665,17 +665,6 @@ function bcResetFilters() {
   bcGameVersion.value = ''
   bcPage.value = 0
   void loadBedrockContent()
-}
-
-/** 切换内容类型：同步路由，让侧栏高亮与页面内容保持一致。 */
-function setBcCat(value: string) {
-  const meta = BEDROCK_CATS.find((c) => c.key === value)
-  if (!meta) return
-  bcCat.value = meta.key
-  bcPage.value = 0
-  const route = Object.entries(BC_ROUTE_CAT).find(([, cat]) => cat === meta.key)?.[0]
-  if (route && route !== bcRoute.value) void store.routerPush(`/download/${route}`)
-  else void loadBedrockContent()
 }
 
 /** 侧栏 / 头部的「刷新」只递信号，这里把当前这类资源重读一次（回到第一页）。 */
@@ -782,14 +771,13 @@ watch(
                 <div class="item-title">{{ x.item.version }}</div>
                 <div class="item-desc">
                   {{ bedrockChannelLabel(x.item) }} · {{ bedrockKindLabel(x.item) }}
-                  <template v-if="bedrockInstalled.has(bedrockKey(x.item))"> · 本机已安装</template>
                 </div>
               </div>
             </div>
             <button
               v-if="!bedrockInstalled.has(bedrockKey(x.item))"
               type="button"
-              class="btn-sub"
+              class="bedrock-row-btn"
               :disabled="bedrockRowDisabled(x.item)"
               :title="bedrockRowTitle(x.item)"
               @click="installBedrockRow(x.item)"
@@ -829,14 +817,13 @@ watch(
                     <div class="item-title">{{ v.version }}</div>
                     <div class="item-desc">
                       {{ bedrockChannelLabel(v) }} · {{ bedrockKindLabel(v) }}
-                      <template v-if="bedrockInstalled.has(bedrockKey(v))"> · 本机已安装</template>
                     </div>
                   </div>
                 </div>
                 <button
                   v-if="!bedrockInstalled.has(bedrockKey(v))"
                   type="button"
-                  class="btn-sub"
+                  class="bedrock-row-btn"
                   :disabled="bedrockRowDisabled(v)"
                   :title="bedrockRowTitle(v)"
                   @click="installBedrockRow(v)"
@@ -880,11 +867,7 @@ watch(
           </div>
           <div class="filter-field filter-field-source">
             <span class="filter-label">来源</span>
-            <AlxSelect
-              model-value="curseforge"
-              :options="BC_SOURCE_OPTIONS"
-              title="基岩版内容目前来自 CurseForge"
-            />
+            <div class="filter-static">CurseForge</div>
           </div>
         </div>
 
@@ -897,13 +880,9 @@ watch(
               @update:model-value="(v: string) => { bcGameVersion = v; bcSearch() }"
             />
           </div>
-          <div class="filter-field">
+          <div class="filter-field filter-field-type">
             <span class="filter-label">类型</span>
-            <AlxSelect
-              :model-value="bcCat"
-              :options="BC_CAT_OPTIONS"
-              @update:model-value="setBcCat"
-            />
+            <div class="filter-static">{{ bcTypeLabel }}</div>
           </div>
         </div>
 
@@ -930,6 +909,14 @@ watch(
         <AlxIcon :name="BC_ICON[bcCat]" :size="28" />
         <div class="resource-state-title">没有找到{{ bcTypeLabel }}</div>
         <div class="resource-state-desc">换个关键词再搜一次。</div>
+        <button
+          v-if="bcKeyword || bcGameVersion"
+          type="button"
+          class="btn-download btn-ghost"
+          @click="bcResetFilters"
+        >
+          重置条件
+        </button>
       </div>
 
       <template v-else>
@@ -1345,19 +1332,66 @@ watch(
 </template>
 
 <style scoped>
-/* 版本行右侧的安装按钮：只占内容宽，别被 .btn-sub 的 flex:1 拉满整行 */
-.bedrock-version-row .btn-sub {
+/* 版本行右侧安装按钮：与 Java 行内图标按钮同一高度（32px），不用 40px 的 .btn-sub */
+.bedrock-row-btn {
   flex: 0 0 auto;
-  min-width: 92px;
-  padding: 0 16px;
+  min-width: 96px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--border-light);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-main);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--alx-dur-hover),
+    border-color var(--alx-dur-hover),
+    background var(--alx-dur-hover);
+}
+.bedrock-row-btn:hover:not(:disabled) {
+  border-color: var(--text-main);
+  background: var(--hover-bg);
+}
+.bedrock-row-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.bedrock-version-row {
+  cursor: default;
+}
+.bedrock-installed-tag {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 96px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 6px;
+  background: var(--hover-bg);
+  color: var(--text-sub);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
   white-space: nowrap;
 }
 
-/* 基岩版本行图标：线性岩块和实例列表一致，不用 Java 版草方块贴图 */
+/* 基岩版本行图标：方块贴图按 36px 填满，和 Java 版本行同一规格 */
 .bedrock-version-row .item-icon {
   display: flex;
   align-items: center;
   justify-content: center;
   color: var(--text-sub);
+  overflow: hidden;
+}
+.bedrock-version-row .item-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 </style>

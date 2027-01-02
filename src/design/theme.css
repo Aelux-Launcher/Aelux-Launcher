@@ -4268,23 +4268,5 @@ select.filter-control { cursor: pointer; }
 }
 .bedrock-alt-btn:hover { color: var(--text-main); border-color: var(--text-sub); }
 
-/* 下载页 · 基岩版：通道切换与版本行（与 Java 页的行高、按钮尺寸保持一致） */
-.bedrock-download-card { display: flex; flex-direction: column; gap: 12px; }
-.bedrock-download-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.bedrock-download-desc { margin-top: 6px; font-size: 12px; line-height: 1.7; color: var(--text-sub); }
-.bedrock-channel-row { display: flex; align-items: center; gap: 8px; }
-.bedrock-channel {
-  padding: 5px 14px; border: 1px solid var(--border-light); border-radius: 999px;
-  background: transparent; cursor: pointer; font-family: inherit;
-  font-size: 12.5px; color: var(--text-sub);
-  transition: color var(--alx-dur-hover), border-color var(--alx-dur-hover), background var(--alx-dur-hover);
-}
-.bedrock-channel:hover { color: var(--text-main); border-color: var(--text-main); }
-.bedrock-channel.active { color: var(--bg-color); background: var(--text-main); border-color: var(--text-main); }
-/* 包类型一行：左侧小标题 + 同一套胶囊按钮，和通道那行左对齐 */
-.bedrock-pack-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
-.bedrock-pack-label { font-size: 12px; color: var(--text-sub); flex: none; }
-.bedrock-version-row { cursor: default; }
-.bedrock-installed-tag { font-size: 12px; font-weight: 600; color: var(--text-sub); flex: none; }
-/* GDK 包不能由启动器离线安装：按钮位置换成一句实话，样式压得比按钮轻，不抢主视觉 */
-.bedrock-store-tag { font-size: 12px; color: var(--text-sub); flex: none; opacity: 0.75; }
+/* 下载页 · 基岩版：通道切换与版本行的布局样式已随页面迁移到 Download.vue scoped，
+   这里不再保留旧版未使用的 .bedrock-download-card / .bedrock-channel / .bedrock-store-tag 规则。 */

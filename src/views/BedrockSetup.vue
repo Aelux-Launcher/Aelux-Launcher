@@ -7,7 +7,7 @@
  * 切换实例在「实例选择」和首页右栏做，页内不再放一份多版本下拉。
  */
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import AlxIcon from '../components/AlxIcon.vue'
 import AlxSelect from '../components/AlxSelect.vue'
@@ -27,7 +27,7 @@ function channelLabel(channel: string): string {
 }
 
 function packTypeLabel(pkg: BedrockPackage): string {
-  return pkg.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）'
+  return pkg.gdk ? 'GDK（MSIXVC）' : 'UWP（APPX）'
 }
 
 /** 本机包按版本号逐段降序，第一个就是默认启动的那个。 */
@@ -309,67 +309,71 @@ async function openDir(path: string | undefined) {
 
 /* ------------------------------ 文件夹 ------------------------------ */
 
-/** 基岩版安装包目录（`.aelux/installers/bedrock`），进页面取一次。 */
-const installerDir = ref('')
-
 function joinPath(base: string, name: string) {
   if (!base) return ''
   return `${base.replace(/[\\/]+$/, '')}\\${name}`
 }
 
 /**
- * 版本设置里的「文件夹」清单：基岩版的存档与内容都藏在商店包的数据目录下，
- * 想自己放存档 / 资源包 / 皮肤时必须能看见并直接打开这些路径。
- * （实例选择页只管「选哪个实例」，路径清单留在这里。）
+ * 版本设置里的「文件夹」清单：每个实例独占自己的目录，存档与内容都在实例目录下，
+ * 不再把系统 LocalState（只是挂载入口）和下载缓存混进来；打开按钮会在目录缺失时
+ * 由内核自动创建再打开。
  */
 const folderRows = computed(() => {
   const rows: { label: string; hint: string; path: string }[] = []
-  if (mount.value?.instanceDir) {
+  const root = mount.value?.instanceDir || ''
+  if (!root) return rows
+  rows.push({
+    label: t('bc.folderInstance'),
+    hint: t('bc.folderInstanceHint'),
+    path: root,
+  })
+  if (isPortable.value) {
     rows.push({
-      label: t('bc.folderInstance'),
-      hint: t('bc.folderInstanceHint'),
-      path: mount.value.instanceDir,
+      label: t('bc.folderData'),
+      hint: t('bc.folderDataHint'),
+      path: joinPath(root, 'data'),
     })
-  }
-  const data = mount.value?.localState || activePackage.value?.localState || ''
-  rows.push({
-    label: t('bc.folderData'),
-    hint: t('bc.folderDataHint'),
-    path: data,
-  })
-  rows.push({
-    label: t('bc.folderWorlds'),
-    hint: t('bc.folderWorldsHint'),
-    path: joinPath(data, 'minecraftWorlds'),
-  })
-  rows.push({
-    label: t('bc.folderGames'),
-    hint: t('bc.folderGamesHint'),
-    path: joinPath(data, 'games'),
-  })
-  if (installerDir.value) {
+  } else {
     rows.push({
-      label: t('bc.folderInstallers'),
-      hint: t('bc.folderInstallersHint'),
-      path: installerDir.value,
+      label: t('bc.folderWorlds'),
+      hint: t('bc.folderWorldsHint'),
+      path: joinPath(root, 'minecraftWorlds'),
+    })
+    rows.push({
+      label: t('bc.folderGames'),
+      hint: t('bc.folderGamesHint'),
+      path: joinPath(root, 'games'),
     })
   }
   return rows.filter((r) => r.path)
 })
 
+// 当前实例切换（含异步列表/绑定版本加载完成）时同步挂载状态、版本隔离与皮肤。
+// 否则直接进入版本设置页时实例清单还没回来，路径与挂载状态会一直停在「读取中」。
+watch(
+  () => activeInstance.value?.id,
+  (id) => {
+    if (!id) {
+      isolationChoice.value = 'follow'
+      return
+    }
+    void store.refreshBedrockMount(id)
+    void loadIsolation()
+  },
+  { immediate: true },
+)
+
+watch(
+  () => skinFamily.value,
+  () => {
+    void loadSkins()
+  },
+)
+
 onMounted(() => {
   void store.refreshBedrock()
   void store.refreshBedrockInstances()
-  void loadIsolation()
-  void loadSkins()
-  void (async () => {
-    try {
-      installerDir.value = await call<string>('bedrock_installer_dir')
-    } catch {
-      installerDir.value = ''
-    }
-  })()
-  for (const inst of store.bedrockInstances) void store.refreshBedrockMount(inst.id)
 })
 </script>
 
@@ -382,12 +386,12 @@ onMounted(() => {
     </div>
 
     <template v-else>
-      <!-- 当前实例：实例名 / 这个实例要拉起的商店包 / 实例目录 -->
+      <!-- 版本信息：实例名 / 启动版本 / 解包目录（便携版） -->
       <SettingGroup v-if="activeInstance" :title="t('bc.currentInstance')" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
             {{ t('bc.instanceName') }}
-            <div class="setting-desc">{{ activeInstance.version }}</div>
+            <div class="setting-desc">基岩版 {{ activeInstance.version }}</div>
           </div>
           <span class="item-meta">{{ activeInstance.name }}</span>
         </div>
@@ -411,6 +415,7 @@ onMounted(() => {
             <button
               type="button"
               class="btn-sub"
+              :disabled="isPortable ? !portableDir : !activePackage?.installLocation"
               @click="openDir(isPortable ? portableDir : activePackage?.installLocation)"
             >
               {{ t('bc.openInstallDir') }}
@@ -421,30 +426,13 @@ onMounted(() => {
         <div v-if="isPortable" class="setting-row">
           <div class="setting-label">
             {{ t('bc.portableDir') }}
-            <div class="setting-desc">{{ portableDir || t('bc.portableMissing') }}</div>
+            <div class="setting-desc path-desc" :title="portableDir">
+              {{ portableDir || t('bc.portableMissing') }}
+            </div>
           </div>
           <button type="button" class="btn-sub" :disabled="!portableDir" @click="openDir(portableDir)">
             {{ t('bc.openDir') }}
           </button>
-        </div>
-        <div class="setting-row">
-          <div class="setting-label">
-            {{ t('bc.instanceDir') }}
-            <div class="setting-desc">
-              {{ mount?.instanceDir || mountError || t('bc.loading') }}
-            </div>
-          </div>
-          <div class="row-buttons">
-            <button
-              v-if="mountError"
-              type="button"
-              class="btn-sub"
-              @click="activeInstance && store.refreshBedrockMount(activeInstance.id)"
-            >
-              重试
-            </button>
-            <button type="button" class="btn-sub" @click="openDir(mount?.instanceDir)">{{ t('bc.openDir') }}</button>
-          </div>
         </div>
       </SettingGroup>
 
@@ -471,7 +459,7 @@ onMounted(() => {
         </div>
       </SettingGroup>
 
-      <!-- 启动选项：这个实例用独立存档还是跟系统共用 -->
+      <!-- 启动选项：版本隔离 + 当前实例是否已挂载（挂载状态不再单独占一组） -->
       <SettingGroup v-if="activeInstance" title="启动选项" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
@@ -484,16 +472,29 @@ onMounted(() => {
             @update:model-value="setInstanceIsolation"
           />
         </div>
-      </SettingGroup>
-
-      <!-- 游戏数据：挂载到哪个 LocalState -->
-      <SettingGroup v-if="activeInstance" title="游戏数据" :collapsible="false">
         <div class="setting-row">
           <div class="setting-label">
             {{ t('bc.gameDataDir') }}
-            <div class="setting-desc">{{ mount?.localState || t('bc.loading') }}</div>
+            <div class="setting-desc">
+              {{
+                mountError ||
+                (!mount
+                  ? t('bc.loading')
+                  : mount.active
+                    ? '已挂载到本实例，游戏读写会落到实例目录'
+                    : '未挂载，使用系统共用存档（启动时按版本隔离自动挂载）')
+              }}
+            </div>
           </div>
           <div class="row-buttons">
+            <button
+              v-if="mountError"
+              type="button"
+              class="btn-sub"
+              @click="activeInstance && store.refreshBedrockMount(activeInstance.id)"
+            >
+              重试
+            </button>
             <button
               v-if="!mount?.active"
               type="button"
@@ -512,12 +513,19 @@ onMounted(() => {
             >
               {{ unmounting ? t('bc.unmounting') : t('bc.unmountNow') }}
             </button>
-            <button type="button" class="btn-sub" @click="openDir(mount?.localState)">{{ t('bc.openDir') }}</button>
+            <button
+              type="button"
+              class="btn-sub"
+              :title="mount?.localState || ''"
+              @click="openDir(mount?.localState)"
+            >
+              {{ t('bc.openDir') }}
+            </button>
           </div>
         </div>
       </SettingGroup>
 
-      <!-- 文件夹：存档 / 内容 / 安装包的实际落地位置，能看见也能直接打开 -->
+      <!-- 文件夹：只列实例自己的目录，存档 / 内容都可直接打开 -->
       <SettingGroup v-if="folderRows.length" :title="t('bc.folders')" :collapsible="false">
         <div v-for="row in folderRows" :key="row.label" class="setting-row">
           <div class="setting-label">
@@ -588,22 +596,6 @@ onMounted(() => {
           </button>
         </div>
       </SettingGroup>
-
-      <!-- 本机版本：商店包本身的信息（选没选实例都显示） -->
-      <SettingGroup v-if="activeInstance && activePackage" :title="t('bc.localVersion')" :collapsible="false">
-        <div class="setting-row">
-          <div class="setting-label">
-            {{ t('bc.versionCode') }}
-            <div class="setting-desc">{{ channelLabel(activePackage.channel) }} · {{ packTypeLabel(activePackage) }}</div>
-          </div>
-          <div class="row-buttons">
-            <span class="item-meta">{{ activePackage.version }}</span>
-            <button type="button" class="btn-sub" @click="openDir(activePackage.installLocation)">
-              {{ t('bc.openInstallDir') }}
-            </button>
-          </div>
-        </div>
-      </SettingGroup>
     </template>
   </div>
 </template>
@@ -616,12 +608,16 @@ onMounted(() => {
   text-overflow: ellipsis;
 }
 
-/* setting-row 右侧放按钮时保持一行、按钮不换行也不被压缩（与其它面板同一手感） */
+/* setting-row 右侧放按钮时保持一行、按钮不换行也不被压缩（与其它面板同一手感）；
+   按钮较多时允许自动换行，不把左侧路径挤没 */
 .row-buttons {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 8px;
   flex-shrink: 0;
+  max-width: 68%;
 }
 
 /* 按钮不换行、不被压成文字宽：左右留内边距才像个按钮 */
