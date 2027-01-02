@@ -12,7 +12,7 @@ import { call, kvGet, isTauri } from '../lib/bridge'
 import { openDialog, saveDialog } from '../lib/dialogs'
 import type { Account, BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion, DeviceCodeSession, UpdateCheckResult } from '../lib/bindings'
 import type { UpdateChannel } from '../views/SettingsModel'
-import { readExtras, UPDATE_NODE_BASES } from '../views/SettingsModel'
+import { extrasPatch, readExtras, UPDATE_NODE_BASES } from '../views/SettingsModel'
 import { fetchOnlineSkinUrl } from '../lib/skins'
 import { toast } from '../lib/toast'
 import { promptDialog } from '../lib/dialog'
@@ -900,11 +900,15 @@ export const useAppStore = defineStore('app', () => {
     const fileName = version.gdk
       ? `${version.updateId}.msixvc`
       : `Minecraft-${version.version}-${version.channel}.appx`
+    // 先登记任务行再解析直链/测速：解析 CDN 最快节点可能要一两秒，
+    // 不能等解析完才出现任务行，否则开场看起来像没反应。
+    const taskId = beginDownloadTask(fileName, '')
+    patchDownloadTask(taskId, { detail: '正在选择最快的下载节点…' })
     try {
       const info = await call<BedrockDownload>('bedrock_resolve', {
         updateId: version.updateId,
       })
-      const taskId = beginDownloadTask(fileName, info.url)
+      patchDownloadTask(taskId, { url: info.url, detail: '准备下载…' })
       try {
         const path = await call<string>('download_file', {
           url: info.url,
@@ -915,11 +919,14 @@ export const useAppStore = defineStore('app', () => {
           versionId: null,
           mirrors: info.mirrors ?? [],
         })
-        settleDownloadTask(taskId, 'done')
-        // 下载完成后解包 / 写进本地版本库还要一段时间：任务继续保持「进行中」并标明正在安装，
-        // 不能下载一完就收尾回首页，否则后面「已安装」提示会晚一截才出现。
+        // 下载完成后还有解压/写入本地版本库：任务继续保持「下载中」并显示安装阶段，
+        // 不能先标完成再装作还在准备，否则进度条和速度看起来在结尾突然卡住。
+        // 先关闭这一行后续的迟到进度帧，避免 100ms 合并队列把状态又改回「已完成」。
+        pendingProgress.delete(taskId)
+        closedTaskIds.add(taskId)
         patchDownloadTask(taskId, {
-          detail: version.gdk ? '正在安装 GDK 版本…' : '正在安装到本地版本库…',
+          status: 'downloading',
+          detail: version.gdk ? '正在安装 GDK 版本…' : '正在解压安装到本地版本库…',
         })
         const localId = await queueBedrockInstall(path, version.version, version.channel)
         await refreshBedrock()
@@ -937,6 +944,16 @@ export const useAppStore = defineStore('app', () => {
             localId,
           ))
         if (inst) {
+          // 下载好的版本直接设为当前实例：否则首页主按钮会绕过实例直接用「本机包」启动，
+          // 存档隔离和实例目录都不生效，还会让已下载版本在实例外再露一份。
+          try {
+            const extras = readExtras(settings.value)
+            await saveSettings(
+              extrasPatch({ ...extras, bedrockInstanceId: inst.id, bedrockInstance: '' }),
+            )
+          } catch {
+            /* 选中状态写失败不影响这次安装结果，用户仍可在实例选择里手动选 */
+          }
           await refreshBedrockMount(inst.id)
           void refreshBedrockInstances()
         }
@@ -1358,9 +1375,12 @@ export const useAppStore = defineStore('app', () => {
    * 这里始终跟着下载任务跑，页面一打开就有值。
    */
   const downloadSpeed = ref(0)
-  const SPEED_WINDOW = 4
+  const SPEED_PAUSE_MS = 1800
   let speedTimer: ReturnType<typeof setInterval> | null = null
-  let speedSamples: Array<{ at: number; bytes: number }> = []
+  let speedLastBytes = 0
+  let speedLastAt = 0
+  let speedLastProgressAt = 0
+  let speedSmoothed = 0
 
   function receivedBytesOf(tasks: DownloadTaskState[]): number {
     return tasks.reduce((sum, t) => sum + Math.max(0, t.received), 0)
@@ -1371,7 +1391,10 @@ export const useAppStore = defineStore('app', () => {
       clearInterval(speedTimer)
       speedTimer = null
     }
-    speedSamples = []
+    speedLastBytes = 0
+    speedLastAt = 0
+    speedLastProgressAt = 0
+    speedSmoothed = 0
     downloadSpeed.value = 0
   }
 
@@ -1384,20 +1407,38 @@ export const useAppStore = defineStore('app', () => {
     }
     const now = performance.now()
     const bytes = receivedBytesOf(ds.tasks)
-    speedSamples.push({ at: now, bytes })
-    while (speedSamples.length > SPEED_WINDOW + 1) speedSamples.shift()
-    if (speedSamples.length < 2) return
-    const first = speedSamples[0]
-    const seconds = Math.max(1, (now - first.at) / 1000)
-    const avg = Math.max(0, (bytes - first.bytes) / seconds)
-    // 窗口平均本身够稳，只做一次轻衰减让「下载刚停」时数值自然滑落
-    downloadSpeed.value = avg > 0 ? avg : downloadSpeed.value * 0.5
-    if (downloadSpeed.value > 0 && downloadSpeed.value < 512) downloadSpeed.value = 0
+    if (speedLastAt === 0) {
+      speedLastAt = now
+      speedLastBytes = bytes
+      speedLastProgressAt = now
+      return
+    }
+    const dt = Math.max(0.2, (now - speedLastAt) / 1000)
+    const delta = bytes - speedLastBytes
+    speedLastAt = now
+    speedLastBytes = bytes
+    if (delta > 0) {
+      // 按每秒真实增量算即时速度，再平滑一次；不再用「固定 4 秒平均」——
+      // 旧算法会把准备清单/解压安装这些 0 字节等待也算进平均，导致开场和结尾
+      // 看起来像速度骤降，实际下载本身并没有变慢。
+      const instant = delta / dt
+      speedSmoothed = speedSmoothed > 0 ? speedSmoothed * 0.45 + instant * 0.55 : instant
+      speedLastProgressAt = now
+      downloadSpeed.value = speedSmoothed
+    } else if (now - speedLastProgressAt >= SPEED_PAUSE_MS) {
+      // 连续一段时间没有任何新字节（安装/解压阶段）：归零，别让旧速度挂着骗人。
+      speedSmoothed = 0
+      downloadSpeed.value = 0
+    }
   }
 
-  /** 新一轮下载开始：清空旧采样立刻起表（首秒就能给出第一段平均）。 */
+  /** 新一轮下载开始：清空旧采样立刻起表（首秒就能给出第一段真实速度）。 */
   function startSpeedSampling() {
-    speedSamples = [{ at: performance.now(), bytes: receivedBytesOf(downloadState.value.tasks) }]
+    const now = performance.now()
+    speedLastAt = now
+    speedLastBytes = receivedBytesOf(downloadState.value.tasks)
+    speedLastProgressAt = now
+    speedSmoothed = 0
     downloadSpeed.value = 0
     if (speedTimer === null) speedTimer = setInterval(tickSpeed, 1000)
   }
