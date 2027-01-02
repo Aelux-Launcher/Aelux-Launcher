@@ -158,14 +158,16 @@ export const commands = {
 	scanJava: () => typedError<JavaRuntime[], string>(__TAURI_INVOKE("scan_java")),
 	bedrockList: () => typedError<BedrockPackage_Serialize[], string>(__TAURI_INVOKE("bedrock_list")),
 	bedrockVersions: (force: boolean | null) => typedError<BedrockVersion[], string>(__TAURI_INVOKE("bedrock_versions", { force })),
+	/**  启动基岩版：`local_id` 非空时启动本地版本库里的版本（必要时切换系统注册）。 */
 	bedrockLaunch: (packageFamily: string, localId: string | null, replace: boolean | null) => typedError<null, string>(__TAURI_INVOKE("bedrock_launch", { packageFamily, localId, replace })),
 	bedrockResolve: (updateId: string) => typedError<BedrockDownload_Serialize, string>(__TAURI_INVOKE("bedrock_resolve", { updateId })),
+	/**  把下载好的基岩版安装包安装到本地版本库（不注册系统），返回 `local_id`。 */
 	bedrockInstall: (path: string, version: string | null, channel: string | null) => typedError<string, string>(__TAURI_INVOKE("bedrock_install", { path, version, channel })),
 	/**  基岩版安装包目录（不存在时内核会建好），供设置页「打开目录」用。 */
 	bedrockInstallerDir: () => typedError<string, string>(__TAURI_INVOKE("bedrock_installer_dir")),
 	/**  基岩版实例列表（每实例独立存档 / 资源包目录）。 */
 	bedrockInstanceList: () => typedError<GameInstance_Serialize[], string>(__TAURI_INVOKE("bedrock_instance_list")),
-	/**  用本机已安装的商店包创建基岩版实例。 */
+	/**  用本机已安装的商店包或本地版本库的版本创建基岩版实例。 */
 	bedrockInstanceCreate: (name: string, packageFamily: string, localId: string | null) => typedError<GameInstance_Serialize, string>(__TAURI_INVOKE("bedrock_instance_create", { name, packageFamily, localId })),
 	/**  把一个已解包的 GDK 目录导入为基岩版便携实例（只登记路径，不复制文件）。 */
 	bedrockPortableImport: (source: string, name: string) => typedError<GameInstance_Serialize, string>(__TAURI_INVOKE("bedrock_portable_import", { source, name })),
@@ -175,7 +177,7 @@ export const commands = {
 	bedrockInstanceUnmount: (id: string) => typedError<BedrockMount_Serialize, string>(__TAURI_INVOKE("bedrock_instance_unmount", { id })),
 	/**  读实例的数据目录挂载状态（只读，不建立联接）。 */
 	bedrockInstanceStatus: (id: string) => typedError<BedrockMount_Serialize, string>(__TAURI_INVOKE("bedrock_instance_status", { id })),
-	/**  挂载后启动基岩版实例。 */
+	/**  挂载后启动实例（`replace` 允许切换系统注册到实例绑定的本地版本）。 */
 	bedrockInstanceLaunch: (id: string, replace: boolean | null) => typedError<BedrockMount_Serialize, string>(__TAURI_INVOKE("bedrock_instance_launch", { id, replace })),
 	/**  删除基岩版实例（先摘数据目录联接，有备份就还原）。 */
 	bedrockInstanceDelete: (id: string) => typedError<null, string>(__TAURI_INVOKE("bedrock_instance_delete", { id })),
@@ -417,26 +419,30 @@ export type BedrockMount_Serialize = {
 	running: boolean,
 };
 
-/**  本机已安装的基岩版包（本地版本库 + 系统外部注册）。 */
+/**  本机已安装 / 本地版本库里的一个基岩版版本。 */
 export type BedrockPackage = BedrockPackage_Serialize | BedrockPackage_Deserialize;
 
-/**  本机已安装的基岩版包（本地版本库 + 系统外部注册）。 */
+/**  本机已安装 / 本地版本库里的一个基岩版版本。 */
 export type BedrockPackage_Deserialize = {
-	/**  前端选择用的唯一键（system:… / local:…） */
+	/**  前端选择用的唯一键（系统包 `system:<包族>:<版本>`；本地版本 `local:<local_id>`） */
 	id?: string,
-	/**  本地版本库 id；系统外部包为空 */
+	/**  本地版本库里的版本 id；系统注册的外部包为空 */
 	localId?: string,
-	/**  是否由启动器下载并保存到本地版本库 */
+	/**  是否由启动器下载并保存到本地版本库（可多个版本共存） */
 	managed?: boolean,
 	/**  Windows 当前注册的是否正是这个版本 */
 	registered?: boolean,
+	/**  包名（Microsoft.MinecraftUWP / Microsoft.MinecraftWindowsBeta） */
 	name: string,
+	/**  展示版本（1.21.114.1 这类四段号） */
 	version: string,
-	/**  Windows 包清单版本 */
+	/**  Windows 包清单版本（1.21.11401.0 这类包版本） */
 	packageVersion?: string,
 	/**  完整包名 */
 	fullName?: string,
+	/**  安装位置（本地版本是解包目录 / msixvc 所在目录；读不到时为空） */
 	installLocation: string,
+	/**  包族名，启动与存档挂载用 */
 	packageFamily: string,
 	/**  这个包的系统共用存档目录（LocalState）；内核读不到时为空 */
 	localState?: string,
@@ -446,23 +452,27 @@ export type BedrockPackage_Deserialize = {
 	gdk: boolean,
 };
 
-/**  本机已安装的基岩版包（本地版本库 + 系统外部注册）。 */
+/**  本机已安装 / 本地版本库里的一个基岩版版本。 */
 export type BedrockPackage_Serialize = {
-	/**  前端选择用的唯一键（system:… / local:…） */
+	/**  前端选择用的唯一键（系统包 `system:<包族>:<版本>`；本地版本 `local:<local_id>`） */
 	id: string,
-	/**  本地版本库 id；系统外部包为空 */
+	/**  本地版本库里的版本 id；系统注册的外部包为空 */
 	localId: string,
-	/**  是否由启动器下载并保存到本地版本库 */
+	/**  是否由启动器下载并保存到本地版本库（可多个版本共存） */
 	managed: boolean,
 	/**  Windows 当前注册的是否正是这个版本 */
 	registered: boolean,
+	/**  包名（Microsoft.MinecraftUWP / Microsoft.MinecraftWindowsBeta） */
 	name: string,
+	/**  展示版本（1.21.114.1 这类四段号） */
 	version: string,
-	/**  Windows 包清单版本 */
+	/**  Windows 包清单版本（1.21.11401.0 这类包版本） */
 	packageVersion: string,
 	/**  完整包名 */
 	fullName: string,
+	/**  安装位置（本地版本是解包目录 / msixvc 所在目录；读不到时为空） */
 	installLocation: string,
+	/**  包族名，启动与存档挂载用 */
 	packageFamily: string,
 	/**  这个包的系统共用存档目录（LocalState）；内核读不到时为空 */
 	localState: string,
@@ -487,9 +497,9 @@ export type BedrockSkin = {
 /**  一个可下载 / 可安装的基岩版版本。 */
 export type BedrockVersion = {
 	version: string,
-	/**  release / preview / beta */
+	/**  release / preview */
 	channel: string,
-	/**  UWP 是商店更新 UUID；GDK 是完整包标识（Name_Version_Arch__Publisher） */
+	/**  商店更新 ID（下载 / 安装链路用） */
 	updateId: string,
 	/**  1.21.120 起为 GDK 包 */
 	gdk: boolean,

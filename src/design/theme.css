@@ -4172,12 +4172,10 @@ select.filter-control { cursor: pointer; }
   display: block;
 }
 .account-title-platform:hover { color: var(--text-main); background: var(--icon-bg); }
-.platform-switch-img {
+/* 草方块遮罩比线性图标略大一档，16px 下像素轮廓更清楚 */
+.platform-switch-icon.is-block {
   width: 16px;
   height: 16px;
-  object-fit: contain;
-  display: block;
-  image-rendering: pixelated;
 }
 .account-title-platform:active { background: var(--hover-bg); }
 /* Logo 后面的平台标签：Java 版 / 基岩版，切换时淡入淡出 */

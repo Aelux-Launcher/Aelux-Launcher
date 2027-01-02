@@ -526,18 +526,40 @@ pub struct BedrockSkin {
     pub slim: bool,
 }
 
-/// 本机已安装的基岩版包（正式 / 预览）。
+/// 本机已安装 / 本地版本库里的一个基岩版版本。
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]
 pub struct BedrockPackage {
+    /// 前端选择用的唯一键（系统包 `system:<包族>:<版本>`；本地版本 `local:<local_id>`）
+    #[serde(default)]
+    pub id: String,
+    /// 本地版本库里的版本 id；系统注册的外部包为空
+    #[serde(default)]
+    pub local_id: String,
+    /// 是否由启动器下载并保存到本地版本库（可多个版本共存）
+    #[serde(default)]
+    pub managed: bool,
+    /// Windows 当前注册的是否正是这个版本
+    #[serde(default)]
+    pub registered: bool,
+    /// 包名（Microsoft.MinecraftUWP / Microsoft.MinecraftWindowsBeta）
     pub name: String,
+    /// 展示版本（1.21.114.1 这类四段号）
     pub version: String,
+    /// Windows 包清单版本（1.21.11401.0 这类包版本）
+    #[serde(default)]
+    pub package_version: String,
+    /// 完整包名
+    #[serde(default)]
+    pub full_name: String,
+    /// 安装位置（本地版本是解包目录 / msixvc 所在目录；读不到时为空）
     pub install_location: String,
+    /// 包族名，启动与存档挂载用
     pub package_family: String,
     /// 这个包的系统共用存档目录（LocalState）；内核读不到时为空
     #[serde(default)]
     pub local_state: String,
-    /// release / preview
+    /// release / preview / beta
     pub channel: String,
     /// 1.21.120 起为 GDK（MSIXVC）包
     pub gdk: bool,

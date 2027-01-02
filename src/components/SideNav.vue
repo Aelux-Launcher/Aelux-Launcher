@@ -32,7 +32,7 @@ import type {
 } from '../lib/types'
 import { t } from '../lib/i18n'
 import creeperMask from '../assets/ui/switch-creeper.png'
-import grassBlock from '../assets/blocks/grass-block.png'
+import grassBlockMask from '../assets/ui/switch-grass-block.png'
 
 interface NavEntry {
   key: string
@@ -166,7 +166,7 @@ async function togglePlatform() {
  * Java 版时显示草方块贴图（去基岩），基岩版时显示苦力怕脸遮罩（回 Java）。
  */
 const switchIcon = computed(() =>
-  isBedrock.value ? creeperMask : grassBlock,
+  isBedrock.value ? creeperMask : grassBlockMask,
 )
 
 /* Java / 基岩账户共用：微软 / 外置 / 离线账户都可作为当前账户。 */
@@ -1320,11 +1320,10 @@ function selectFolder(f: StoredFolder) {
           :title="store.platform === 'bedrock' ? '当前：基岩版（点击切回 Java 版）' : '当前：Java 版（点击切换到基岩版）'"
           @click="togglePlatform"
         >
-          <!-- 图标画的是「点下去会去哪个平台」：Java→基岩 给草方块贴图，基岩→Java 给苦力怕脸剪影。 -->
-          <img v-if="!isBedrock" :src="grassBlock" class="platform-switch-img" alt="" aria-hidden="true" />
+          <!-- 图标画的是「点下去会去哪个平台」：Java→基岩 给灰白草方块遮罩（随 currentColor，与旁边图标同色），基岩→Java 给苦力怕脸遮罩。 -->
           <span
-            v-else
             class="platform-switch-icon"
+            :class="{ 'is-block': !isBedrock }"
             :style="{
               maskImage: `url('${switchIcon}')`,
               WebkitMaskImage: `url('${switchIcon}')`,
