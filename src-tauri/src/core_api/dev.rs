@@ -790,10 +790,26 @@ pub async fn install_mod_api(
     to_dto(item)
 }
 
-pub fn export_modpack(instance_id: String) -> Result<String, CoreError> {
+pub fn export_modpack(
+    instance_id: String,
+    options: Option<crate::dto::ExportModpackOptionsDto>,
+) -> Result<String, CoreError> {
+    let opts = options
+        .map(|o| aelux_core::modpack::ExportModpackOptions {
+            name: o.name,
+            version: o.version,
+            format: o.format,
+            include: o.include,
+            dest_dir: o.dest_dir,
+        })
+        .unwrap_or_default();
     core()
-        .export_modpack(&instance_id)
+        .export_modpack_with_options(&instance_id, opts)
         .map_err(|e| e.to_string())
+}
+
+pub fn default_modpack_export_dir() -> String {
+    core().default_modpack_export_dir()
 }
 
 pub async fn import_modpack(

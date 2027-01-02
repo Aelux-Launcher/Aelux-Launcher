@@ -144,6 +144,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
         commands::check_mod_updates,
         commands::install_mod_api,
         commands::export_modpack,
+        commands::default_modpack_export_dir,
         commands::import_modpack,
         commands::import_modpack_url,
         commands::install_java,

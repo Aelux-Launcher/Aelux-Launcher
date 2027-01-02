@@ -226,7 +226,9 @@ export const commands = {
 	installResource: (instanceId: string, kind: string, url: string, fileName: string, sha1: string | null) => typedError<LocalContentItem_Serialize, string>(__TAURI_INVOKE("install_resource", { instanceId, kind, url, fileName, sha1 })),
 	checkModUpdates: (instanceId: string) => typedError<ModUpdate_Serialize[], string>(__TAURI_INVOKE("check_mod_updates", { instanceId })),
 	installModApi: (instanceId: string, api: string, mcVersion: string, version: string | null) => typedError<LocalContentItem_Serialize, string>(__TAURI_INVOKE("install_mod_api", { instanceId, api, mcVersion, version })),
-	exportModpack: (instanceId: string) => typedError<string, string>(__TAURI_INVOKE("export_modpack", { instanceId })),
+	exportModpack: (instanceId: string, options: ExportModpackOptionsDto_Deserialize | null) => typedError<string, string>(__TAURI_INVOKE("export_modpack", { instanceId, options })),
+	/**  默认整合包导出目录（`.minecraft/exports`）。 */
+	defaultModpackExportDir: () => __TAURI_INVOKE<string>("default_modpack_export_dir"),
 	importModpack: (source: string, name: string | null) => typedError<ModpackImportResult_Serialize, string>(__TAURI_INVOKE("import_modpack", { source, name })),
 	importModpackUrl: (url: string, name: string | null) => typedError<ModpackImportResult_Serialize, string>(__TAURI_INVOKE("import_modpack_url", { url, name })),
 	installJava: (major: number, vendor: string | null) => typedError<JavaInstallResult, string>(__TAURI_INVOKE("install_java", { major, vendor })),
@@ -509,6 +511,27 @@ export type EasyTierStatus = {
 	dir: string,
 	corePath: string,
 	cliPath: string,
+};
+
+/**  导出整合包的表单选项（名称 / 版本 / 格式 / 勾选内容 / 自定义导出目录）。 */
+export type ExportModpackOptionsDto = ExportModpackOptionsDto_Serialize | ExportModpackOptionsDto_Deserialize;
+
+/**  导出整合包的表单选项（名称 / 版本 / 格式 / 勾选内容 / 自定义导出目录）。 */
+export type ExportModpackOptionsDto_Deserialize = {
+	name?: string | null,
+	version?: string | null,
+	format?: string | null,
+	include?: string[],
+	destDir?: string | null,
+};
+
+/**  导出整合包的表单选项（名称 / 版本 / 格式 / 勾选内容 / 自定义导出目录）。 */
+export type ExportModpackOptionsDto_Serialize = {
+	name: string | null,
+	version: string | null,
+	format: string | null,
+	include: string[],
+	destDir: string | null,
 };
 
 /**  文件夹扫描结果（root = 实际识别出的游戏根目录）。 */

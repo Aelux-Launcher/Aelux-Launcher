@@ -1052,15 +1052,25 @@ pub async fn install_mod_api(
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
-pub fn export_modpack(instance_id: String) -> Result<String, CoreError> {
+pub fn export_modpack(
+    instance_id: String,
+    options: Option<crate::dto::ExportModpackOptionsDto>,
+) -> Result<String, CoreError> {
     let value = invoke_sync(
         "modpack.export",
-        &serde_json::json!({ "instance_id": instance_id }),
+        &serde_json::json!({ "instance_id": instance_id, "options": options }),
     )?;
     value
         .as_str()
         .map(str::to_string)
         .ok_or_else(|| "内核返回类型错误".into())
+}
+
+pub fn default_modpack_export_dir() -> String {
+    invoke_sync("modpack.default_export_dir", &serde_json::json!({}))
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_string))
+        .unwrap_or_default()
 }
 
 pub async fn import_modpack(

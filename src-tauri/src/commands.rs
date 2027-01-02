@@ -11,7 +11,7 @@ use crate::terracotta::{self, TcRuntime, TcStatus};
 use crate::dto::{
     BedrockContentItem, BedrockDownload, BedrockMount, BedrockPackage, BedrockVersion,
     Account, AccountSession, AuthServer, ClearFolderResult, CrashReport, DeviceCodeSession,
-    EasyTierStatus, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
+    EasyTierStatus, ExportModpackOptionsDto, FolderScan, GameInstance, InstallResult, JavaInstallResult, JavaRuntime,
     LaunchOutcome, LauncherConfig, LocalContentItem, LogFile, ModUpdate, ModpackImportResult,
     OsInfo, RunningGame, StoredAccount, SystemMemory, UpdateCheckResult, UpdateChannelEntry,
     UpdateStatusInfo, VersionManifest,
@@ -1344,11 +1344,21 @@ pub async fn install_mod_api(
 
 #[tauri::command]
 #[specta::specta]
-pub async fn export_modpack(instance_id: String) -> Result<String, String> {
+pub async fn export_modpack(
+    instance_id: String,
+    options: Option<ExportModpackOptionsDto>,
+) -> Result<String, String> {
     // 导出要打包整个实例，放到阻塞线程池执行，避免打包期间窗口卡住。
-    tauri::async_runtime::spawn_blocking(move || core_api::export_modpack(instance_id))
+    tauri::async_runtime::spawn_blocking(move || core_api::export_modpack(instance_id, options))
         .await
         .map_err(|e| format!("整合包导出任务失败：{e}"))?
+}
+
+/// 默认整合包导出目录（`.minecraft/exports`）。
+#[tauri::command]
+#[specta::specta]
+pub fn default_modpack_export_dir() -> String {
+    core_api::default_modpack_export_dir()
 }
 
 #[tauri::command]

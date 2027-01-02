@@ -372,6 +372,22 @@ pub struct ModpackImportResult {
     pub files: u32,
 }
 
+/// 导出整合包的表单选项（名称 / 版本 / 格式 / 勾选内容 / 自定义导出目录）。
+#[derive(Debug, Clone, Default, Serialize, Deserialize, specta::Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportModpackOptionsDto {
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub version: Option<String>,
+    #[serde(default)]
+    pub format: Option<String>,
+    #[serde(default)]
+    pub include: Vec<String>,
+    #[serde(default)]
+    pub dest_dir: Option<String>,
+}
+
 /// 在线安装 Java 的结果。
 #[derive(Debug, Clone, Serialize, Deserialize, specta::Type)]
 #[serde(rename_all = "camelCase")]

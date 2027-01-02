@@ -2994,9 +2994,21 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /** 导出整合包（ZIP 快照），返回落盘路径。 */
-  async function exportModpack(instanceId: string): Promise<string | null> {
+  async function exportModpack(
+    instanceId: string,
+    options?: {
+      name?: string
+      version?: string
+      format?: 'aelux' | 'curseforge' | 'modrinth'
+      include?: string[]
+      destDir?: string
+    },
+  ): Promise<string | null> {
     try {
-      const path = await call<string>('export_modpack', { instanceId })
+      const path = await call<string>('export_modpack', {
+        instanceId,
+        options: options ?? null,
+      })
       toast.success(`整合包已导出：${path}`)
       return path
     } catch (e) {
