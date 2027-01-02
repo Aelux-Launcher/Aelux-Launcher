@@ -1791,7 +1791,9 @@ export const useAppStore = defineStore('app', () => {
       loader: loader ?? null,
       loaderVersion: loaderVersion ?? null,
     })
-    instances.value = [...instances.value, inst]
+    // 内核把它记在 .pending（安装中）：原版 + 加载器 + 前置 API 全部装完、
+    // install_instance 收尾转正后实例才会出现在列表里。这里不能提前塞进
+    // instances.value，否则下载到一半就能被选中 / 启动。
     return inst
   }
 
@@ -2169,9 +2171,13 @@ export const useAppStore = defineStore('app', () => {
 
     try {
       const loader = job.loader ?? 'vanilla'
+      // 实例先以「安装中」登记（内核 .pending）：在 install_instance 全部成功后转正之前，
+      // 它不会出现在实例列表里，也就不能被选中 / 启动。
       const inst = await createInstance(label, job.versionId, loader, job.loaderVersion)
       createdId = inst.id
-      await call<InstallResult>('install_instance', { id: inst.id })
+      // 前置 API 先装进实例版本文件夹，最后才装游戏本体：
+      // install_instance 把原版 + 加载器 + 依赖库 + 资源 + natives 全部装完才会转正，
+      // 所以「原版 + 加载器 + API」是一个完整任务，缺任何一段都不算完成。
       if (job.modApi) {
         await call('install_mod_api', {
           instanceId: inst.id,
@@ -2180,18 +2186,15 @@ export const useAppStore = defineStore('app', () => {
           version: job.modApi.version ?? null,
         })
       }
+      await call<InstallResult>('install_instance', { id: inst.id })
       if (seq !== installJobSeq) return false
       finishDownloadTasks('done')
       return true
     } catch (e) {
-      if (seq !== installJobSeq) return false
       stopStallWatch()
-      finishDownloadTasks('failed')
       const message = cancelRequested.value ? '下载已取消' : (e as Error).message
-      installError.value = message
-      if (!cancelRequested.value) reportInstallFailure(label, message)
+      // 回滚：删掉尚未完成的实例（内核会清掉 pending 描述与版本文件夹；共享 libraries/assets 保留）
       if (createdId) {
-        // 回滚：删掉半成品实例（共享的 libraries/assets 保留，不重复下载）
         try {
           await call('delete_instance', { id: createdId })
           await refreshInstances()
@@ -2200,6 +2203,11 @@ export const useAppStore = defineStore('app', () => {
           // 删除失败不掩盖原始错误
         }
       }
+      // 看门狗已经收尾过的旧任务：不再改写界面状态
+      if (seq !== installJobSeq) return false
+      finishDownloadTasks('failed')
+      installError.value = message
+      if (!cancelRequested.value) reportInstallFailure(label, message)
       return false
     } finally {
       if (seq === installJobSeq) {

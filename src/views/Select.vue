@@ -195,6 +195,12 @@ async function selectInstance(id: string) {
   store.setView('home')
 }
 
+/** 空态里的「去下载页安装版本」入口（与首页主按钮一致）。 */
+function goDownload() {
+  store.setNav('download', 'original')
+  store.setView('download')
+}
+
 /* ------------------------------ 运行状态（多开） ------------------------------ */
 
 /** 该实例是否正在启动（内核窗口出现前的阶段）。 */
@@ -280,7 +286,18 @@ function openSettings(instance: GameInstance) {
     <template v-if="isCurrentFolder">
       <div v-if="store.instances.length === 0" class="empty-state">
         <AlxIcon name="info" :size="32" />
-        <div>当前文件夹还没有实例，去「下载」页安装一个版本吧</div>
+        <div>当前文件夹还没有实例：可以直接导入整合包，或去下载页安装一个版本</div>
+        <div class="empty-actions">
+          <button
+            type="button"
+            class="btn-download"
+            :disabled="!!store.installing"
+            @click="store.importModpack()"
+          >
+            导入整合包
+          </button>
+          <button type="button" class="btn-sub" @click="goDownload">去下载页安装版本</button>
+        </div>
       </div>
 
       <!-- 实例按加载器分组 -->
@@ -460,6 +477,20 @@ function openSettings(instance: GameInstance) {
 </template>
 
 <style scoped>
+/* 空态入口：导入整合包 / 去下载页 */
+.empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 14px;
+}
+.empty-actions .btn-download,
+.empty-actions .btn-sub {
+  flex: 0 0 auto;
+  padding: 0 18px;
+}
+
 /* 外部文件夹只读提示 */
 .folder-hint {
   margin-bottom: 12px;
