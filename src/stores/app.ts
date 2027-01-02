@@ -2054,9 +2054,10 @@ export const useAppStore = defineStore('app', () => {
       stagedVersion.value = result.stagedVersion
       if (result.status === 'staged') {
         updateState.value = 'staged'
-        // 已下载完成 / 上次取消后再次启动：弹出「更新 / 取消」；同一个版本本次运行取消过就不再弹
+        // 已下载完成 / 上次取消后再次启动：弹出「更新 / 取消」；同一个版本本次运行取消过就不再自动弹，
+        // 但用户主动点「检查更新」时仍然展示
         const version = result.entry?.version ?? result.stagedVersion ?? ''
-        if (version && dismissedUpdateVersion.value !== version) {
+        if (version && (!silent || dismissedUpdateVersion.value !== version)) {
           updatePrompt.value = true
         }
       } else if (result.status === 'available') {
@@ -2066,7 +2067,7 @@ export const useAppStore = defineStore('app', () => {
           void downloadUpdate(true)
         } else if (
           (extras.showUpdateDialog || !silent) &&
-          dismissedUpdateVersion.value !== result.entry.version
+          (!silent || dismissedUpdateVersion.value !== result.entry.version)
         ) {
           updatePrompt.value = true
         }
