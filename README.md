@@ -1,7 +1,15 @@
 # Aelux Launcher
 
-Minecraft Java Edition 桌面启动器（公开仓库）：Tauri 2 薄壳 + Vue 3.6 Vapor 前端。
-内核（[Aelux-Core](../Aelux-Core)，私有）以三种链路接入，见下文「内核接入」。
+Minecraft **Java 版 + 基岩版（Bedrock）** 桌面启动器（公开仓库）：Tauri 2 薄壳 + Vue 3.6 Vapor 前端。
+内核（[Aelux-Core](../Aelux-Core)，私有）以两条链路接入，见下文「内核接入」。
+
+## 主要功能
+
+- **双平台**：Java 版与基岩版（Windows）在同一窗口内切换，支持多实例、多版本共存与版本隔离。
+- **Java 版**：原版与 Fabric / Forge / NeoForge / Quilt 等加载器安装、实例版本设置、Mod / 资源包 / 存档 / 世界 / 原理图管理、整合包导入（mrpack / zip / 7z / rar 及常见启动器导出包）与导出、启动脚本导出、补全文件。
+- **基岩版**：UWP 与 GDK 版本下载安装、多版本保存在本地版本库、启动时按需切换系统注册并保留存档；世界 / 资源包 / 行为包 / 模组内容管理与 CurseForge 基岩资源浏览。
+- **账户**：微软账户、离线账户、外置登录（authlib-injector）；Java 与基岩版共用账户。
+- **体验**：浅色 / 深色主题与琉璃玻璃效果、自定义背景、公告与更新日志、自更新（多节点测速回退）、在线联机。
 
 ## 技术栈
 
@@ -23,6 +31,8 @@ npm run dev          # cargo tauri dev（默认 dev-path，直调 Aelux-Core 源
 npm run dev:core     # 同上（显式指定 dev-path）
 npm run dev:web      # 仅启动 Vite 前端开发服务器（tauri dev 会自动调用）
 npm run typecheck    # vue-tsc
+npm run lint         # eslint
+npm run check        # typecheck + lint
 npm run build:web    # 纯前端构建
 ```
 
@@ -41,14 +51,22 @@ release-ffi = ["dep:libloading"]      # 发布打包
 ```
 
 - **dev-path**（默认）：`aelux-core` 以 path 依赖参与编译，`core_api/dev.rs` 直调
-  `CoreApi`；内核事件经 broadcast channel 转发为 Tauri 事件（`core-event`）。
+  `CoreApi`；内核事件由 broadcast channel 接收后经 `events::push` 推给前端 Tauri `Channel`。
 - **release-ffi**（发布打包）：`build.rs` 就位 cdylib（本地 `src-tauri/lib/<platform>/` 优先，
   否则 `node scripts/fetch-core.mjs` 按 manifest.json 下载 + sha256 校验），
   编译期用 `include_bytes!` 嵌入 exe；运行时释放到应用缓存目录后
   用 libloading 加载，JSON 进出，**离线运行**（发布包单文件，不带 dll）。
+  内核事件通过内核导出的 `aelux_set_event_callback` 回调接入，再走同一条 Tauri `Channel`。
 
 两条链路对外暴露**完全相同**的函数签名（`core_api/mod.rs` 契约），命令层零感知。
 未选择任何链路时编译期直接 `compile_error!`，避免误用假实现。
+
+### 内核事件通道
+
+内核 → 前端的实时数据（下载进度 / 启动进度 / 游戏日志）统一走 Tauri `Channel`：
+前端调用 `core_event_subscribe(Channel<String>)` 注册，壳层把事件 JSON 文本发过去，前端 `JSON.parse`。
+不使用 `app.emit('core-event')`：当前 Tauri 2.12.5 + WebView2 下 JS 侧事件分发函数缺失，
+Rust `emit` 返回 `Ok`、JS `listen` 也 resolve，但回调不会触发；也不用固定轮询顶替。
 
 ## IPC 与类型同步
 
@@ -80,24 +98,29 @@ release-ffi = ["dep:libloading"]      # 发布打包
 ```text
 <启动器根目录>/
 ├── Aelux-Launcher.exe
-├── .minecraft/            游戏相关：版本 / 依赖库 / 资源 / 实例游戏目录
-│   ├── versions/
-│   ├── libraries/
-│   ├── assets/
-│   └── instances/<id>/    实例的存档 / 配置 / 日志
-└── aelux/                 启动器相关
+├── .minecraft/                          Java 版游戏相关
+│   ├── versions/<实例文件夹名>/         每个实例独占的自包含版本目录：
+│   │                                    <名>.json（无 inheritsFrom）/ <名>.jar / <名>-natives/ / mods / config / saves
+│   ├── libraries/                       共享依赖库
+│   └── assets/                          共享资源
+└── .aelux/                              启动器相关
     ├── config/launcher.json
     ├── instances/<id>.json
     ├── kv/store.json
-    ├── cache/
+    ├── cache/                           可重建缓存（含 Java 原版 JSON / 客户端 jar 缓存）
     ├── logs/
-    └── java/              启动器下载的 Java 运行时
+    ├── tools/                           第三方运行组件
+    ├── java/                            启动器下载的 Java 运行时
+    ├── installers/bedrock/              基岩版安装包下载暂存
+    └── bedrock/
+        ├── versions/<版本>-<通道>/      基岩版本库（UWP 解包目录或 GDK .msixvc）
+        └── instances/<id>/              基岩实例独立存档 / 内容目录
 ```
 
-- 旧版的 `data/` 或 `%APPDATA%\aelux` 会在首次启动时自动拆分迁移到上述两个目录。
+- 旧版同目录下的 `data/`、`minecraft/` 会在启动时迁移到 `.minecraft/` 与 `.aelux/`；**不会**把用户级 `%APPDATA%\aelux` 整份搬过来。
 - 官方启动器的 `%APPDATA%\.minecraft` 不会被当作 Aelux 的游戏目录。
 
-**版本策略**：日常开发 / 本地构建可保持 `0.1.0`；**发 Release 前必须**把
+**版本策略**：日常开发可保持当前版本号；**发 Release 前必须**把
 `package.json`、`src-tauri/tauri.conf.json`、`src-tauri/Cargo.toml` 三处启动器版本
 同步为发布版本（workflow 会校验 tag 与三处完全一致）。内核版本独立维护在
 `Aelux-Core/Cargo.toml`。「关于」页同时展示启动器版本（Tauri 运行时读取）与内核版本
@@ -110,15 +133,18 @@ release-ffi = ["dep:libloading"]      # 发布打包
 1. **内核仓库（Aelux-Core，私有）**：打一次 tag 发布内核
    ```bash
    cd Aelux-Core
-   git tag v0.1.0
-   git push origin v0.1.0        # 触发 core CI → 三平台编译 cdylib + manifest.json → 传到 core 的 Release
+   git tag v0.1.8
+   git push origin v0.1.8        # 触发 core CI → 三平台编译 cdylib + manifest.json → 传到 core 的 Release
    ```
-2. **launcher 仓库** 配置三个 Secrets（Settings → Secrets and variables → Actions）：
+   > 必须按「**内核 → 更新分发镜像 → 启动器**」的顺序发版：先让内核 Release 产出
+   > cdylib 与 `manifest.json`，再把启动器 secret `CORE_MANIFEST_URL` 指向新内核 tag 的
+   > `manifest.json`，最后才给启动器打 tag / 重跑发布。反过来会让启动器嵌到旧内核 dll。
+2. **launcher 仓库** 配置以下 Secrets（Settings → Secrets and variables → Actions）：
    | Secret | 值 | 用途 |
    | --- | --- | --- |
-   | `CORE_MANIFEST_URL` | `https://github.com/<组织>/Aelux-Core/releases/download/v0.1.0/manifest.json` | 打包时拉内核 dll 清单（**发布必需**） |
+   | `CORE_MANIFEST_URL` | `https://github.com/Aelux-Launcher/Aelux-Core/releases/download/v0.1.8/manifest.json` | 打包时拉内核 dll 清单（**发布必需**） |
    | `CORE_DOWNLOAD_TOKEN` | 对内核仓库有 Contents 只读权限的 fine-grained PAT | 私有 Release 资产下载鉴权（**发布必需**） |
-   | `CORE_ACCESS_TOKEN` + `CORE_REPO` | 同一 token + `<组织>/Aelux-Core` | CI 里拉源码做 dev-path 编译检查（**CI 必需**） |
+   | `CORE_ACCESS_TOKEN` + `CORE_REPO` | 同一 token + `Aelux-Launcher/Aelux-Core` | CI 里拉源码做 dev-path 编译检查（**CI 必需**） |
 
 ### 发测试版（Beta）
 
@@ -144,7 +170,7 @@ npm run build:single      # 产出 src-tauri/target/release/aelux-launcher-app.e
 
 ### 发正式版（Stable）
 
-1. **升版本号**（测试结束转正时）：三处 `0.1.0` → `x.y.z` 并提交
+1. **升版本号**（测试结束转正时）：把三处启动器版本同步为 `x.y.z` 并提交
    - `package.json`、`src-tauri/tauri.conf.json`（启动器）
    - `Aelux-Core/Cargo.toml`（内核，若内核有改动）
 2. **内核先发**（若内核有改动）：core 仓库打 `vx.y.z` tag 并推送 → 确认 core CI 绿灯
@@ -160,15 +186,15 @@ npm run build:single      # 产出 src-tauri/target/release/aelux-launcher-app.e
 
 启动器内置自研换身式更新（设置 → 启动器更新），支持三种来源：
 
-| 来源 | 地址 | 说明 |
+| 节点 | 地址（内置，界面不展示域名） | 说明 |
 | --- | --- | --- |
-| GitHub Releases | 本仓库 Release | 公开仓库，客户端直接读取 `launcher-update.json` 资产 |
-| 自建服务器 | 如 `https://updates.example.com` | 由 [Aelux-Updates](https://github.com/Aelux-Launcher/Aelux-Updates) 镜像提供 |
-| Cloudflare | `https://<project>.pages.dev` 或自定义域名 | 与自建服务器共用同一个 `public/` 部署目录 |
+| GitHub 节点 | 本仓库 Release | 公开仓库，客户端直接读取 `launcher-update.json` 资产 |
+| 广州节点 | `https://updates.blocktavern.net` | 已备案根域名下的官方更新分发节点 |
+| Cloudflare 节点 | `https://cdn.blocktavern.cn` | Cloudflare 托管的常驻节点，与自建节点共用同一套 `public/` 结构 |
 
 镜像仓库 [Aelux-Updates](https://github.com/Aelux-Launcher/Aelux-Updates) 会每 30 分钟
 （或本仓库发版后的 `repository_dispatch`）自动抓取最新 Release 的 ZIP / 裸 exe 与
-`launcher-update.json`，sha256 校验后提交进 `public/`。该目录可直接：
+`launcher-update.json`，sha256 校验后提交进 `public/`，用于自建 / 镜像分发节点（官方在线节点为广州节点与 Cloudflare 节点）。该目录可直接：
 
 - **Cloudflare Pages**：连接 Git 后构建命令留空、输出目录 `public`，随同步提交自动部署
   （或配置 `CF_DEPLOY_HOOK`）；
@@ -216,9 +242,10 @@ CI 里的内核依赖：`aelux-core` 是 optional path 依赖，而 `src-tauri` 
 
 ```text
 src/
-├── design/          视觉系统（theme.css 唯一视觉来源 + styles.css 应用层）
-├── components/      TopHeader / SideNav / 控件（极简黑白设计）+ 图标
-├── views/           页面（启动 / 下载 / 设置 / 更多 + 详情页）
+├── design/          视觉系统（theme.css 唯一视觉来源 + styles.css 应用层，含浅色/深色与琉璃玻璃）
+├── components/      TopHeader / SideNav / 通用控件（弹窗 / 加载动画 / 图标）
+├── views/           页面（启动 / 下载 / 设置 / 更多 + 实例与基岩版各子页）
+│   └── instance/    Java 版本设置的各面板（概览 / 设置 / 安装 / 模组 / 资源包 / 世界 / 原理图 / 导出）
 ├── stores/app.ts    组合根：模块分组模型 + 数据缓存 + 动作
 ├── lib/             bridge（IPC）、bindings.ts（生成）、类型
 └── router/          模块页 + 详情页的路由表
