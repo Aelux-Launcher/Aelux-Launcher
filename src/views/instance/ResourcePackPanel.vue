@@ -14,6 +14,7 @@ import AlxIcon from '../../components/AlxIcon.vue'
 import AlxModal from '../../components/AlxModal.vue'
 import AlxSearchBar from '../../components/AlxSearchBar.vue'
 import AlxToggle from '../../components/AlxToggle.vue'
+import PickLoader from '../../components/PickLoader.vue'
 import SettingGroup from '../../components/SettingGroup.vue'
 import {
   deleteLocalContent,
@@ -35,16 +36,43 @@ const packs = ref<LocalContent[]>([])
 const query = ref('')
 /** 待删除资源包（删除走弹窗确认）。 */
 const removeTarget = ref<LocalContent | null>(null)
+/** 正在读取本地资源包（显示挥镐加载动画）。 */
+const loading = ref(false)
+let loadSeq = 0
 
-/** 读取实例的 resourcepacks 目录。 */
-async function loadPacks() {
-  packs.value = await loadLocalContent(props.instance.id, 'resourcepacks')
+/**
+ * 读取实例的 resourcepacks 目录。
+ * 进入 / 切换实例时至少露出一次挥镐动画（minMs），读完淡入列表；
+ * 自己操作后的静默刷新（silent）直接换内容，不闪加载态。
+ */
+async function loadPacks(opts: { minMs?: number; silent?: boolean } = {}) {
+  const { minMs = 0, silent = false } = opts
+  const seq = ++loadSeq
+  const started = performance.now()
+  if (!silent) loading.value = true
+  let list: LocalContent[] = []
+  let failed: unknown = null
+  try {
+    list = await loadLocalContent(props.instance.id, 'resourcepacks')
+  } catch (e) {
+    failed = e
+  }
+  const remain = minMs - (performance.now() - started)
+  if (remain > 0) await new Promise((resolve) => setTimeout(resolve, remain))
+  if (seq !== loadSeq) return
+  if (failed) {
+    packs.value = []
+    toast.warning(`读取资源包列表失败：${(failed as Error).message}`)
+  } else {
+    packs.value = list
+  }
+  if (!silent) loading.value = false
 }
 
 watch(
   () => props.instance.id,
   async () => {
-    await loadPacks()
+    await loadPacks({ minMs: 420 })
   },
   { immediate: true },
 )
@@ -56,7 +84,7 @@ watch(
     if (!tick) return
     query.value = ''
     removeTarget.value = null
-    await loadPacks()
+    await loadPacks({ minMs: 260 })
   },
 )
 
@@ -92,7 +120,7 @@ async function confirmRemove() {
   if (!target) return
   try {
     await deleteLocalContent(props.instance.id, 'resourcepacks', target.fileName)
-    await loadPacks()
+    await loadPacks({ silent: true })
     toast.success(`已删除资源包「${target.name}」`)
   } catch (e) {
     toast.warning(`删除失败：${(e as Error).message}`)
@@ -122,7 +150,7 @@ async function importPack() {
     for (const file of files) {
       await importLocalContent(props.instance.id, 'resourcepacks', file)
     }
-    await loadPacks()
+    await loadPacks({ silent: true })
     toast.success(`已导入 ${files.length} 个资源包`)
   } catch (e) {
     toast.warning(`导入失败：${(e as Error).message}`)
@@ -145,36 +173,46 @@ async function importPack() {
 
   <!-- 资源包列表 -->
   <SettingGroup
+    class="panel-fill-group"
     title="资源包列表"
     :collapsible="false"
     :extra="`已启用 ${enabledCount} / ${packs.length}`"
   >
-    <div v-if="rows.length === 0" class="empty-state">
-      <AlxIcon name="shirt" :size="32" />
-      <span>没有符合条件的资源包</span>
-    </div>
-    <template v-else>
-      <div v-for="p in rows" :key="p.id" class="list-item">
-        <div class="item-left">
-          <div class="item-icon">
-            <img v-if="p.icon" :src="p.icon" alt="" aria-hidden="true" draggable="false" />
-            <AlxIcon v-else name="shirt" :size="20" />
+    <Transition name="panel-swap" mode="out-in">
+      <PickLoader
+        v-if="loading"
+        key="loading"
+        class="panel-state"
+        text="正在读取资源包…"
+        :size="56"
+      />
+      <div v-else-if="rows.length === 0" key="empty" class="panel-state empty-state">
+        <AlxIcon name="shirt" :size="32" />
+        <span>没有符合条件的资源包</span>
+      </div>
+      <div v-else key="list" class="panel-list">
+        <div v-for="p in rows" :key="p.id" class="list-item">
+          <div class="item-left">
+            <div class="item-icon">
+              <img v-if="p.icon" :src="p.icon" alt="" aria-hidden="true" draggable="false" />
+              <AlxIcon v-else name="shirt" :size="20" />
+            </div>
+            <div class="item-info">
+              <div class="item-title">{{ p.name }}</div>
+              <div class="item-desc">{{ p.description || p.fileName }}</div>
+            </div>
           </div>
-          <div class="item-info">
-            <div class="item-title">{{ p.name }}</div>
-            <div class="item-desc">{{ p.description || p.fileName }}</div>
+          <div class="item-right">
+            <span class="item-meta">{{ formatContentSize(p.sizeBytes) }}</span>
+            <span class="item-meta">{{ formatModifiedAgo(p.modifiedSecs) }}</span>
+            <AlxToggle :model-value="p.enabled" @update:model-value="togglePack(p)" />
+            <button type="button" class="icon-btn" title="删除资源包" @click="removeTarget = p">
+              <AlxIcon name="trash" :size="16" />
+            </button>
           </div>
-        </div>
-        <div class="item-right">
-          <span class="item-meta">{{ formatContentSize(p.sizeBytes) }}</span>
-          <span class="item-meta">{{ formatModifiedAgo(p.modifiedSecs) }}</span>
-          <AlxToggle :model-value="p.enabled" @update:model-value="togglePack(p)" />
-          <button type="button" class="icon-btn" title="删除资源包" @click="removeTarget = p">
-            <AlxIcon name="trash" :size="16" />
-          </button>
         </div>
       </div>
-    </template>
+    </Transition>
   </SettingGroup>
 
   <!-- 删除确认 -->

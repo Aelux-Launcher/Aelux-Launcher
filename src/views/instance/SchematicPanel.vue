@@ -12,9 +12,9 @@ import { openDialog } from '../../lib/dialogs'
 import { toast } from '../../lib/toast'
 import type { GameInstance, LocalContentItem } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
-import AlxLoading from '../../components/AlxLoading.vue'
 import AlxModal from '../../components/AlxModal.vue'
 import AlxSearchBar from '../../components/AlxSearchBar.vue'
+import PickLoader from '../../components/PickLoader.vue'
 import SettingGroup from '../../components/SettingGroup.vue'
 import { openFolderInExplorer, resolveInstanceDir } from '../instanceMeta'
 
@@ -26,23 +26,53 @@ const schematics = ref<LocalContentItem[]>([])
 const query = ref('')
 /** 待移除原理图（移除走弹窗确认）。 */
 const removeTarget = ref<LocalContentItem | null>(null)
-const loading = ref(false)
+/** 首帧即进入加载态，避免先闪一下空态再出挥镐动画。 */
+const loading = ref(true)
+let loadSeq = 0
 
-async function load() {
-  loading.value = true
+/**
+ * 读取原理图列表。进入 / 切换实例时至少露出一次挥镐动画（minMs），读完淡入列表；
+ * 自己操作后的静默刷新（silent）直接换内容，不闪加载态。
+ */
+async function load(opts: { minMs?: number; silent?: boolean } = {}) {
+  const { minMs = 0, silent = false } = opts
+  const seq = ++loadSeq
+  const started = performance.now()
+  if (!silent) loading.value = true
+  let list: LocalContentItem[] = []
+  let failed: unknown = null
   try {
-    schematics.value = await call<LocalContentItem[]>('list_content', {
+    list = await call<LocalContentItem[]>('list_content', {
       instanceId: props.instance.id,
       kind: 'schematics',
     })
   } catch (e) {
-    toast.warning(`读取原理图列表失败：${(e as Error).message}`)
-  } finally {
-    loading.value = false
+    failed = e
   }
+  const remain = minMs - (performance.now() - started)
+  if (remain > 0) await new Promise((resolve) => setTimeout(resolve, remain))
+  if (seq !== loadSeq) return
+  if (failed) {
+    toast.warning(`读取原理图列表失败：${(failed as Error).message}`)
+  } else {
+    schematics.value = list
+  }
+  if (!silent) loading.value = false
 }
 
-onMounted(load)
+onMounted(() => {
+  void load({ minMs: 420 })
+})
+
+// 切换实例：重置筛选并重新读取原理图清单
+watch(
+  () => props.instance.id,
+  () => {
+    query.value = ''
+    removeTarget.value = null
+    void load({ minMs: 420 })
+  },
+)
 
 // 侧栏「刷新」：重新载入原理图清单并清空搜索。
 watch(
@@ -50,7 +80,7 @@ watch(
   (tick) => {
     if (!tick) return
     query.value = ''
-    void load()
+    void load({ minMs: 260 })
   },
 )
 
@@ -97,7 +127,7 @@ async function importSchematic() {
         source: path,
       })
     }
-    await load()
+    await load({ silent: true })
     toast.success(`已导入 ${files.length} 个原理图`)
   } catch (e) {
     toast.warning(`导入原理图失败：${(e as Error).message}`)
@@ -135,29 +165,42 @@ async function confirmRemove() {
   </div>
 
   <!-- 原理图列表 -->
-  <SettingGroup title="原理图列表" :collapsible="false" :extra="`共 ${schematics.length} 个`">
-    <AlxLoading v-if="loading" text="正在读取原理图…" />
-    <div v-else-if="rows.length === 0" class="empty-state">
-      <AlxIcon name="grid" :size="32" />
-      <span>还没有原理图，导入后出现在这里</span>
-    </div>
-    <template v-else>
-      <div v-for="s in rows" :key="s.path" class="list-item">
-        <div class="item-left">
-          <div class="item-icon"><AlxIcon name="grid" :size="20" /></div>
-          <div class="item-info">
-            <div class="item-title">{{ s.name }}</div>
-            <div class="item-desc">{{ s.description ?? '未解析到尺寸信息' }}</div>
+  <SettingGroup
+    class="panel-fill-group"
+    title="原理图列表"
+    :collapsible="false"
+    :extra="`共 ${schematics.length} 个`"
+  >
+    <Transition name="panel-swap" mode="out-in">
+      <PickLoader
+        v-if="loading"
+        key="loading"
+        class="panel-state"
+        text="正在读取原理图…"
+        :size="56"
+      />
+      <div v-else-if="rows.length === 0" key="empty" class="panel-state empty-state">
+        <AlxIcon name="grid" :size="32" />
+        <span>还没有原理图，导入后出现在这里</span>
+      </div>
+      <div v-else key="list" class="panel-list">
+        <div v-for="s in rows" :key="s.path" class="list-item">
+          <div class="item-left">
+            <div class="item-icon"><AlxIcon name="grid" :size="20" /></div>
+            <div class="item-info">
+              <div class="item-title">{{ s.name }}</div>
+              <div class="item-desc">{{ s.description ?? '未解析到尺寸信息' }}</div>
+            </div>
+          </div>
+          <div class="item-right">
+            <span class="item-meta">{{ formatOf(s) }}</span>
+            <button type="button" class="icon-btn" title="移除" @click="removeTarget = s">
+              <AlxIcon name="trash" :size="16" />
+            </button>
           </div>
         </div>
-        <div class="item-right">
-          <span class="item-meta">{{ formatOf(s) }}</span>
-          <button type="button" class="icon-btn" title="移除" @click="removeTarget = s">
-            <AlxIcon name="trash" :size="16" />
-          </button>
-        </div>
       </div>
-    </template>
+    </Transition>
   </SettingGroup>
 
   <!-- 移除确认 -->

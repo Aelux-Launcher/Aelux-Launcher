@@ -12,9 +12,9 @@ import { openDialog } from '../../lib/dialogs'
 import { toast } from '../../lib/toast'
 import type { GameInstance, LocalContentItem } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
-import AlxLoading from '../../components/AlxLoading.vue'
 import AlxModal from '../../components/AlxModal.vue'
 import AlxSearchBar from '../../components/AlxSearchBar.vue'
+import PickLoader from '../../components/PickLoader.vue'
 import SettingGroup from '../../components/SettingGroup.vue'
 import { openFolderInExplorer, resolveInstanceDir } from '../instanceMeta'
 
@@ -26,23 +26,53 @@ const worlds = ref<LocalContentItem[]>([])
 const query = ref('')
 /** 待删除存档（删除走弹窗确认）。 */
 const removeTarget = ref<LocalContentItem | null>(null)
-const loading = ref(false)
+/** 首帧即进入加载态，避免先闪一下空态再出挥镐动画。 */
+const loading = ref(true)
+let loadSeq = 0
 
-async function load() {
-  loading.value = true
+/**
+ * 读取存档列表。进入 / 切换实例时至少露出一次挥镐动画（minMs），读完淡入列表；
+ * 自己操作后的静默刷新（silent）直接换内容，不闪加载态。
+ */
+async function load(opts: { minMs?: number; silent?: boolean } = {}) {
+  const { minMs = 0, silent = false } = opts
+  const seq = ++loadSeq
+  const started = performance.now()
+  if (!silent) loading.value = true
+  let list: LocalContentItem[] = []
+  let failed: unknown = null
   try {
-    worlds.value = await call<LocalContentItem[]>('list_content', {
+    list = await call<LocalContentItem[]>('list_content', {
       instanceId: props.instance.id,
       kind: 'saves',
     })
   } catch (e) {
-    toast.warning(`读取存档列表失败：${(e as Error).message}`)
-  } finally {
-    loading.value = false
+    failed = e
   }
+  const remain = minMs - (performance.now() - started)
+  if (remain > 0) await new Promise((resolve) => setTimeout(resolve, remain))
+  if (seq !== loadSeq) return
+  if (failed) {
+    toast.warning(`读取存档列表失败：${(failed as Error).message}`)
+  } else {
+    worlds.value = list
+  }
+  if (!silent) loading.value = false
 }
 
-onMounted(load)
+onMounted(() => {
+  void load({ minMs: 420 })
+})
+
+// 切换实例：重置筛选并重新读取存档清单
+watch(
+  () => props.instance.id,
+  () => {
+    query.value = ''
+    removeTarget.value = null
+    void load({ minMs: 420 })
+  },
+)
 
 // 侧栏「刷新」：重新载入存档清单并清空搜索。
 watch(
@@ -50,7 +80,7 @@ watch(
   (tick) => {
     if (!tick) return
     query.value = ''
-    void load()
+    void load({ minMs: 260 })
   },
 )
 
@@ -108,7 +138,7 @@ async function importWorld(mode: 'file' | 'folder') {
       kind: 'saves',
       source: picked,
     })
-    await load()
+    await load({ silent: true })
   } catch (e) {
     toast.warning(`导入存档失败：${(e as Error).message}`)
   }
@@ -162,35 +192,48 @@ async function confirmRemove() {
   </div>
 
   <!-- 存档列表 -->
-  <SettingGroup title="存档列表" :collapsible="false" :extra="`共 ${worlds.length} 个`">
-    <AlxLoading v-if="loading" text="正在读取存档…" />
-    <div v-else-if="rows.length === 0" class="empty-state">
-      <AlxIcon name="globe" :size="32" />
-      <span>还没有存档，导入或开始游戏后会出现在这里</span>
-    </div>
-    <template v-else>
-      <div v-for="w in rows" :key="w.path" class="list-item">
-        <div class="item-left">
-          <div class="item-icon"><AlxIcon name="globe" :size="20" /></div>
-          <div class="item-info">
-            <div class="item-title">{{ w.name }}</div>
-            <div class="item-desc">
-              {{ modeLabel(w) }} · {{ w.worldVersion ?? '未知版本' }} · 最近游玩
-              {{ lastPlayed(w.modifiedSecs) }}
+  <SettingGroup
+    class="panel-fill-group"
+    title="存档列表"
+    :collapsible="false"
+    :extra="`共 ${worlds.length} 个`"
+  >
+    <Transition name="panel-swap" mode="out-in">
+      <PickLoader
+        v-if="loading"
+        key="loading"
+        class="panel-state"
+        text="正在读取存档…"
+        :size="56"
+      />
+      <div v-else-if="rows.length === 0" key="empty" class="panel-state empty-state">
+        <AlxIcon name="globe" :size="32" />
+        <span>还没有存档，导入或开始游戏后会出现在这里</span>
+      </div>
+      <div v-else key="list" class="panel-list">
+        <div v-for="w in rows" :key="w.path" class="list-item">
+          <div class="item-left">
+            <div class="item-icon"><AlxIcon name="globe" :size="20" /></div>
+            <div class="item-info">
+              <div class="item-title">{{ w.name }}</div>
+              <div class="item-desc">
+                {{ modeLabel(w) }} · {{ w.worldVersion ?? '未知版本' }} · 最近游玩
+                {{ lastPlayed(w.modifiedSecs) }}
+              </div>
             </div>
           </div>
-        </div>
-        <div class="item-right">
-          <span class="item-meta">{{ formatSize(w.sizeBytes) }}</span>
-          <button type="button" class="icon-btn" title="备份存档" @click="backupWorld(w)">
-            <AlxIcon name="copy" :size="16" />
-          </button>
-          <button type="button" class="icon-btn" title="删除存档" @click="removeTarget = w">
-            <AlxIcon name="trash" :size="16" />
-          </button>
+          <div class="item-right">
+            <span class="item-meta">{{ formatSize(w.sizeBytes) }}</span>
+            <button type="button" class="icon-btn" title="备份存档" @click="backupWorld(w)">
+              <AlxIcon name="copy" :size="16" />
+            </button>
+            <button type="button" class="icon-btn" title="删除存档" @click="removeTarget = w">
+              <AlxIcon name="trash" :size="16" />
+            </button>
+          </div>
         </div>
       </div>
-    </template>
+    </Transition>
   </SettingGroup>
 
   <!-- 删除确认 -->

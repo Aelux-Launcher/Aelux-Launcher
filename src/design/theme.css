@@ -3213,6 +3213,63 @@ select.filter-control { cursor: pointer; }
 .mod-list-group .setting-group-body { padding: 0 8px 8px; }
 /* 行与行之间留一条缝：行没有下边框，靠 8px 间距把每行分开 */
 .mod-list-group .setting-group-body > .resource-item + .resource-item { margin-top: 8px; }
+
+/* 实例内容列表卡片（资源包 / 存档 / 原理图）：与模组管理一致，
+   卡片吃满实例页剩余高度，让加载态 / 空态一直撑到启动器底边；
+   内容不超屏时页面总高正好等于视口（不出现滚动条），内容真正超出才滚动。 */
+.page-view.active.instance-page > .panel-fill-group {
+  flex: 1 0 auto;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.panel-fill-group > .setting-group-body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0 8px 8px;
+}
+.panel-fill-group .panel-state {
+  flex: 1 1 auto;
+  min-height: 240px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 0;
+  gap: 10px;
+}
+.panel-fill-group .panel-state.empty-state {
+  padding: 24px 0;
+  gap: 10px;
+}
+.panel-fill-group .panel-state.empty-state svg {
+  width: 32px;
+  height: 32px;
+  opacity: 0.5;
+}
+.panel-fill-group .panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+/* 加载 / 空态 / 列表切换的统一淡入淡出 */
+.panel-swap-enter-active,
+.panel-swap-leave-active {
+  transition: opacity 0.16s ease;
+}
+.panel-swap-enter-from,
+.panel-swap-leave-to {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .panel-swap-enter-active,
+  .panel-swap-leave-active {
+    transition: none;
+  }
+}
 .mod-row { position: relative; }
 .mod-row.mod-selected {
   background: var(--icon-bg);
