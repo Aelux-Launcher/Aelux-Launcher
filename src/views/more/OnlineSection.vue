@@ -342,7 +342,13 @@ onMounted(async () => {
         </div>
       </div>
       <div class="comp-acts">
-        <button type="button" class="btn-download btn-ghost" :disabled="easyTierBusy" @click="downloadEasyTier">
+        <button
+          type="button"
+          class="btn-download btn-ghost"
+          :disabled="easyTierBusy"
+          title="手动下载 EasyTier 到数据目录；不随安装包附带，也不会自动下载"
+          @click="downloadEasyTier"
+        >
           {{ easyTierBusy ? '下载中…' : easyTier?.installed ? '重新下载' : '下载' }}
         </button>
         <button
@@ -374,7 +380,13 @@ onMounted(async () => {
         </div>
       </div>
       <div class="comp-acts">
-        <button type="button" class="btn-download btn-ghost" :disabled="tcInstalling" @click="downloadTerracotta">
+        <button
+          type="button"
+          class="btn-download btn-ghost"
+          :disabled="tcInstalling"
+          title="手动下载陶瓦到数据目录；不随安装包附带，也不会自动下载"
+          @click="downloadTerracotta"
+        >
           {{ tcInstalling ? '下载中…' : tcStatus?.installed ? '重新下载' : '下载' }}
         </button>
         <button type="button" class="icon-btn" title="打开所在目录" @click="openTcDir">
@@ -400,7 +412,13 @@ onMounted(async () => {
         </div>
       </div>
       <div class="comp-acts">
-        <button type="button" class="btn-download btn-ghost" :disabled="frpInstalling" @click="downloadFrpc">
+        <button
+          type="button"
+          class="btn-download btn-ghost"
+          :disabled="frpInstalling"
+          title="手动下载 frpc 到数据目录；不随安装包附带，也不会自动下载；如被安全软件拦截请手动添加排除项"
+          @click="downloadFrpc"
+        >
           {{ frpInstalling ? '下载中…' : frpStatus?.installed ? '重新下载' : '下载' }}
         </button>
         <button type="button" class="icon-btn" title="打开所在目录" @click="openFrpcDir">

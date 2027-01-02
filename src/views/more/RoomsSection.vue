@@ -514,7 +514,13 @@ onUnmounted(() => {
     <p v-if="tcError" class="err-line">{{ tcError }}</p>
 
     <div v-if="!tcStatus?.installed" class="room-acts">
-      <button type="button" class="btn-download" :disabled="tcInstalling" @click="downloadTerracotta">
+      <button
+        type="button"
+        class="btn-download"
+        :disabled="tcInstalling"
+        title="手动下载陶瓦；不随安装包附带，也不会自动下载"
+        @click="downloadTerracotta"
+      >
         {{ tcInstalling ? '下载中…' : '下载陶瓦' }}
       </button>
       <button type="button" class="btn-download btn-ghost" @click="gotoOnline">去「联机」看看</button>
@@ -578,7 +584,13 @@ onUnmounted(() => {
     <p v-if="frpRuntime?.error" class="err-line">{{ frpRuntime.error }}</p>
 
     <div v-if="!frpStatus?.installed" class="room-acts">
-      <button type="button" class="btn-download" :disabled="frpInstalling" @click="installFrpc">
+      <button
+        type="button"
+        class="btn-download"
+        :disabled="frpInstalling"
+        title="手动下载 frpc；不随安装包附带，也不会自动下载；如被安全软件拦截请手动添加排除项"
+        @click="installFrpc"
+      >
         {{ frpInstalling ? '下载中…' : '下载 frpc' }}
       </button>
     </div>

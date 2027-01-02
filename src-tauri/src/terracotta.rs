@@ -127,7 +127,7 @@ pub fn status() -> TcStatus {
     let hint = if found.is_some() {
         String::new()
     } else {
-        "点「下载」自动获取官方陶瓦组件（约 10 MB）。".into()
+        "点「下载」手动获取官方陶瓦组件（约 10 MB）。".into()
     };
     TcStatus {
         installed: found.is_some(),
@@ -495,7 +495,10 @@ pub fn terracotta_start() -> Result<TcRuntime, String> {
         Err(e) => {
             let text = e.to_string().to_lowercase();
             let msg = if text.contains("os error 5") || text.contains("拒绝访问") {
-                "Windows Defender 把陶瓦组件拦了：把 .aelux/terracotta 目录加进排除项再试。".to_string()
+                format!(
+                    "Windows Defender 把陶瓦组件拦了：请手动打开「Windows 安全中心 → 病毒和威胁防护 → 管理设置 → 排除项」，把 {} 目录加进去再试（启动器不会自动添加排除项）。",
+                    root().display()
+                )
             } else {
                 format!("启动陶瓦失败：{e}")
             };

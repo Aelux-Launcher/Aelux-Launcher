@@ -150,7 +150,7 @@ fn status() -> FrpStatus {
     let hint = if found.is_some() {
         String::new()
     } else {
-        "点「下载客户端」自动获取官方 frpc（约 15 MB）。".into()
+        "点「下载」手动获取官方 frpc（约 15 MB）。".into()
     };
     FrpStatus {
         installed: found.is_some(),
@@ -391,21 +391,27 @@ fn explain(lines: &[String]) -> String {
     } else if text.contains("start error") {
         "隧道启动失败，原因见进程日志".into()
     } else if lines.is_empty() {
-        DEFENDER_HINT.into()
+        defender_hint()
     } else {
         "frpc 已退出，原因见进程日志".into()
     }
 }
 
-/// Windows 上 frpc 被拦的固定文案：Defender 把 frpc 判成 PUA，直接拒绝执行。
-const DEFENDER_HINT: &str =
-    "Windows Defender 把 frpc 判成「潜在不受欢迎应用」并拦了运行：打开「Windows 安全中心 → 病毒和威胁防护 → 管理设置 → 排除项」，把 .aelux/frp 目录加进去，再点启动。";
+/// Windows 上 frpc 被拦时的手动处理说明：Defender 把 frpc 判成「潜在不受欢迎应用」，
+/// 直接拒绝执行。排除项只交给用户自己在系统安全中心里手动添加，
+/// 启动器不会自动调用系统安全设置接口，也不主动申请管理员权限去改防护配置。
+fn defender_hint() -> String {
+    format!(
+        "Windows Defender 把 frpc 判成「潜在不受欢迎应用」并拦了运行：请手动打开「Windows 安全中心 → 病毒和威胁防护 → 管理设置 → 排除项」，把 {} 目录加进去，再点启动（启动器不会自动添加排除项）。",
+        root().display()
+    )
+}
 
 /// 把 `Command::spawn` 的 I/O 错误翻译成用户能照着做的中文。
 fn spawn_hint(e: &std::io::Error) -> String {
     let text = e.to_string().to_lowercase();
     if text.contains("os error 5") || text.contains("access is denied") || text.contains("拒绝访问") {
-        DEFENDER_HINT.into()
+        defender_hint()
     } else if text.contains("os error 2") || text.contains("not found") || text.contains("找不到") {
         "找不到 frpc 可执行文件：重新点一次下载，或把客户端放进目录。".into()
     } else {
