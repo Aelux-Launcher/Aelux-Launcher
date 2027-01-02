@@ -31,8 +31,8 @@ import type {
   StoredFolder,
 } from '../lib/types'
 import { t } from '../lib/i18n'
-import grassMask from '../assets/ui/switch-grass.png'
 import creeperMask from '../assets/ui/switch-creeper.png'
+import grassBlock from '../assets/blocks/grass-block.png'
 
 interface NavEntry {
   key: string
@@ -106,10 +106,8 @@ async function onAccountCardClick() {
     openAccounts()
     return
   }
-  // 基岩版只认微软账户，固定成离线 / 第三方时也按微软处理
-  const wanted: Array<StoredAccount['type']> = isBedrock.value
-    ? ['microsoft']
-    : pref === 'official'
+  // 基岩版与 Java 版共用账户：固定成离线 / 第三方时按偏好切到对应账户，不再强制微软
+  const wanted: Array<StoredAccount['type']> = pref === 'official'
       ? ['microsoft']
       : pref === 'offline'
         ? ['offline']
@@ -165,16 +163,13 @@ async function togglePlatform() {
 
 /**
  * 平台切换按钮上的图标 = 点下去会去的那个平台：
- * Java 版时显示草方块（去基岩），基岩版时显示苦力怕脸（回 Java）。
- *
- * 用的是单色遮罩图（只有形状，带灰度层次），靠 CSS mask + currentColor 上色，
- * 颜色、明暗跟侧栏其它图标完全一致；换成彩色贴图会和整排线框图标打架。
+ * Java 版时显示草方块贴图（去基岩），基岩版时显示苦力怕脸遮罩（回 Java）。
  */
 const switchIcon = computed(() =>
-  isBedrock.value ? creeperMask : grassMask,
+  isBedrock.value ? creeperMask : grassBlock,
 )
 
-/* 基岩版只认微软账户：Java 侧登录过的微软账户直接共用，不需要再登一次。 */
+/* Java / 基岩账户共用：微软 / 外置 / 离线账户都可作为当前账户。 */
 const isBedrock = computed(() => store.platform === 'bedrock')
 
 /** 账户卡上要显示的那个账户：Java 用当前游戏账户，基岩用已存的微软账户。 */
@@ -187,9 +182,10 @@ const shownAccount = computed(() => {
   return s ? { username: s.username, uuid: s.uuid, type: s.type } : null
 })
 
-const accountSubLabel = computed(() =>
-  isBedrock.value ? '微软账户' : ACCOUNT_TYPE_LABEL[store.session?.type ?? ''] ?? '微软账户',
-)
+const accountSubLabel = computed(() => {
+  const type = isBedrock.value ? store.bedrockAccount?.type : store.session?.type
+  return ACCOUNT_TYPE_LABEL[type ?? ''] ?? '微软账户'
+})
 
 const accountEmptyTitle = '没有游戏账户'
 
@@ -1065,7 +1061,7 @@ function selectFolder(f: StoredFolder) {
             <span class="sub">{{ isBedrock ? 'Xbox 身份' : '正版验证' }}</span>
           </span>
         </button>
-        <button v-if="!isBedrock" type="button" class="add-account-item" @click="addOffline">
+        <button type="button" class="add-account-item" @click="addOffline">
           <AlxIcon name="user" :size="18" />
           <span>
             <span class="main">离线模式</span>
@@ -1324,9 +1320,10 @@ function selectFolder(f: StoredFolder) {
           :title="store.platform === 'bedrock' ? '当前：基岩版（点击切回 Java 版）' : '当前：Java 版（点击切换到基岩版）'"
           @click="togglePlatform"
         >
-          <!-- 图标画的是「点下去会去哪个平台」：Java→基岩 给草方块，基岩→Java 给苦力怕脸。
-               颜色跟侧栏其它图标一样取 currentColor（单色剪影），不额外上色。 -->
+          <!-- 图标画的是「点下去会去哪个平台」：Java→基岩 给草方块贴图，基岩→Java 给苦力怕脸剪影。 -->
+          <img v-if="!isBedrock" :src="grassBlock" class="platform-switch-img" alt="" aria-hidden="true" />
           <span
+            v-else
             class="platform-switch-icon"
             :style="{
               maskImage: `url('${switchIcon}')`,
@@ -1356,7 +1353,7 @@ function selectFolder(f: StoredFolder) {
         </button>
         </span>
       </div>
-      <!-- 账户卡：Java 显示当前游戏账户；基岩版只认微软账户（Java 里登录过的直接共用）。
+      <!-- 账户卡：Java 显示当前游戏账户；基岩版同样跟随当前账户（微软 / 外置 / 离线共用）。
            点击做什么由全局「登录方式」决定：自动进账户页，固定方式则直接切账户或弹登录。 -->
       <button
         type="button"

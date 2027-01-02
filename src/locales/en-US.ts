@@ -118,6 +118,7 @@ export default {
   bc: {
     // channels and launch modes
     channelRelease: 'Release',
+    channelBeta: 'Beta',
     channelPreview: 'Preview',
     modeInstance: 'Instance (separate saves)',
     modePackage: 'Local version (shared saves)',
@@ -181,7 +182,7 @@ export default {
     channel: 'Channel',
     versionCode: 'Version',
     packageType: 'Package type',
-    gdkPackageDesc: 'GDK (MSIXVC) — needs a Microsoft Store licence',
+    gdkPackageDesc: 'GDK (MSIXVC) package; downloadable directly',
     uwpPackage: 'UWP (appx) package',
     installLocation: 'Install location',
     dropdownInstance: 'Instance · {name}',
@@ -206,6 +207,11 @@ export default {
     importLabel: 'Import {label}',
     itemCount: '{n} items',
     downloadContent: 'Download',
+    importFromFile: 'Import from file',
+    emptyGuideOnline: 'Download content, or import local files into this instance',
+    emptyGuideLocal: 'Import local files into this instance, or put them in the folder',
+    noMatch: 'No matching content',
+    clearSearch: 'Clear search',
     reading: 'Reading…',
     disabled: 'Disabled',
     disableHint: 'Disable (adds .disabled)',

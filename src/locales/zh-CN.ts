@@ -118,6 +118,7 @@ export default {
   bc: {
     // 通道与启动形态
     channelRelease: '正式版',
+    channelBeta: '测试版',
     channelPreview: '预览版',
     modeInstance: '实例（独立存档）',
     modePackage: '本机版本（共用存档）',
@@ -181,7 +182,7 @@ export default {
     channel: '通道',
     versionCode: '版本号',
     packageType: '包类型',
-    gdkPackageDesc: 'GDK（MSIXVC）包，需 Microsoft Store 授权才能装',
+    gdkPackageDesc: 'GDK（MSIXVC）包，可直接下载安装',
     uwpPackage: 'UWP（appx）包',
     installLocation: '安装位置',
     dropdownInstance: '实例 · {name}',
@@ -206,6 +207,11 @@ export default {
     importLabel: '导入{label}',
     itemCount: '{n} 项',
     downloadContent: '下载内容',
+    importFromFile: '从文件导入',
+    emptyGuideOnline: '去下载内容，或从本地文件导入到当前实例',
+    emptyGuideLocal: '从本地文件导入到当前实例，或把文件放进对应文件夹',
+    noMatch: '没有符合条件的内容',
+    clearSearch: '清除搜索',
     reading: '正在读取…',
     disabled: '已停用',
     disableHint: '停用（加 .disabled 后缀）',

@@ -686,7 +686,30 @@ watch(installTarget, (v) => {
 
 /** 是否支持一键安装进实例。 */
 function canInstall(): boolean {
-  return props.resourceKind === 'modpack' || !!INSTALL_KIND[props.resourceKind]
+  return isBedrockResource.value || props.resourceKind === 'modpack' || !!INSTALL_KIND[props.resourceKind]
+}
+
+/** 把某个具体版本的基岩内容包导入当前选中的基岩版实例。 */
+async function installBedrockVersionFile(v: ResourceVersion) {
+  if (!v.fileUrl || bcInstalling.value) return
+  const inst = bedrockTarget.value
+  if (!inst) {
+    toast.error('先在「实例选择」里建一个基岩版实例')
+    return
+  }
+  bcInstalling.value = true
+  try {
+    const imported = await store.installBedrockContent(
+      inst.id,
+      { downloadUrl: v.fileUrl, fileName: v.fileName },
+      `${pageTitle.value} · ${v.name}`,
+    )
+    toast.success(`已导入 ${imported.length} 项到「${inst.name}」`)
+  } catch (e) {
+    toast.error(`导入失败：${(e as Error).message}`)
+  } finally {
+    bcInstalling.value = false
+  }
 }
 
 /** 整合包安装中（新建实例，不需要选目标实例）。 */
@@ -694,6 +717,10 @@ const installingModpack = ref(false)
 
 function requestInstall(v: ResourceVersion) {
   if (!v.fileUrl) return
+  if (isBedrockResource.value) {
+    void installBedrockVersionFile(v)
+    return
+  }
   if (props.resourceKind === 'modpack') {
     void installModpack(v)
     return
@@ -1005,9 +1032,11 @@ onMounted(() => {
                 :title="
                   props.resourceKind === 'modpack'
                     ? `安装整合包（新建实例，${v.fileName}）`
-                    : `安装到实例（${v.fileName}）`
+                    : isBedrockResource
+                      ? `导入到当前基岩实例（${v.fileName}）`
+                      : `安装到实例（${v.fileName}）`
                 "
-                :disabled="installingModpack"
+                :disabled="installingModpack || bcInstalling"
                 @click.stop="requestInstall(v)"
               >
                 <AlxIcon name="plus" :size="16" />

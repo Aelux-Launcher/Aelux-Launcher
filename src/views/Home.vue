@@ -14,6 +14,7 @@ import { call } from '../lib/bridge'
 import AlxIcon from '../components/AlxIcon.vue'
 import AccountAvatar from '../components/AccountAvatar.vue'
 import MicrosoftLoginModal from '../components/MicrosoftLoginModal.vue'
+import type { BedrockPackage } from '../lib/bindings'
 import { readExtras } from './SettingsModel'
 import { t } from '../lib/i18n'
 
@@ -347,17 +348,37 @@ const bedrockSorted = computed(() =>
   }),
 )
 
-/** 主按钮启动的那个版本：优先用户在「实例选择」里选过的，否则版本号最高的。 */
+/** 主按钮启动的那个版本：优先用户在「实例选择」里选过的（新值存 pkg.id，兼容旧包族名），否则版本号最高的。 */
 const bedrockPrimary = computed(() => {
   const picked = readExtras(store.settings).bedrockInstance
-  const hit = picked ? store.bedrockPackages.find((p) => p.packageFamily === picked) : undefined
+  const hit = picked
+    ? store.bedrockPackages.find((p) => p.id === picked) ??
+      store.bedrockPackages.find((p) => p.packageFamily === picked)
+    : undefined
   return hit ?? bedrockSorted.value[0] ?? null
 })
 
 /** 装了两个以上时，其余版本列在主按钮下面单独点。 */
 const bedrockOthers = computed(() =>
-  bedrockSorted.value.filter((p) => p.packageFamily !== bedrockPrimary.value?.packageFamily),
+  bedrockSorted.value.filter((p) => p.id !== bedrockPrimary.value?.id),
 )
+
+/** 基岩版账户类型文案。 */
+const bedrockAccountLabel = computed(() => {
+  const acc = store.bedrockAccount
+  if (!acc) return ''
+  return acc.type === 'offline' ? '离线账户' : acc.type === 'third' ? '外置账户' : '微软账户'
+})
+
+/** 启动本地版本库里的版本时，若 Windows 当前注册的是别的版本，先说明会切换并确认。 */
+async function confirmBedrockSwitch(pkg: BedrockPackage): Promise<boolean> {
+  if (!pkg.managed || pkg.registered) return true
+  return confirmDialog({
+    title: '切换基岩版版本',
+    message: `启动 ${pkg.version} 需要把 Windows 当前注册的基岩版替换为它；游戏存档会保留，启动器只替换游戏本体。确定继续？`,
+    confirmText: '切换并启动',
+  })
+}
 
 /** 主按钮副标题：只说这次启动的是哪个版本（实例名放 title，不跟着偏好跳）。 */
 const bedrockPrimaryLabel = computed(() => {
@@ -365,10 +386,12 @@ const bedrockPrimaryLabel = computed(() => {
   const inst = id ? store.bedrockInstances.find((i) => i.id === id) : null
   // 便携实例没有商店包可对照，直接报它的形态与版本
   if (inst?.versionId === 'portable') return `${t('bc.portableTag')} ${inst.version}`
-  const p = bedrockPrimary.value
-  if (!p) return inst?.name ?? ''
-  const label = p.channel === 'preview' ? '预览版' : p.channel === 'beta' ? 'Beta 版' : '正式版'
-  return `${label} ${p.version}`
+  const p = bedrockActivePackage.value ?? bedrockPrimary.value
+  const version = p?.version ?? inst?.version ?? ''
+  const channel = p?.channel ?? 'release'
+  if (!version) return inst?.name ?? ''
+  const label = channel === 'preview' ? '预览版' : channel === 'beta' ? '测试版' : '正式版'
+  return `${label} ${version}`
 })
 
 /** 主按钮 title：只有用户自己起的实例名才复述一遍（自动名跟按钮正面完全重复）。 */
@@ -387,33 +410,49 @@ const bedrockActiveInstance = computed(() => {
   return id ? store.bedrockInstances.find((i) => i.id === id) ?? null : null
 })
 
-/** 主按钮：没登录微软账户先提示并带到账户页；登录了就正常启动。 */
-async function launchPrimaryBedrock() {
-  if (!store.bedrockAccount) {
-    const go = await confirmDialog({
-      title: '需要登录微软账户',
-      message: '基岩版要用微软账户才能启动。现在去账户页登录？',
-      confirmText: '去登录',
-    })
-    if (go) microsoftModalOpen.value = true
-    return
+/** 当前实例绑定的具体版本（本地版本库 id 优先，其次包族）。 */
+const bedrockActivePackage = computed(() => {
+  const inst = bedrockActiveInstance.value
+  if (!inst) return null
+  const localId = inst.loaderVersion ?? ''
+  if (localId && localId !== 'portable') {
+    const hit = store.bedrockPackages.find((p) => p.localId === localId)
+    if (hit) return hit
   }
+  return store.bedrockPackages.find((p) => p.packageFamily === inst.versionId) ?? null
+})
+
+/** 主按钮：微软 / 外置 / 离线账户都可启动；绑定本地版本的实例在切换注册前先确认。 */
+async function launchPrimaryBedrock() {
   const inst = bedrockActiveInstance.value
   if (inst) {
-    void store.launchBedrockInstance(inst.id)
+    const bound = inst.loaderVersion
+      ? store.bedrockPackages.find((p) => p.localId === inst.loaderVersion)
+      : undefined
+    if (bound) {
+      if (!(await confirmBedrockSwitch(bound))) return
+      void store.launchBedrockInstance(inst.id, !!bound.managed && !bound.registered)
+    } else {
+      void store.launchBedrockInstance(inst.id, false)
+    }
     return
   }
   const pkg = bedrockPrimary.value
-  if (pkg) void store.launchBedrock(pkg.packageFamily)
+  if (!pkg) return
+  if (!(await confirmBedrockSwitch(pkg))) return
+  void store.launchBedrock(pkg, !!pkg.managed && !pkg.registered)
+}
+
+/** 点其它版本快捷按钮：同样按需走切换确认。 */
+async function launchOtherBedrock(pkg: BedrockPackage) {
+  if (!(await confirmBedrockSwitch(pkg))) return
+  void store.launchBedrock(pkg, !!pkg.managed && !pkg.registered)
 }
 
 /* 基岩版的「实例选择 / 版本设置」都是独立页面（与 Java 版同一套页面级版式），
  * 两个入口只负责进页面，选哪个版本由页面里点选后才写回界面偏好。 */
 function openBedrockPick() {
-  if (!store.bedrockPackages.length && !store.bedrockInstances.length) {
-    goDownload()
-    return
-  }
+  // 没实例也照常打开：页面里有导入已有 GDK 目录 / 添加实例入口，不能直接甩去下载页
   store.openSubPage({ kind: 'bedrockSelect' })
 }
 
@@ -498,10 +537,10 @@ watch(
       <section v-else-if="store.platform === 'bedrock'" class="launch-side-normal">
         <!-- 登录方式：仅展示已登录时的当前方式；未登录不显示文字，但保留行高 -->
         <div class="login-modes static">
-          <button v-if="store.bedrockAccount" type="button" class="active">微软账户</button>
+          <button v-if="store.bedrockAccount" type="button" class="active">{{ bedrockAccountLabel }}</button>
         </div>
 
-        <!-- 档案区：与 Java 侧共用同一个微软账户，80px 头像同一位置 -->
+        <!-- 档案区：与 Java 侧共用账户，80px 头像同一位置 -->
         <div class="profile-section">
           <div class="avatar">
             <AccountAvatar
@@ -517,7 +556,7 @@ watch(
             <div class="player-sub">基岩版</div>
           </div>
           <!-- 未登录时不留一块纯空白：给一行能点的入口，点了去账户页登录 -->
-          <button v-else type="button" class="profile-login" @click="openAccounts">登录微软账户</button>
+          <button v-else type="button" class="profile-login" @click="openAccounts">添加账户</button>
         </div>
 
         <!-- 动作区：永远只有一个主按钮 —— 没装去下载，装了直接启动 -->
@@ -561,13 +600,13 @@ watch(
           <div v-if="bedrockOthers.length" class="bedrock-alt-versions">
             <button
               v-for="pkg in bedrockOthers"
-              :key="pkg.packageFamily"
+              :key="pkg.id"
               type="button"
               class="bedrock-alt-btn"
               :title="pkg.installLocation"
-              @click="store.launchBedrock(pkg.packageFamily)"
+              @click="launchOtherBedrock(pkg)"
             >
-              {{ pkg.channel === 'preview' ? '预览版' : '正式版' }} {{ pkg.version }}
+              {{ pkg.channel === 'preview' ? '预览版' : pkg.channel === 'beta' ? '测试版' : '正式版' }} {{ pkg.version }}
             </button>
           </div>
         </div>

@@ -22,6 +22,7 @@ import type { BedrockPackage, BedrockSkin, GameInstance } from '../lib/bindings'
 const store = useAppStore()
 
 function channelLabel(channel: string): string {
+  if (channel === 'beta') return t('bc.channelBeta')
   return channel === 'preview' ? t('bc.channelPreview') : t('bc.channelRelease')
 }
 
@@ -48,14 +49,24 @@ const activeInstance = computed<GameInstance | null>(
   () => store.bedrockInstances.find((i) => i.id === activeInstanceId.value) ?? null,
 )
 
-/** 当前生效的本机包：实例绑定的包族名优先，否则用户选过的包族名，最后取版本最高的。 */
+/** 当前生效的本机包：实例绑定的本地版本 id 优先，否则用户选过的版本键，最后取版本最高的。 */
 const activePackage = computed<BedrockPackage | null>(() => {
   if (activeInstance.value) {
+    const localId = activeInstance.value.loaderVersion ?? ''
+    if (localId && localId !== 'portable') {
+      const bound = store.bedrockPackages.find((p) => p.localId === localId)
+      if (bound) return bound
+    }
     const family = activeInstance.value.versionId ?? ''
     return store.bedrockPackages.find((p) => p.packageFamily === family) ?? null
   }
   const picked = readExtras(store.settings).bedrockInstance
-  return store.bedrockPackages.find((p) => p.packageFamily === picked) ?? sortedPackages.value[0] ?? null
+  return (
+    store.bedrockPackages.find((p) => p.id === picked) ??
+    store.bedrockPackages.find((p) => p.packageFamily === picked) ??
+    sortedPackages.value[0] ??
+    null
+  )
 })
 
 /** 该实例的数据目录挂载状态（进页面读一次，操作后刷新）。 */

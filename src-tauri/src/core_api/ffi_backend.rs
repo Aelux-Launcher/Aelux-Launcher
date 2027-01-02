@@ -568,10 +568,18 @@ pub async fn bedrock_versions(force: bool) -> Result<Vec<BedrockVersion>, CoreEr
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
-pub fn bedrock_launch(package_family: String) -> Result<(), CoreError> {
+pub fn bedrock_launch(
+    package_family: String,
+    local_id: Option<String>,
+    replace: bool,
+) -> Result<(), CoreError> {
     invoke_sync(
         "bedrock.launch",
-        &serde_json::json!({ "packageFamily": package_family }),
+        &serde_json::json!({
+            "packageFamily": package_family,
+            "localId": local_id,
+            "replace": replace,
+        }),
     )?;
     Ok(())
 }
@@ -585,8 +593,19 @@ pub async fn bedrock_resolve(update_id: String) -> Result<BedrockDownload, CoreE
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
-pub fn bedrock_install(path: String) -> Result<String, CoreError> {
-    let value = invoke_sync("bedrock.install", &serde_json::json!({ "path": path }))?;
+pub fn bedrock_install(
+    path: String,
+    version: Option<String>,
+    channel: Option<String>,
+) -> Result<String, CoreError> {
+    let value = invoke_sync(
+        "bedrock.install",
+        &serde_json::json!({
+            "path": path,
+            "version": version,
+            "channel": channel,
+        }),
+    )?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
@@ -605,10 +624,15 @@ pub fn bedrock_instance_list() -> Result<Vec<GameInstance>, CoreError> {
 pub fn bedrock_instance_create(
     name: String,
     package_family: String,
+    local_id: Option<String>,
 ) -> Result<GameInstance, CoreError> {
     let value = invoke_sync(
         "bedrock.instance_create",
-        &serde_json::json!({ "name": name, "packageFamily": package_family }),
+        &serde_json::json!({
+            "name": name,
+            "packageFamily": package_family,
+            "localId": local_id,
+        }),
     )?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
@@ -636,8 +660,11 @@ pub fn bedrock_instance_status(id: String) -> Result<BedrockMount, CoreError> {
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 
-pub fn bedrock_instance_launch(id: String) -> Result<BedrockMount, CoreError> {
-    let value = invoke_sync("bedrock.instance_launch", &serde_json::json!({ "id": id }))?;
+pub fn bedrock_instance_launch(id: String, replace: bool) -> Result<BedrockMount, CoreError> {
+    let value = invoke_sync(
+        "bedrock.instance_launch",
+        &serde_json::json!({ "id": id, "replace": replace }),
+    )?;
     serde_json::from_value(value).map_err(|e| e.to_string())
 }
 

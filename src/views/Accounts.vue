@@ -27,16 +27,16 @@ const TYPE_LABEL: Record<string, string> = {
 
 /** 当前账户 id（微软按 msaId，离线按 uuid —— 与 StoredAccount.id 一致）。 */
 const currentId = computed(() => {
-  // 基岩版按平台实际生效的账户（只能微软）取当前，Java 版按当前会话取
+  // 基岩版按平台实际生效的账户取当前（微软 / 外置 / 离线都可），Java 版按当前会话取
   const target = store.platform === 'bedrock' ? store.bedrockAccount : store.session
   if (!target) return null
   const hit = store.accounts.find((a) => a.uuid === target.uuid)
   return hit?.id ?? null
 })
 
-/** 基岩版只能用微软账户启动：离线 / 外置账户在这边点了也不生效，行内直接禁选。 */
-function selectable(a: StoredAccount): boolean {
-  return store.platform === 'bedrock' ? a.type === 'microsoft' : true
+/** 基岩版支持离线账户启动，三类账户都可以选。 */
+function selectable(_a: StoredAccount): boolean {
+  return true
 }
 
 /** 登录时间（Unix 秒）→ `2026/11/05 12:30`。 */
@@ -192,7 +192,7 @@ async function deleteAccount(id: string) {
         :key="a.id"
         class="account-row"
         :class="{ current: a.id === currentId, locked: !selectable(a) }"
-        :title="selectable(a) ? undefined : '基岩版只能用微软账户启动'"
+        :title="selectable(a) ? undefined : ''"
         @click="selectAccount(a.id)"
       >
         <span class="account-radio" :class="{ on: a.id === currentId }" />

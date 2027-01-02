@@ -460,19 +460,20 @@ const bedrockFiltered = computed(() =>
   ),
 )
 
-/** 包类型文案：行里直接标出来，不用记哪一版开始换了格式。 */
+/** 一行包的类型 / 通道文案：GDK（MSIXVC）与 UWP（appx）都支持直接下载安装。 */
 function bedrockKindLabel(v: BedrockVersion): string {
   return v.gdk ? 'GDK（MSIXVC）' : 'UWP（appx）'
 }
 
 /** 通道文案：与分组标题同一套说法。 */
 function bedrockChannelLabel(v: BedrockVersion): string {
+  if (v.channel === 'beta') return 'Beta 版'
   return BEDROCK_CHANNELS.find((c) => c.key === v.channel)?.label ?? '正式版'
 }
 
-/** GDK 包不能由启动器离线安装（装包许可得 Store 服务端登记），按钮位置换成一句实话。 */
-function bedrockNeedsStore(v: BedrockVersion): boolean {
-  return v.gdk
+/** 版本库里的唯一键：同一版本号可能分属正式 / 预览两个通道。 */
+function bedrockKey(v: { version: string; channel: string }): string {
+  return `${v.version}:${v.channel}`
 }
 
 /** 按通道分组的折叠卡：组头带计数，展开才是版本行（与 Java 版游戏下载同一结构）。 */
@@ -527,55 +528,28 @@ function showMoreBedrock(key: string) {
   bedrockLimits.value = { ...bedrockLimits.value, [key]: (bedrockLimits.value[key] ?? BEDROCK_PAGE_STEP) + BEDROCK_PAGE_STEP }
 }
 
-/** 本机已装的版本号集合：列表上直接标「已安装」，不用点进去才知道。 */
-const bedrockInstalled = computed(() => new Set(store.bedrockPackages.map((p) => p.version)))
+/** 本机版本库已有（含外部已注册）的版本集合：列表上直接标「已安装」。 */
+const bedrockInstalled = computed(
+  () => new Set(store.bedrockPackages.map((p) => bedrockKey(p))),
+)
 
-/** 按段比较两个版本号（1.21.114.1 > 1.21.99.2）。 */
-function cmpVersion(a: string, b: string): number {
-  const pa = a.split('.').map((n) => Number(n) || 0)
-  const pb = b.split('.').map((n) => Number(n) || 0)
-  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-    const d = (pa[i] ?? 0) - (pb[i] ?? 0)
-    if (d !== 0) return d
-  }
-  return 0
-}
-
-/** 本机装着的最高版本号：同一个包族只能存在一个版本，旧包装不进去。 */
-const bedrockNewestInstalled = computed(() => {
-  let hi = ''
-  for (const p of store.bedrockPackages) if (!hi || cmpVersion(p.version, hi) > 0) hi = p.version
-  return hi
-})
-
-/** 本机已经装了更新版本 → 这个旧包点了也装不上（Windows 不允许同 identity 共存）。 */
-function bedrockBlockedByNewer(v: BedrockVersion): boolean {
-  return !!bedrockNewestInstalled.value && cmpVersion(bedrockNewestInstalled.value, v.version) > 0
-}
-
-/** 行内安装按钮文字：同一个按钮换四种说法。 */
+/** 行内安装按钮文字：同一个按钮按任务状态换说法。 */
 function bedrockRowLabel(v: BedrockVersion): string {
-  if (store.bedrockActive.includes(v.version)) return '安装中…'
+  if (store.bedrockActive.includes(v.version)) return '下载中…'
   if (store.bedrockQueued.includes(v.version)) return '排队中…'
-  if (bedrockBlockedByNewer(v)) return '已装更高版本'
   return '下载并安装'
 }
 
 /** 安装按钮的 hover 说明。 */
 function bedrockRowTitle(v: BedrockVersion): string {
-  if (bedrockBlockedByNewer(v)) {
-    return `本机已装 ${bedrockNewestInstalled.value}，同一个包族只能有一个版本，先卸载它才能装这个`
-  }
-  return '下载 appx 安装包并直接安装'
+  return v.gdk
+    ? '下载 MSIXVC 包并保存到本地版本库（启动时切换到该版本，存档保留）'
+    : '下载 appx 包并保存到本地版本库，多个版本可以同时存在'
 }
 
-/** 同一条正在装或排队、或本机已装更高版本时按钮置灰，避免点下去才报错。 */
+/** 同一条正在下载 / 安装或排队时按钮置灰；已装的其他版本不影响安装。 */
 function bedrockRowDisabled(v: BedrockVersion): boolean {
-  return (
-    store.bedrockActive.includes(v.version) ||
-    store.bedrockQueued.includes(v.version) ||
-    bedrockBlockedByNewer(v)
-  )
+  return store.bedrockActive.includes(v.version) || store.bedrockQueued.includes(v.version)
 }
 
 /* ------------------- 基岩版社区内容（CurseForge 基岩版游戏 78022） -------------------
@@ -593,9 +567,24 @@ const BC_ROUTE_CAT: Record<string, BedrockCat> = {
 
 const bcCat = ref<BedrockCat>('world')
 const bcKeyword = ref('')
+const bcGameVersion = ref('')
 const bcItems = ref<BedrockProject[]>([])
 const bcTotal = ref(0)
 const bcPage = ref(0)
+const BC_SOURCE_OPTIONS = [{ value: 'curseforge', label: 'CurseForge' }]
+const BC_CAT_OPTIONS = BEDROCK_CATS.map((c) => ({ value: c.key, label: c.label }))
+/** 游戏版本筛选项：基岩版版本清单按 <主>.<次> 归并（CurseForge 基岩内容按这个粒度打标签）。 */
+const bcVersionOptions = computed(() => {
+  const set = new Set<string>()
+  for (const v of store.bedrockVersions) {
+    const parts = v.version.split('.')
+    if (parts.length >= 2) set.add(`${parts[0]}.${parts[1]}`)
+  }
+  return [
+    { value: '', label: '全部版本' },
+    ...[...set].sort((a, b) => b.localeCompare(a, undefined, { numeric: true })).map((v) => ({ value: v, label: v })),
+  ]
+})
 /** 一页 20 条：与 Java 资源列表同一密度。 */
 const BC_PAGE_SIZE = 20
 const bcLoading = ref(false)
@@ -627,11 +616,6 @@ const bcCanPrev = computed(() => bcPage.value > 0 && !bcLoading.value)
 const bcCanNext = computed(() => bcPage.value + 1 < bcPages.value && !bcLoading.value)
 
 /** 内容装进谁：必须是已经选中的基岩版实例（本机版本没有独立内容目录）。 */
-const bedrockContentInstance = computed(() => {
-  const id = readExtras(store.settings).bedrockInstanceId
-  return id ? store.bedrockInstances.find((i) => i.id === id) ?? null : null
-})
-
 async function loadBedrockContent() {
   if (bcLoading.value) return
   bcLoading.value = true
@@ -642,6 +626,7 @@ async function loadBedrockContent() {
       name: bcKeyword.value,
       page: bcPage.value,
       pageSize: BC_PAGE_SIZE,
+      gameVersion: bcGameVersion.value,
     })
     bcItems.value = result.projects
     bcItemCat.value = new Map(result.projects.map((p) => [p.id, bcCat.value]))
@@ -673,6 +658,24 @@ watch(bcRoute, (cat) => {
 function bcSearch() {
   bcPage.value = 0
   void loadBedrockContent()
+}
+
+function bcResetFilters() {
+  bcKeyword.value = ''
+  bcGameVersion.value = ''
+  bcPage.value = 0
+  void loadBedrockContent()
+}
+
+/** 切换内容类型：同步路由，让侧栏高亮与页面内容保持一致。 */
+function setBcCat(value: string) {
+  const meta = BEDROCK_CATS.find((c) => c.key === value)
+  if (!meta) return
+  bcCat.value = meta.key
+  bcPage.value = 0
+  const route = Object.entries(BC_ROUTE_CAT).find(([, cat]) => cat === meta.key)?.[0]
+  if (route && route !== bcRoute.value) void store.routerPush(`/download/${route}`)
+  else void loadBedrockContent()
 }
 
 /** 侧栏 / 头部的「刷新」只递信号，这里把当前这类资源重读一次（回到第一页）。 */
@@ -779,15 +782,12 @@ watch(
                 <div class="item-title">{{ x.item.version }}</div>
                 <div class="item-desc">
                   {{ bedrockChannelLabel(x.item) }} · {{ bedrockKindLabel(x.item) }}
-                  <template v-if="bedrockInstalled.has(x.item.version)"> · 本机已安装</template>
+                  <template v-if="bedrockInstalled.has(bedrockKey(x.item))"> · 本机已安装</template>
                 </div>
               </div>
             </div>
-            <span v-if="bedrockNeedsStore(x.item)" class="bedrock-store-tag" title="GDK 包的安装许可由 Microsoft Store 服务端登记，第三方只能通过商店安装">
-              需 Microsoft Store 安装
-            </span>
             <button
-              v-else-if="!bedrockInstalled.has(x.item.version)"
+              v-if="!bedrockInstalled.has(bedrockKey(x.item))"
               type="button"
               class="btn-sub"
               :disabled="bedrockRowDisabled(x.item)"
@@ -829,15 +829,12 @@ watch(
                     <div class="item-title">{{ v.version }}</div>
                     <div class="item-desc">
                       {{ bedrockChannelLabel(v) }} · {{ bedrockKindLabel(v) }}
-                      <template v-if="bedrockInstalled.has(v.version)"> · 本机已安装</template>
+                      <template v-if="bedrockInstalled.has(bedrockKey(v))"> · 本机已安装</template>
                     </div>
                   </div>
                 </div>
-                <span v-if="bedrockNeedsStore(v)" class="bedrock-store-tag" title="GDK 包的安装许可由 Microsoft Store 服务端登记，第三方只能通过商店安装">
-                  需 Microsoft Store 安装
-                </span>
                 <button
-                  v-else-if="!bedrockInstalled.has(v.version)"
+                  v-if="!bedrockInstalled.has(bedrockKey(v))"
                   type="button"
                   class="btn-sub"
                   :disabled="bedrockRowDisabled(v)"
@@ -881,18 +878,45 @@ watch(
               />
             </div>
           </div>
+          <div class="filter-field filter-field-source">
+            <span class="filter-label">来源</span>
+            <AlxSelect
+              model-value="curseforge"
+              :options="BC_SOURCE_OPTIONS"
+              title="基岩版内容目前来自 CurseForge"
+            />
+          </div>
+        </div>
+
+        <div class="resource-filter-row">
+          <div class="filter-field filter-field-version">
+            <span class="filter-label">游戏版本</span>
+            <AlxSelect
+              :model-value="bcGameVersion"
+              :options="bcVersionOptions"
+              @update:model-value="(v: string) => { bcGameVersion = v; bcSearch() }"
+            />
+          </div>
+          <div class="filter-field">
+            <span class="filter-label">类型</span>
+            <AlxSelect
+              :model-value="bcCat"
+              :options="BC_CAT_OPTIONS"
+              @update:model-value="setBcCat"
+            />
+          </div>
         </div>
 
         <div class="resource-filter-actions">
           <button type="button" class="btn-download search-submit" :disabled="bcLoading" @click="bcSearch">
             搜索
           </button>
-          <span v-if="!bedrockContentInstance" class="filter-note">先在「实例选择」里建实例，内容才有地方放</span>
+          <button type="button" class="btn-download btn-ghost" @click="bcResetFilters">重置条件</button>
         </div>
       </section>
 
-      <div v-if="bcLoading && bcItems.length === 0" class="download-page-loading">
-        <AlxLoading :text="`正在读取${bcTypeLabel}…`" />
+      <div v-if="bcLoading && bcItems.length === 0" class="resource-results-card resource-loading-card">
+        <AlxLoading :text="`正在加载${bcTypeLabel}…`" />
       </div>
 
       <div v-else-if="bcError" class="resource-state-card">
@@ -930,6 +954,9 @@ watch(
                 <span class="resource-title-primary">{{ p.title }}</span>
               </span>
               <div class="resource-item-sub">
+                <span v-if="p.categories.length" class="resource-item-tags">
+                  <span v-for="c in p.categories.slice(0, 3)" :key="c" class="resource-tag">{{ c }}</span>
+                </span>
                 <span class="resource-item-desc">{{ p.summary }}</span>
               </div>
               <div class="resource-item-meta">
@@ -941,6 +968,9 @@ watch(
                 </span>
                 <span class="resource-meta-item">
                   <AlxIcon name="clock" :size="12" />{{ formatRelativeTime(p.dateModified) }}
+                </span>
+                <span class="resource-meta-item">
+                  <AlxIcon name="globe" :size="12" />CurseForge
                 </span>
               </div>
             </div>
@@ -1315,13 +1345,6 @@ watch(
 </template>
 
 <style scoped>
-/* 筛选卡片里的说明文字：跟在按钮后面，弱于按钮 */
-.filter-note {
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--text-sub);
-}
-
 /* 版本行右侧的安装按钮：只占内容宽，别被 .btn-sub 的 flex:1 拉满整行 */
 .bedrock-version-row .btn-sub {
   flex: 0 0 auto;

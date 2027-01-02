@@ -591,13 +591,22 @@ export const useAppStore = defineStore('app', () => {
   /** 正在请求启动的基岩版包族名（空串＝空闲），用于把按钮切成「启动中…」。 */
   const bedrockLaunching = ref('')
 
-  /** 启动一个已安装的基岩版包（AUMID 由内核拼）。
+  /** 启动一个基岩版版本（AUMID 由内核拼）。
+   *  - 传包对象：本地版本库的版本会先切换到系统注册（`replace` 允许替换同包族当前
+   *    版本，游戏存档会保留）；
+   *  - 传包族名字符串：直接拉起系统当前注册的那个包。
    *  成功不弹提示：游戏窗口自己会起来，弹「已请求启动」属于状态回声。 */
-  async function launchBedrock(packageFamily: string) {
+  async function launchBedrock(
+    pkgOrFamily: string | BedrockPackage,
+    replace = false,
+  ) {
     if (bedrockLaunching.value) return
-    bedrockLaunching.value = packageFamily
+    const isPkg = typeof pkgOrFamily !== 'string'
+    const packageFamily = isPkg ? pkgOrFamily.packageFamily : pkgOrFamily
+    const localId = isPkg ? pkgOrFamily.localId || null : null
+    bedrockLaunching.value = isPkg ? pkgOrFamily.id || packageFamily : packageFamily
     try {
-      await call('bedrock_launch', { packageFamily })
+      await call('bedrock_launch', { packageFamily, localId, replace })
     } catch (e) {
       toast.error(`启动基岩版失败：${(e as Error).message}`)
     } finally {
@@ -625,10 +634,14 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 用本机已装的某个商店包创建一个基岩版实例（独立存档 / 资源包目录）。 */
-  async function createBedrockInstance(name: string, packageFamily: string) {
+  /** 用本地版本库的某个版本（或本机已装商店包）创建一个基岩版实例（独立存档 / 资源包目录）。 */
+  async function createBedrockInstance(name: string, packageFamily: string, localId?: string) {
     try {
-      const inst = await call<GameInstance>('bedrock_instance_create', { name, packageFamily })
+      const inst = await call<GameInstance>('bedrock_instance_create', {
+        name,
+        packageFamily,
+        localId: localId || null,
+      })
       await refreshBedrockInstances()
       return inst
     } catch (e) {
@@ -650,12 +663,12 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 启动基岩版实例：内核先挂载它的数据目录，再拉起游戏。 */
-  async function launchBedrockInstance(id: string) {
+  /** 启动基岩版实例：内核先挂载它的数据目录，再切换到实例绑定的本地版本并拉起游戏。 */
+  async function launchBedrockInstance(id: string, replace = false) {
     if (bedrockLaunching.value) return
     bedrockLaunching.value = id
     try {
-      await call('bedrock_instance_launch', { id })
+      await call('bedrock_instance_launch', { id, replace })
       // 启动后刷新一次「当前生效的数据目录」状态，弹窗里能立刻看到变化
       await refreshBedrockMount(id)
     } catch (e) {
@@ -854,26 +867,22 @@ export const useAppStore = defineStore('app', () => {
   /** 兼容旧界面：第一条在跑的版本号。 */
   const bedrockInstalling = computed(() => bedrockActive.value[0] ?? '')
 
-  /** 安装串行：两个包同时调 Add-AppxPackage 会互相干扰，排队执行。 */
+  /** 安装串行：安装要解包 / 写盘，两个包同时跑会互相抢磁盘，排队执行。 */
   let bedrockInstallChain: Promise<unknown> = Promise.resolve()
 
-  function queueBedrockInstall(path: string) {
-    const run = bedrockInstallChain.then(() => call('bedrock_install', { path }))
+  function queueBedrockInstall(path: string, version?: string, channel?: string) {
+    const run = bedrockInstallChain.then(() =>
+      call<string>('bedrock_install', {
+        path,
+        version: version ?? null,
+        channel: channel ?? null,
+      }),
+    )
     bedrockInstallChain = run.catch(() => {})
     return run
   }
 
   /** 按段比较两个基岩版版本号（1.21.114.1 > 1.21.99.2）。 */
-  function compareBedrockVersion(a: string, b: string): number {
-    const pa = a.split('.').map((n) => Number(n) || 0)
-    const pb = b.split('.').map((n) => Number(n) || 0)
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-      const d = (pa[i] ?? 0) - (pb[i] ?? 0)
-      if (d !== 0) return d
-    }
-    return 0
-  }
-
   /**
    * 从安装回读的包全名（`Name_Version_Arch_ResourceId_PublisherId`）取包族名
    * （`Name_PublisherId`）；拿不到时按通道回落到 Minecraft 的两个固定包族。
@@ -886,7 +895,11 @@ export const useAppStore = defineStore('app', () => {
   }
 
   async function runBedrockJob(version: BedrockVersion) {
-    const fileName = `Minecraft-${version.version}-${version.channel}.appx`
+    // GDK 用目录里的完整包标识做文件名，安装时能直接认出包身份；
+    // 旧名称 / 友好名也能由内核按版本参数兜底。
+    const fileName = version.gdk
+      ? `${version.updateId}.msixvc`
+      : `Minecraft-${version.version}-${version.channel}.appx`
     try {
       const info = await call<BedrockDownload>('bedrock_resolve', {
         updateId: version.updateId,
@@ -903,21 +916,25 @@ export const useAppStore = defineStore('app', () => {
           mirrors: info.mirrors ?? [],
         })
         settleDownloadTask(taskId, 'done')
-        // 下载完成后系统安装 appx 还要一段时间：任务继续保持「进行中」并标明正在安装，
+        // 下载完成后解包 / 写进本地版本库还要一段时间：任务继续保持「进行中」并标明正在安装，
         // 不能下载一完就收尾回首页，否则后面「已安装」提示会晚一截才出现。
-        patchDownloadTask(taskId, { detail: '正在安装到系统…' })
-        // 安装回读的包全名留着，用来推断包族名
-        const fullName = (await queueBedrockInstall(path)) as string | null
+        patchDownloadTask(taskId, {
+          detail: version.gdk ? '正在安装 GDK 版本…' : '正在安装到本地版本库…',
+        })
+        const localId = await queueBedrockInstall(path, version.version, version.channel)
         await refreshBedrock()
         // 装完就把这个版本接成一个独立实例：基岩的「实例」= 一份自己的存档目录，
         // 没有实例时版本设置 / 文件夹列表读不到任何路径，看起来就像没装上。
-        const family = packageFamilyFrom(fullName ?? '', version.channel)
-        const existing = bedrockInstances.value.find((i) => i.versionId === family)
+        const installed = bedrockPackages.value.find((p) => p.localId === localId)
+        const family =
+          installed?.packageFamily ?? packageFamilyFrom(version.updateId, version.channel)
+        const existing = bedrockInstances.value.find((i) => i.loaderVersion === localId)
         const inst =
           existing ??
           (await createBedrockInstance(
-            `${version.channel === 'preview' ? '预览版' : '正式版'} ${version.version}`,
+            `${version.channel === 'preview' ? '预览版' : version.channel === 'beta' ? '测试版' : '正式版'} ${version.version}`,
             family,
+            localId,
           ))
         if (inst) {
           await refreshBedrockMount(inst.id)
@@ -959,24 +976,12 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /**
-   * 下载并安装一个基岩版（UWP appx 通道）。
+   * 下载并安装一个基岩版（UWP appx / GDK msixvc 都支持）。
    *
-   * 直链靠商店更新 ID 现取（CDN 签名会过期，不能缓存），下完交给系统包安装器
-   * `Add-AppxPackage`，装完刷新「本机已装」。1.21.120 起的 GDK（MSIXVC）包
-   * 安装许可由 Store 服务端登记，第三方拿直链也装不上——这类版本在下载页
-   * 直接不显示，真点到也只拦一句，不做半截假按钮。
+   * 每个版本都存进本地版本库（`.aelux/bedrock/versions/<版本>-<通道>`），
+   * 因此不同版本可以同时存在；启动时再由内核切换到要玩的那个版本。
    */
   async function installBedrockVersion(version: BedrockVersion) {
-    if (version.gdk) {
-      toast.warning(`${version.version} 是 GDK（MSIXVC）包，无法离线安装`)
-      return
-    }
-    // 同一个包族只能存在一个版本：本机已装更新版本时，这个旧包装不进去，先拦下来说清楚
-    const newer = bedrockPackages.value.find((p) => compareBedrockVersion(p.version, version.version) > 0)
-    if (newer) {
-      toast.warning(`本机已装 ${newer.version}，先卸载它才能装 ${version.version}`)
-      return
-    }
     if (bedrockActive.value.includes(version.version) || bedrockQueued.value.includes(version.version)) {
       return
     }
@@ -984,14 +989,16 @@ export const useAppStore = defineStore('app', () => {
     pumpBedrockQueue()
   }
 
-  /** 基岩版只认微软账户：优先跟随当前选中的账户，切账户后基岩版一起换人。 */
+  /** 基岩版跟随当前账户：微软 / 外置 / 离线账户都能用于启动。 */
   const bedrockAccount = computed<StoredAccount | null>(() => {
     const cur = session.value
-    if (cur && cur.type === 'microsoft') {
-      const hit = accounts.value.find((a) => a.type === 'microsoft' && a.username === cur.username)
+    if (cur) {
+      const hit =
+        accounts.value.find((a) => a.uuid === cur.uuid) ??
+        accounts.value.find((a) => a.username === cur.username)
       if (hit) return hit
     }
-    return accounts.value.find((a) => a.type === 'microsoft') ?? null
+    return accounts.value.find((a) => a.type === 'microsoft') ?? accounts.value[0] ?? null
   })
 
   /* --------------------------------- 联机 --------------------------------- */

@@ -110,6 +110,7 @@ export function buildBedrockSearchPath(params: {
   name: string
   page: number
   pageSize: number
+  gameVersion?: string
 }): string {
   const meta = BEDROCK_CATS.find((c) => c.key === params.cat) ?? BEDROCK_CATS[0]
   const query = new URLSearchParams({
@@ -121,6 +122,7 @@ export function buildBedrockSearchPath(params: {
     sortOrder: 'desc',
   })
   if (params.name.trim()) query.set('searchFilter', params.name.trim())
+  if (params.gameVersion?.trim()) query.set('gameVersion', params.gameVersion.trim())
   return `/mods/search?${query.toString()}`
 }
 
@@ -130,6 +132,7 @@ export async function searchBedrockContent(params: {
   name: string
   page: number
   pageSize: number
+  gameVersion?: string
 }): Promise<{ total: number; projects: BedrockProject[] }> {
   const raw = await call<string>('curseforge_fetch', { path: buildBedrockSearchPath(params) })
   const body = JSON.parse(raw) as { data?: CfMod[]; pagination?: { totalCount?: number } }

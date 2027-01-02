@@ -8,6 +8,8 @@
  *   games/com.mojang/behavior_packs/   行为包
  *   mods/                              .mcmod 解包产物
  * 页面只做「列出来 + 导入 / 删除 / 启停 / 打开目录」，读写全在内核。
+ * 版式对齐 Java 版的实例内容面板：加载用挥镐动画、仅加载/空态撑满剩余高度、
+ * 空态给出「去下载 / 从文件导入 / 打开文件夹」指引。
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
@@ -18,6 +20,7 @@ import { openDialog } from '../lib/dialogs'
 import type { BedrockContentItem, BedrockContentKind } from '../lib/types'
 import AlxIcon from '../components/AlxIcon.vue'
 import AlxSearchBar from '../components/AlxSearchBar.vue'
+import PickLoader from '../components/PickLoader.vue'
 import SettingGroup from '../components/SettingGroup.vue'
 import { formatContentSize, formatModifiedAgo } from './instanceMeta'
 
@@ -71,13 +74,17 @@ const KINDS: Array<{
 ]
 
 const kind = computed<BedrockContentKind>(
-  () => (KINDS.find((k) => k.key === props.tab)?.key ?? 'worlds'),
+  () => KINDS.find((k) => k.key === props.tab)?.key ?? 'worlds',
 )
 const current = computed(() => KINDS.find((k) => k.key === kind.value) ?? KINDS[0])
 
 const instance = computed(() => store.bedrockInstances.find((i) => i.id === props.instanceId))
 
 const items = computed<BedrockContentItem[]>(() => store.bedrockContentOf(props.instanceId, kind.value))
+
+/** 正在读取本地内容清单（首帧即加载态，避免先闪空态再出挥镐动画）。 */
+const loading = ref(true)
+let loadSeq = 0
 
 const query = ref('')
 const rows = computed(() => {
@@ -88,17 +95,25 @@ const rows = computed(() => {
   )
 })
 
-const loading = computed(() => store.bedrockContentLoading)
 const importing = ref(false)
 
-/** 读四类内容（数量徽标要一起显示，顺带把当前分段刷好）。 */
-async function loadAll() {
+/** 读四类内容（数量徽标要一起显示，顺带把当前分段刷好）；读完淡入列表。 */
+async function loadAll(opts: { minMs?: number } = {}) {
   if (!props.instanceId) return
-  // 直接打开这个地址时 store 里还没有实例清单，先补一次再读内容
-  if (!store.bedrockInstances.some((i) => i.id === props.instanceId)) {
-    await store.refreshBedrockInstances()
+  const seq = ++loadSeq
+  const started = performance.now()
+  loading.value = true
+  try {
+    // 直接打开这个地址时 store 里还没有实例清单，先补一次再读内容
+    if (!store.bedrockInstances.some((i) => i.id === props.instanceId)) {
+      await store.refreshBedrockInstances()
+    }
+    await store.refreshBedrockContentAll(props.instanceId)
+  } finally {
+    const remain = (opts.minMs ?? 0) - (performance.now() - started)
+    if (remain > 0) await new Promise((resolve) => setTimeout(resolve, remain))
+    if (seq === loadSeq) loading.value = false
   }
-  await store.refreshBedrockContentAll(props.instanceId)
 }
 
 /** 这一类内容在下载页对应的分类（模组没有线上分类，就不给下载入口）。 */
@@ -113,14 +128,21 @@ function goDownload() {
   if (downloadCat.value) void store.routerPush(`/download/${downloadCat.value}`)
 }
 
-onMounted(loadAll)
+onMounted(() => void loadAll({ minMs: 420 }))
+
+watch(
+  () => props.tab,
+  () => {
+    query.value = ''
+  },
+)
 
 watch(
   () => props.instanceId,
   async (id) => {
     query.value = ''
     if (!id) return
-    await loadAll()
+    await loadAll({ minMs: 420 })
   },
 )
 
@@ -218,88 +240,118 @@ function subText(item: BedrockContentItem): string {
 
       <!-- 内容列表：标题就是当前这一类，右侧是条数 -->
       <SettingGroup
-        class="mod-list-group"
+        class="panel-fill-group mod-list-group"
+        :class="{ 'is-stateful': loading || rows.length === 0 }"
         :title="t(current.label)"
         :collapsible="false"
         :extra="t('bc.itemCount', { n: rows.length })"
       >
-        <div v-if="rows.length === 0" class="empty-state">
-          <AlxIcon :name="current.icon" :size="32" />
-          <span>{{ loading ? t('bc.reading') : t(current.empty) }}</span>
-        </div>
-
-        <template v-else>
-          <article
-            v-for="item in rows"
-            :key="item.dirName"
-            class="resource-item mod-row"
-            :class="{ 'mod-disabled': item.kind === 'mods' && !item.enabled }"
-          >
-            <div class="resource-item-icon">
-              <img
-                v-if="item.icon"
-                class="resource-item-img"
-                :src="item.icon"
-                alt=""
-                aria-hidden="true"
-                draggable="false"
-              />
-              <AlxIcon v-else :name="current.icon" :size="26" />
-            </div>
-
-            <div class="resource-item-main">
-              <span class="resource-item-title">
-                <span class="resource-title-primary">{{ item.name }}</span>
-              </span>
-              <div v-if="subText(item)" class="resource-item-sub">
-                <span class="resource-item-desc">{{ subText(item) }}</span>
+        <Transition name="panel-swap" mode="out-in">
+          <PickLoader
+            v-if="loading"
+            key="loading"
+            class="panel-state"
+            :text="t('bc.reading')"
+            :size="56"
+          />
+          <div v-else-if="rows.length === 0" key="empty" class="panel-state empty-state">
+            <template v-if="items.length === 0">
+              <AlxIcon :name="current.icon" :size="32" />
+              <div class="panel-empty-title">{{ t(current.empty) }}</div>
+              <div class="panel-empty-desc">
+                {{ downloadCat ? t('bc.emptyGuideOnline') : t('bc.emptyGuideLocal') }}
               </div>
-              <div class="resource-item-meta">
-                <span class="resource-meta-item">
-                  <AlxIcon name="clock" :size="12" />{{ formatModifiedAgo(item.modifiedSecs) }}
+              <div class="panel-empty-actions">
+                <button v-if="downloadCat" type="button" class="btn-download" @click="goDownload">
+                  {{ t('bc.downloadContent') }}
+                </button>
+                <button type="button" class="btn-sub" :disabled="importing" @click="importFiles">
+                  {{ t('bc.importFromFile') }}
+                </button>
+                <button type="button" class="btn-sub" @click="openDir(kind)">{{ t('bc.openFolder') }}</button>
+              </div>
+            </template>
+            <template v-else>
+              <AlxIcon name="search" :size="32" />
+              <div class="panel-empty-title">{{ t('bc.noMatch') }}</div>
+              <div class="panel-empty-actions">
+                <button type="button" class="btn-sub" @click="query = ''">{{ t('bc.clearSearch') }}</button>
+              </div>
+            </template>
+          </div>
+          <div v-else key="list" class="panel-list mod-list-body">
+            <article
+              v-for="item in rows"
+              :key="item.dirName"
+              class="resource-item mod-row"
+              :class="{ 'mod-disabled': item.kind === 'mods' && !item.enabled }"
+            >
+              <div class="resource-item-icon">
+                <img
+                  v-if="item.icon"
+                  class="resource-item-img"
+                  :src="item.icon"
+                  alt=""
+                  aria-hidden="true"
+                  draggable="false"
+                />
+                <AlxIcon v-else :name="current.icon" :size="26" />
+              </div>
+
+              <div class="resource-item-main">
+                <span class="resource-item-title">
+                  <span class="resource-title-primary">{{ item.name }}</span>
                 </span>
-                <span class="resource-meta-item">
-                  <AlxIcon name="download" :size="12" />{{ formatContentSize(item.sizeBytes) }}
-                </span>
-                <span
-                  v-if="item.kind === 'mods' && !item.enabled"
-                  class="resource-meta-item mod-disabled-tag"
+                <div v-if="subText(item)" class="resource-item-sub">
+                  <span class="resource-item-desc">{{ subText(item) }}</span>
+                </div>
+                <div class="resource-item-meta">
+                  <span class="resource-meta-item">
+                    <AlxIcon name="clock" :size="12" />{{ formatModifiedAgo(item.modifiedSecs) }}
+                  </span>
+                  <span class="resource-meta-item">
+                    <AlxIcon name="download" :size="12" />{{ formatContentSize(item.sizeBytes) }}
+                  </span>
+                  <span
+                    v-if="item.kind === 'mods' && !item.enabled"
+                    class="resource-meta-item mod-disabled-tag"
+                  >
+                    {{ t('bc.disabled') }}
+                  </span>
+                </div>
+              </div>
+
+              <!-- 行末操作：hover 淡入，与 Java 版模组行同一套图标 -->
+              <div class="mod-row-actions">
+                <button
+                  v-if="item.kind === 'mods'"
+                  type="button"
+                  class="icon-btn"
+                  :title="item.enabled ? t('bc.disableHint') : t('bc.enableHint')"
+                  @click.stop="toggleEnabled(item)"
                 >
-                  {{ t('bc.disabled') }}
-                </span>
+                  <AlxIcon :name="item.enabled ? 'minus' : 'check'" :size="16" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn"
+                  :title="t('bc.openLocation')"
+                  @click.stop="openDir(kind)"
+                >
+                  <AlxIcon name="folder" :size="16" />
+                </button>
+                <button
+                  type="button"
+                  class="icon-btn mod-remove"
+                  :title="t('bc.delete')"
+                  @click.stop="remove(item)"
+                >
+                  <AlxIcon name="trash" :size="16" />
+                </button>
               </div>
-            </div>
-
-            <!-- 行末操作：hover 淡入，与 Java 版模组行同一套图标 -->
-            <div class="mod-row-actions">
-              <button
-                v-if="item.kind === 'mods'"
-                type="button"
-                class="icon-btn"
-                :title="item.enabled ? t('bc.disableHint') : t('bc.enableHint')"
-                @click.stop="toggleEnabled(item)"
-              >
-                <AlxIcon :name="item.enabled ? 'minus' : 'check'" :size="16" />
-              </button>
-              <button
-                type="button"
-                class="icon-btn"
-                :title="t('bc.openLocation')"
-                @click.stop="openDir(kind)"
-              >
-                <AlxIcon name="folder" :size="16" />
-              </button>
-              <button
-                type="button"
-                class="icon-btn mod-remove"
-                :title="t('bc.delete')"
-                @click.stop="remove(item)"
-              >
-                <AlxIcon name="trash" :size="16" />
-              </button>
-            </div>
-          </article>
-        </template>
+            </article>
+          </div>
+        </Transition>
       </SettingGroup>
     </template>
   </div>

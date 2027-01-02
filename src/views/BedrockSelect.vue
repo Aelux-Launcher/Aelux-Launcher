@@ -23,19 +23,24 @@ import type { BedrockPackage, GameInstance } from '../lib/bindings'
 
 const store = useAppStore()
 
-/** 通道名（正式 / 预览）。 */
+/** 通道名（正式 / Beta / 预览）。 */
 function channelLabel(channel: string): string {
+  if (channel === 'beta') return t('bc.channelBeta')
   return channel === 'preview' ? t('bc.channelPreview') : t('bc.channelRelease')
 }
 
 /** 当前选中的实例 id（写进界面偏好，和启动页共用同一份）。 */
 const activeInstanceId = computed(() => readExtras(store.settings).bedrockInstanceId)
 
-/** 当前选中的本机包族名（选「本机版本」时才有值）。 */
-const activePackageFamily = computed(() => {
+/** 当前选中的本机版本键（新值存 pkg.id，兼容旧包族名）。 */
+const activePackageId = computed(() => {
   const extras = readExtras(store.settings)
   if (extras.bedrockInstanceId) return ''
-  return extras.bedrockInstance || sortedPackages.value[0]?.packageFamily || ''
+  const picked = extras.bedrockInstance
+  const hit =
+    sortedPackages.value.find((p) => p.id === picked) ??
+    sortedPackages.value.find((p) => p.packageFamily === picked)
+  return hit?.id ?? sortedPackages.value[0]?.id ?? ''
 })
 
 /** 本机包按版本号逐段降序（1.21.114.1 > 1.21.99.2）。 */
@@ -83,9 +88,14 @@ function instanceDesc(inst: GameInstance): string {
   return [head, state].join(' · ')
 }
 
-/** 本机版本行副文本：`GDK · 共用存档`（通道与版本号已在标题里）。 */
+/** 本机版本行副文本：来源（本地版本库 / 系统外部）+ 共用存档提示。 */
 function packageDesc(pkg: BedrockPackage): string {
-  return [pkg.gdk ? 'GDK' : 'UWP', t('bc.sharedSave')].join(' · ')
+  const source = pkg.managed
+    ? pkg.registered
+      ? '本地版本库 · 当前已注册'
+      : '本地版本库 · 启动时切换'
+    : '系统已装'
+  return [pkg.gdk ? 'GDK' : 'UWP', source, t('bc.sharedSave')].join(' · ')
 }
 
 /* ------------------------------ 选中 ------------------------------ */
@@ -107,18 +117,18 @@ async function chooseInstance(id: string) {
 }
 
 /** 选中一个本机版本：清掉实例选择，用系统共用存档启动。 */
-async function choosePackage(packageFamily: string) {
-  await saveExtras({ bedrockInstance: packageFamily, bedrockInstanceId: '' })
+async function choosePackage(pkg: BedrockPackage) {
+  await saveExtras({ bedrockInstance: pkg.id, bedrockInstanceId: '' })
   store.setView('home')
 }
 
 /* ------------------------------ 行尾操作 ------------------------------ */
 
-/** 用这个本机版本建一个实例（名字默认「正式版 1.26.7101.0」）。
+/** 用这个本机版本建一个实例（名字默认「正式版 1.26.71.1」）。
  *  建完列表里立刻多一行并选中它，不再额外弹「已创建」——结果本来就看得见。 */
 async function createInstanceFrom(pkg: BedrockPackage) {
   const name = `${channelLabel(pkg.channel)} ${pkg.version}`
-  const inst = await store.createBedrockInstance(name, pkg.packageFamily)
+  const inst = await store.createBedrockInstance(name, pkg.packageFamily, pkg.localId || undefined)
   if (!inst) return
   await saveExtras({ bedrockInstanceId: inst.id, bedrockInstance: '' })
   void store.refreshBedrockMount(inst.id)
@@ -254,10 +264,10 @@ onMounted(() => {
           <div class="version-group-inner" :inert="!isGroupOpen(g.key)">
             <div
               v-for="pkg in sortedPackages"
-              :key="pkg.packageFamily"
+              :key="pkg.id"
               class="list-item list-clickable"
               :title="pkg.installLocation"
-              @click="choosePackage(pkg.packageFamily)"
+              @click="choosePackage(pkg)"
             >
               <div class="item-left">
                 <div class="item-icon">
@@ -266,7 +276,7 @@ onMounted(() => {
                 <div class="item-info">
                   <div class="item-title">
                     {{ channelLabel(pkg.channel) }} {{ pkg.version }}
-                    <span v-if="activePackageFamily === pkg.packageFamily" class="run-badge">
+                    <span v-if="activePackageId === pkg.id" class="run-badge">
                       {{ t('bc.inUse') }}
                     </span>
                   </div>
