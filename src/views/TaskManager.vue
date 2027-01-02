@@ -95,10 +95,6 @@ const speed = computed(() => store.downloadSpeed)
 /** 速度文案（没有流量时显示占位符）。 */
 const speedLabel = computed(() => (speed.value > 0 ? `${human(speed.value)}/s` : '—'))
 
-/** 并发：内核上报的这一轮真正同时在跑的文件数（0 表示还没开跑）。 */
-const concurrencyLabel = computed(() =>
-  store.parallelWindow > 0 ? `${store.parallelWindow} 个文件` : '—',
-)
 
 /**
  * 组行右侧提示：在下的文件名，或「本地已有 N 个」。
@@ -163,10 +159,7 @@ function clearQueue() {
           <div class="task-stat-label">下载速度</div>
           <div class="task-stat-value">{{ speedLabel }}</div>
         </div>
-        <div class="task-stat">
-          <div class="task-stat-label">并发</div>
-          <div class="task-stat-value">{{ concurrencyLabel }}</div>
-        </div>
+
         <div class="task-stat">
           <div class="task-stat-label">剩余文件</div>
           <div class="task-stat-value">{{ remainingFiles }}</div>

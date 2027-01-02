@@ -165,17 +165,14 @@ async function offlineLogin() {
   }
 }
 
-/** 没有游戏版本时所有入口（主按钮 / 实例选择 / 版本设置）统一落到下载页，不再弹提示。 */
+/** 主按钮 / 版本设置在没有游戏版本时落到下载页（这两处必须有实例才有意义）。 */
 function goDownload() {
   store.setNav('download', 'original')
   store.setView('download')
 }
 
+/** 实例选择页没有实例时也照常打开：页面里有导入整合包 / 添加已有文件夹入口。 */
 function openSelect() {
-  if (!selected.value) {
-    goDownload()
-    return
-  }
   store.openSubPage({ kind: 'select' })
 }
 
@@ -308,16 +305,34 @@ const runningCount = computed(() => {
 const stopTarget = computed(() => {
   const id = store.selectedInstance?.id
   if (!id) return null
-  if (launching.value) return id
+  if (launching.value || launchPanelForSelected.value) return id
   return runningCount.value > 0 ? id : null
 })
 
+/**
+ * 启动进度面板是否正显示当前实例（含「启动完成」后停留收尾的约 2 秒）。
+ * 底部动作行要和右栏内容同步切换：面板还在显示「结束启动」，行里就只能是它；
+ * 不能面板还盖着「启动完成」，底下已经先蹦出实例选择 / 版本设置 / 结束游戏三个按钮。
+ */
+const launchPanelForSelected = computed(() => {
+  const id = selected.value?.id
+  if (!id) return false
+  const state = store.launchStateOf(id)
+  return !!state && !state.error
+})
+
 /** 是不是「启动中」那种结束（文案区分：结束启动 / 结束游戏）。 */
-const stopIsLaunch = computed(() => launching.value)
+const stopIsLaunch = computed(() => launching.value || launchPanelForSelected.value)
 
 async function handleStopGame() {
   const id = stopTarget.value
   if (!id) return
+  // 「启动完成」收尾停留期间点它只是收起面板：进程已经拉起，不能误杀
+  const state = store.launchStateOf(id)
+  if (state?.done && !state.error) {
+    store.dismissLaunch(id)
+    return
+  }
   await store.stopInstance(id)
 }
 
