@@ -133,8 +133,8 @@ Rust `emit` 返回 `Ok`、JS `listen` 也 resolve，但回调不会触发；也�
 1. **内核仓库（Aelux-Core，私有）**：打一次 tag 发布内核
    ```bash
    cd Aelux-Core
-   git tag v0.1.8
-   git push origin v0.1.8        # 触发 core CI → 三平台编译 cdylib + manifest.json → 传到 core 的 Release
+   git tag v0.1.9
+   git push origin v0.1.9        # 触发 core CI → 三平台编译 cdylib + manifest.json → 传到 core 的 Release
    ```
    > 必须按「**内核 → 更新分发镜像 → 启动器**」的顺序发版：先让内核 Release 产出
    > cdylib 与 `manifest.json`，再把启动器 secret `CORE_MANIFEST_URL` 指向新内核 tag 的
@@ -142,7 +142,7 @@ Rust `emit` 返回 `Ok`、JS `listen` 也 resolve，但回调不会触发；也�
 2. **launcher 仓库** 配置以下 Secrets（Settings → Secrets and variables → Actions）：
    | Secret | 值 | 用途 |
    | --- | --- | --- |
-   | `CORE_MANIFEST_URL` | `https://github.com/Aelux-Launcher/Aelux-Core/releases/download/v0.1.8/manifest.json` | 打包时拉内核 dll 清单（**发布必需**） |
+   | `CORE_MANIFEST_URL` | `https://github.com/Aelux-Launcher/Aelux-Core/releases/download/v0.1.9/manifest.json` | 打包时拉内核 dll 清单（**发布必需**） |
    | `CORE_DOWNLOAD_TOKEN` | 对内核仓库有 Contents 只读权限的 fine-grained PAT | 私有 Release 资产下载鉴权（**发布必需**） |
    | `CORE_ACCESS_TOKEN` + `CORE_REPO` | 同一 token + `Aelux-Launcher/Aelux-Core` | CI 里拉源码做 dev-path 编译检查（**CI 必需**） |
 
