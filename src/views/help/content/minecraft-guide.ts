@@ -11,7 +11,7 @@ export const minecraftGuideBlocks: HelpBlock[] = [
     kind: 'steps',
     items: [
       '进入「下载 → 原版」，展开正式版或快照版分组。',
-      '点开需要的版本（例如 1.21.4），右侧可以选择加载器：原版、Fabric、Forge、NeoForge、Quilt。',
+      '点开需要的版本（例如 1.21.4），右侧可以选择加载器：原版、Fabric、Forge、NeoForge、Quilt、OptiFine（同一版本只能选一种加载器）。',
       '点底部「开始下载」，任务会出现在「更多 → 日志」旁的下载任务里，可以随时暂停或取消。',
     ],
   },

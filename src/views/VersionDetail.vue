@@ -11,6 +11,7 @@ import { useAppStore } from '../stores/app'
 import { toast } from '../lib/toast'
 import { call } from '../lib/bridge'
 import AlxIcon from '../components/AlxIcon.vue'
+import PickLoader from '../components/PickLoader.vue'
 import { loaderIconUrl } from '../lib/loaderIcons'
 import { versionIconKey, versionRowIcon } from '../lib/versionIcons'
 
@@ -32,12 +33,13 @@ const heroIcon = computed(() => {
   return (loader && loaderIconUrl(loader)) || versionIconSrc.value
 })
 
-/** 可选的加载器（与内核安装器白名单一致：OptiFine 尚未接入自动安装，不在此列出）。 */
+/** 可选的加载器（与内核安装器白名单一致：Forge / NeoForge / Fabric / Quilt / OptiFine 互斥）。 */
 const LOADERS = [
   { key: 'forge', name: 'Forge', icon: 'forge', img: loaderIconUrl('forge') },
   { key: 'neoforge', name: 'NeoForge', icon: 'neoforge', img: loaderIconUrl('neoforge') },
   { key: 'fabric', name: 'Fabric', icon: 'fabric', img: loaderIconUrl('fabric') },
   { key: 'quilt', name: 'Quilt', icon: 'quilt', img: loaderIconUrl('quilt') },
+  { key: 'optifine', name: 'OptiFine', icon: 'optifine', img: loaderIconUrl('optifine') },
 ] as const
 
 type LoaderKey = (typeof LOADERS)[number]['key']
@@ -50,7 +52,9 @@ const modApiSelection = ref<Partial<Record<'fabric' | 'quilt', string>>>({})
 const expandedModApi = ref(new Set<string>())
 
 const primarySelection = computed(() =>
-  (['forge', 'neoforge', 'fabric', 'quilt'] as LoaderKey[]).find((key) => selectedVersions.value[key]),
+  (['forge', 'neoforge', 'fabric', 'quilt', 'optifine'] as LoaderKey[]).find(
+    (key) => selectedVersions.value[key],
+  ),
 )
 
 /** 加载器显示名（包名后缀用正式写法）。 */
@@ -59,17 +63,22 @@ const LOADER_NAMES: Record<LoaderKey, string> = {
   neoforge: 'NeoForge',
   fabric: 'Fabric',
   quilt: 'Quilt',
+  optifine: 'OptiFine',
 }
 
 /**
  * 包名 = 版本号-加载器_加载器版本（如 `1.21.4-Forge_54.1.17`，Fabric 为 `26.3-Fabric_0.20.1`）。
  * 未选加载器时就是纯版本号；该名字同时作为实例 / 文件夹名。
+ * OptiFine 预览版显示名里的空格换成下划线（避免文件夹名带空格）。
  */
 const packageName = computed(() => {
   const parts: string[] = [props.versionId]
   const primary = primarySelection.value
   const primaryVersion = primary ? selectedVersions.value[primary] : undefined
-  if (primary && primaryVersion) parts.push(`${LOADER_NAMES[primary]}_${primaryVersion}`)
+  if (primary && primaryVersion) {
+    const safeVersion = primary === 'optifine' ? primaryVersion.replace(/\s+/g, '_') : primaryVersion
+    parts.push(`${LOADER_NAMES[primary]}_${safeVersion}`)
+  }
   return parts.join('-')
 })
 
@@ -105,12 +114,12 @@ function loaderHint(key: LoaderKey): string {
   return '可以添加'
 }
 
-/** 点击版本行即完成选择；Forge / NeoForge / Fabric / Quilt 互斥。 */
+/** 点击版本行即完成选择；各加载器互斥（同一实例只能选一种加载器）。 */
 function selectLoaderVersion(loader: LoaderKey, version: string) {
   if (isUnavailable(loader)) return
   const next = { ...selectedVersions.value, [loader]: version }
-  for (const primary of ['forge', 'neoforge', 'fabric', 'quilt'] as LoaderKey[]) {
-    if (primary !== loader) delete next[primary]
+  for (const other of ['forge', 'neoforge', 'fabric', 'quilt', 'optifine'] as LoaderKey[]) {
+    if (other !== loader) delete next[other]
   }
   // 切换主加载器时，前置 API 选择随旧加载器一起清空
   modApiSelection.value = {}
@@ -210,6 +219,7 @@ function openLoaderChangelog(loader: LoaderKey) {
     neoforge: 'https://neoforged.net/',
     fabric: 'https://fabricmc.net/develop/',
     quilt: 'https://quiltmc.org/',
+    optifine: 'https://optifine.net/changelog',
   }
   void call('open_external', { url: urls[loader] }).catch(() => toast.error('无法打开更新日志'))
 }
@@ -305,7 +315,7 @@ function startDownload() {
           </button>
           <div class="loader-expand">
             <div class="loader-expand-inner" :inert="!expandedLoaders.has(l.key)">
-              <div v-if="loaderState(l.key)?.loading" class="loading-hint">正在获取版本列表…</div>
+              <PickLoader v-if="loaderState(l.key)?.loading" compact text="正在获取版本列表…" :size="30" />
               <div v-else-if="loaderState(l.key)?.error" class="loader-expand-empty">
                 加载失败：{{ loaderState(l.key)?.error }}
               </div>
@@ -361,7 +371,7 @@ function startDownload() {
           </button>
           <div class="loader-expand">
             <div class="loader-expand-inner" :inert="!expandedModApi.has(l.key)">
-              <div v-if="modApiState(l.key)?.loading" class="loading-hint">正在获取版本列表…</div>
+              <PickLoader v-if="modApiState(l.key)?.loading" compact text="正在获取版本列表…" :size="30" />
               <div v-else-if="modApiState(l.key)?.error" class="loader-expand-empty">
                 加载失败：{{ modApiState(l.key)?.error }}
               </div>

@@ -8,8 +8,7 @@
  *   · 更换 = 安装新加载器并回写实例元数据
  *   · 卸载 = 切回 vanilla（保留游戏本体）
  *
- * 只列内核安装器真正支持的加载器（Minecraft / Forge / NeoForge / Fabric / Quilt）；
- * OptiFine 内核尚未接入安装流程，不再列出，避免「选了却装成原版」的假成功。
+ * 只列内核安装器真正支持的加载器（Minecraft / Forge / NeoForge / Fabric / Quilt / OptiFine）。
  */
 import { computed, ref } from 'vue'
 import { toast } from '../../lib/toast'
@@ -19,6 +18,7 @@ import type { GameInstance } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
 import AlxModal from '../../components/AlxModal.vue'
 import AlxSelect from '../../components/AlxSelect.vue'
+import PickLoader from '../../components/PickLoader.vue'
 import { loaderIconUrl } from '../../lib/loaderIcons'
 
 const props = defineProps<{ instance: GameInstance }>()
@@ -39,6 +39,7 @@ const LOADERS: LoaderEntry[] = [
   { key: 'neoforge', label: 'NeoForge', icon: 'neoforge' },
   { key: 'fabric', label: 'Fabric', icon: 'fabric' },
   { key: 'quilt', label: 'Quilt', icon: 'quilt' },
+  { key: 'optifine', label: 'OptiFine', icon: 'optifine' },
 ]
 
 /** 当前实例使用的加载器（空 / vanilla 视为原版）。 */
@@ -404,8 +405,7 @@ async function uninstallLoader(row: LoaderEntry) {
 
       <!-- 拉取版本列表 -->
       <div v-if="picker.loading" class="loader-picker-status">
-        <AlxIcon name="refresh" :size="15" class="spinning" />
-        <span>正在获取版本列表…</span>
+        <PickLoader compact text="正在获取版本列表…" :size="32" />
       </div>
 
       <!-- 拉取失败 / 没有可用版本：给出原因 + 重试兜底 -->
