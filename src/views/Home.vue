@@ -9,7 +9,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import { toast } from '../lib/toast'
-import { promptDialog, confirmDialog, alertDialog } from '../lib/dialog'
+import { promptDialog, confirmDialog } from '../lib/dialog'
 import { call } from '../lib/bridge'
 import AlxIcon from '../components/AlxIcon.vue'
 import AccountAvatar from '../components/AccountAvatar.vue'
@@ -205,6 +205,13 @@ const LAUNCH_STAGES = [
   { stage: 'classpath', label: '组装启动参数' },
   { stage: 'spawn', label: '启动游戏进程' },
   { stage: 'window', label: '等待游戏窗口出现' },
+  // 基岩版阶段（内核 LaunchProgress 事件）
+  { stage: 'backup', label: '备份存档' },
+  { stage: 'deploy', label: '部署游戏文件' },
+  { stage: 'restore', label: '恢复存档' },
+  { stage: 'mount', label: '挂载实例数据' },
+  { stage: 'launch', label: '启动游戏进程' },
+  { stage: 'done', label: '启动完成' },
 ] as const
 
 const launch = computed(() => store.launchProgress)
@@ -240,8 +247,21 @@ const launchIndeterminate = computed(() => {
 })
 
 const launchTargetName = computed(() => {
-  const id = launch.value?.instanceId
-  return store.instances.find((i) => i.id === id)?.name ?? id ?? ''
+  const state = launch.value
+  const id = state?.instanceId
+  if (state?.name) return state.name
+  return (
+    store.instances.find((i) => i.id === id)?.name ??
+    store.bedrockInstances.find((i) => i.id === id)?.name ??
+    id ??
+    ''
+  )
+})
+
+/** 启动面板里的登录方式：基岩版游戏内身份由系统 Xbox 账户决定（启动器离线账户不改变它）。 */
+const launchLoginLabel = computed(() => {
+  if (launch.value?.kind === 'bedrock' || store.platform === 'bedrock') return '系统 Xbox 账户'
+  return modeLabel.value
 })
 
 /** 「当前步骤」文案：优先阶段名，未知阶段回退内核消息。 */
@@ -257,23 +277,19 @@ const launchTitle = computed(() =>
   launch.value?.done && !launch.value?.error ? '启动完成' : '正在启动游戏',
 )
 
-/** 启动失败 → 弹窗展示原因（只有「关闭」按钮）；关闭后回到常规启动页。
+/** 启动失败 → 完整错误弹窗（带复制错误 / 打开日志文件夹）；关闭后回到常规启动页。
  *  多开时面板可能正显示别的实例，所以收起按出错的那个实例发，不能用「当前选中实例」。 */
-const handledLaunchError = ref('')
 watch(
-  () => launch.value,
-  async (state) => {
-    const err = state?.error
+  () => launch.value?.error ?? '',
+  (err) => {
+    const state = launch.value
     if (!state || !err) return
     const id = state.instanceId
-    const key = `${id}::${err}`
-    if (handledLaunchError.value === key) return
-    handledLaunchError.value = key
-    const name = store.instances.find((i) => i.id === id)?.name
-    await alertDialog({
-      title: name ? `「${name}」启动失败` : '启动失败',
-      message: err,
-    })
+    const name =
+      state.name ??
+      store.instances.find((i) => i.id === id)?.name ??
+      store.bedrockInstances.find((i) => i.id === id)?.name
+    store.showErrorDialog(name ? `「${name}」启动失败` : '启动失败', err)
     store.dismissLaunch(id)
   },
 )
@@ -458,6 +474,22 @@ async function launchOtherBedrock(pkg: BedrockPackage) {
   void store.launchBedrock(pkg, !!pkg.managed && !pkg.registered)
 }
 
+/** 基岩版启动面板（挥镐动画）是否正显示：底部动作行与 Java 版统一，只留「结束启动」。 */
+const bedrockLaunchPanel = computed(() => {
+  const s = launch.value
+  return !!s && s.kind === 'bedrock' && !s.error
+})
+
+function handleBedrockStopLaunch() {
+  const s = launch.value
+  if (!s) return
+  if (s.done) {
+    store.dismissLaunch(s.instanceId)
+    return
+  }
+  store.cancelBedrockLaunch(s.instanceId)
+}
+
 /* 基岩版的「实例选择 / 版本设置」都是独立页面（与 Java 版同一套页面级版式），
  * 两个入口只负责进页面，选哪个版本由页面里点选后才写回界面偏好。 */
 function openBedrockPick() {
@@ -531,7 +563,16 @@ watch(
             </div>
             <div class="launch-info-row">
               <span class="k">登录方式</span>
-              <span class="v">{{ modeLabel }}</span>
+              <span
+                class="v"
+                :title="
+                  launch?.kind === 'bedrock' || store.platform === 'bedrock'
+                    ? '基岩版由 Windows / Xbox 应用中的账户登录游戏，启动器的离线账户不改变游戏内身份'
+                    : undefined
+                "
+              >
+                {{ launchLoginLabel }}
+              </span>
             </div>
             <div class="launch-info-row">
               <span class="k">启动进度</span>
@@ -546,7 +587,18 @@ watch(
       <section v-else-if="store.platform === 'bedrock'" class="launch-side-normal">
         <!-- 登录方式：仅展示已登录时的当前方式；未登录不显示文字，但保留行高 -->
         <div class="login-modes static">
-          <button v-if="store.bedrockAccount" type="button" class="active">{{ bedrockAccountLabel }}</button>
+          <button
+            v-if="store.bedrockAccount"
+            type="button"
+            class="active"
+            :title="
+              store.bedrockAccount.type === 'offline'
+                ? '基岩版游戏内身份由系统 Xbox 账户决定，离线账户不改变游戏内账号'
+                : undefined
+            "
+          >
+            {{ bedrockAccountLabel }}
+          </button>
         </div>
 
         <!-- 档案区：与 Java 侧共用账户，80px 头像同一位置 -->
@@ -562,7 +614,13 @@ watch(
           </div>
           <div v-if="store.bedrockAccount">
             <div class="player-name">{{ store.bedrockAccount.username }}</div>
-            <div class="player-sub">基岩版</div>
+            <div class="player-sub">
+              {{
+                store.bedrockAccount.type === 'offline'
+                  ? '基岩版 · 游戏内使用系统 Xbox 账户'
+                  : '基岩版'
+              }}
+            </div>
           </div>
           <!-- 未登录时不留一块纯空白：给一行能点的入口，点了去账户页登录 -->
           <button v-else type="button" class="profile-login" @click="openAccounts">添加账户</button>
@@ -704,11 +762,22 @@ watch(
 
       <!-- 底部动作行（两个平台同一套逻辑）：
            Java：启动中 → 只有「结束启动」；已运行 → 实例选择 + 版本设置 + 结束游戏图标；
-           基岩版：实例选择（本机已装的商店包）+ 版本设置，结束进程走系统那边，这里不给假开关。 -->
+           基岩版：启动面板显示时同样只留「结束启动」，平时是实例选择 / 版本设置。 -->
       <div class="launch-actions">
         <template v-if="store.platform === 'bedrock'">
-          <button type="button" class="btn-sub" @click="openBedrockPick">实例选择</button>
-          <button type="button" class="btn-sub" @click="openBedrockSetup">版本设置</button>
+          <button
+            v-if="bedrockLaunchPanel"
+            type="button"
+            class="btn-sub btn-stop is-wide"
+            @click="handleBedrockStopLaunch"
+          >
+            <AlxIcon name="power" :size="14" />
+            <span>结束启动</span>
+          </button>
+          <template v-else>
+            <button type="button" class="btn-sub" @click="openBedrockPick">实例选择</button>
+            <button type="button" class="btn-sub" @click="openBedrockSetup">版本设置</button>
+          </template>
         </template>
         <button
           v-else-if="stopIsLaunch"

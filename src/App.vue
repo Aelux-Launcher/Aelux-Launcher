@@ -423,6 +423,8 @@ async function maybeShowPiracyHint() {
   if (!isTauri) return
   const count = Number(await readKv(PIRACY_COUNT_KEY) || '0') + 1
   await writeKv(PIRACY_COUNT_KEY, String(count))
+  // 已登录微软账户（正版会话）时不提示；退出登录后恢复随机提示
+  if (store.session?.type === 'microsoft') return
   if (count < PIRACY_MIN_LAUNCHES) return
   const last = Number(await readKv(PIRACY_SHOWN_KEY) || '0')
   if (count - last < PIRACY_GAP) return
@@ -433,6 +435,14 @@ async function maybeShowPiracyHint() {
   if (document.querySelector('.alx-modal-mask, .alx-mask, .alx-modal') != null) return
   piracyHintOpen.value = true
 }
+
+// 登录微软账户后立刻收起正在显示的支持正版提示
+watch(
+  () => store.session?.type,
+  (type) => {
+    if (type === 'microsoft' && piracyHintOpen.value) piracyHintOpen.value = false
+  },
+)
 
 /** 记下「这次已经提示过」，再关弹窗。 */
 async function closePiracyHint() {
@@ -488,6 +498,29 @@ async function openCrashFolder() {
     await call('open_folder_in_explorer', { path: dir })
   } catch (e) {
     toast.error(`打开失败：${(e as Error).message}`)
+  }
+}
+
+/** 复制通用错误弹窗里的完整错误信息。 */
+async function copyErrorDialog() {
+  const d = store.errorDialog
+  if (!d) return
+  try {
+    await copyText(d.message)
+    toast.success('错误信息已复制到剪贴板')
+  } catch {
+    toast.error('复制失败，请手动选择文本复制')
+  }
+}
+
+/** 打开启动器日志目录（.aelux/logs）。 */
+async function openLogsFolder() {
+  try {
+    const dataDir = await call<string>('get_data_dir')
+    const dir = `${dataDir.replace(/[\\/]+$/, '')}/logs`
+    await call('open_folder_in_explorer', { path: dir })
+  } catch (e) {
+    toast.error(`打开日志文件夹失败：${(e as Error).message}`)
   }
 }
 </script>
@@ -595,17 +628,11 @@ async function openCrashFolder() {
       </template>
     </AlxModal>
 
-    <!-- 支持正版提示（启动次数 + 随机触发，不是每次启动都弹） -->
-    <AlxModal :open="piracyHintOpen" title="支持正版，联机不折腾" @close="closePiracyHint()">
+    <!-- 支持正版提示（未登录微软账户时，启动次数 + 随机触发；文案精简） -->
+    <AlxModal :open="piracyHintOpen" title="支持正版" @close="closePiracyHint()">
       <div class="announce-body">
-        <p class="announce-p">
-          现在用的是正版账号吗？正版账号才能进正版验证服务器，皮肤和名字在联机时也能正常显示。
-        </p>
-        <ul class="announce-list">
-          <li>正版账号可以直连正版验证服务器，不用外置登录或改 hosts</li>
-          <li>买一份正版，等于支持这个游戏继续更新下去</li>
-        </ul>
-        <p class="announce-p">已经在用正版的话点「下次一定」就好，这条提示不会频繁出现。</p>
+        <p class="announce-p">正版账号可进正版验证服，皮肤和名字也能正常显示。</p>
+        <p class="announce-p">觉得好用的话，欢迎支持一下正版。</p>
       </div>
       <template #actions>
         <button type="button" class="btn-sub" @click="closePiracyHint()">下次一定</button>
@@ -645,6 +672,29 @@ async function openCrashFolder() {
       </template>
     </AlxModal>
 
+    <!-- 通用错误详情弹窗：启动失败 / 更新失败等展示完整错误，支持复制与打开日志目录 -->
+    <AlxModal
+      :open="!!store.errorDialog"
+      :title="store.errorDialog?.title ?? '出错了'"
+      @close="store.dismissErrorDialog()"
+    >
+      <div v-if="store.errorDialog" class="crash-modal">
+        <div class="crash-desc">
+          完整错误信息如下，可复制后反馈；也可以打开日志文件夹查看详细日志。
+        </div>
+        <pre class="crash-log">{{ store.errorDialog.message }}</pre>
+      </div>
+      <template #actions>
+        <button type="button" class="btn-download btn-ghost" @click="store.dismissErrorDialog()">
+          关闭
+        </button>
+        <button type="button" class="btn-download btn-ghost" @click="openLogsFolder">
+          打开日志文件夹
+        </button>
+        <button type="button" class="btn-download" @click="copyErrorDialog">复制错误</button>
+      </template>
+    </AlxModal>
+
     <!-- 下载失败弹窗（下载出错或长时间卡死时自动弹出） -->
     <AlxModal
       :open="!!store.installFailure"
@@ -669,14 +719,18 @@ async function openCrashFolder() {
       </template>
     </AlxModal>
 
-    <!-- 发现新版本弹窗（自动后台下载关闭时提示；下载在后台进行） -->
-    <AlxModal :open="store.updatePrompt" title="发现新版本" @close="store.dismissUpdatePrompt()">
+    <!-- 发现新版本弹窗：已静默下载完成 → 更新（立即重启）/ 取消（下次启动再提示） -->
+    <AlxModal
+      :open="store.updatePrompt"
+      :title="store.updateState === 'staged' ? '新版本已就绪' : '发现新版本'"
+      @close="store.dismissUpdatePrompt()"
+    >
       <div class="update-modal">
         <div class="update-ver-row">
           <span class="update-ver-tag">{{ store.updateInfo?.currentVersion }}</span>
           <span class="update-ver-arrow">→</span>
           <span class="update-ver-tag update-ver-tag--new">
-            {{ store.updateInfo?.entry.version }}
+            {{ store.updateInfo?.entry.version ?? store.stagedVersion }}
           </span>
           <span v-if="updateMeta" class="update-ver-meta">{{ updateMeta }}</span>
         </div>
@@ -691,26 +745,29 @@ async function openCrashFolder() {
         </div>
         <div v-else class="update-notes update-notes--empty">这个版本没有写更新说明。</div>
         <div class="update-hint">
-          「下载并重启」会立刻换身到新版本；「后台下载」只把包准备好，下次启动自动生效。
+          {{
+            store.updateState === 'staged'
+              ? '新版本已在后台下载完成，点击「更新」立即重启生效；取消则下次启动再提示。'
+              : '点击「更新」立即下载并重启到新版本；取消则下次启动再提示。'
+          }}
         </div>
       </div>
       <template #actions>
-        <button type="button" class="btn-sub" @click="store.dismissUpdatePrompt()">稍后</button>
         <button
           type="button"
           class="btn-sub"
           :disabled="store.updateState === 'downloading'"
-          @click="store.downloadUpdate()"
+          @click="store.dismissUpdatePrompt()"
         >
-          {{ store.updateState === 'downloading' ? '下载中…' : '后台下载' }}
+          取消
         </button>
         <button
           type="button"
           class="btn-download"
           :disabled="store.updateState === 'downloading'"
-          @click="store.downloadUpdateNow()"
+          @click="store.updatePromptPrimaryAction()"
         >
-          下载并重启
+          {{ store.updateState === 'downloading' ? '更新中…' : '更新' }}
         </button>
       </template>
     </AlxModal>

@@ -387,6 +387,8 @@ export const useAppStore = defineStore('app', () => {
   const stagedVersion = ref('')
   /** 「发现新版本」弹窗（App.vue 全局展示；关闭自动下载时提示用户）。 */
   const updatePrompt = ref(false)
+  /** 用户本次运行里点过「取消」的版本：同一个版本不再反复弹，下次启动重新提示。 */
+  const dismissedUpdateVersion = ref('')
   /** 是否有可安装的新版本（旧字段语义保留：有新版本且尚未暂存）。 */
   const updateAvailable = computed(
     () => updateInfo.value?.status === 'available' && updateState.value !== 'staged',
@@ -447,6 +449,10 @@ export const useAppStore = defineStore('app', () => {
   /** 单个实例的启动进度（内核 LaunchProgress 事件驱动）。 */
   interface LaunchState {
     instanceId: string
+    /** 启动面板的归属平台：java / bedrock（底部动作行按它判断是否显示结束启动）。 */
+    kind?: 'java' | 'bedrock'
+    /** 启动面板标题里展示的名称（基岩版外部包没有实例 id，需要显式带名字）。 */
+    name?: string
     stage: string
     message: string
     current: number
@@ -465,10 +471,17 @@ export const useAppStore = defineStore('app', () => {
   const launchProgress = computed<LaunchState | null>(() => {
     const states = launchStates.value
     const selected = selectedInstanceId.value
-    if (selected && states[selected]) return states[selected]
-    const launching = Object.values(states).find((s) => !s.done)
-    if (launching) return launching
+    const selectedState = selected ? states[selected] : undefined
+    // 选中实例仍在启动：优先展示它
+    if (selectedState && !selectedState.done) return selectedState
     const all = Object.values(states)
+    // 其次展示正在启动中的面板（例如切到基岩版后启动，不被 Java 版残留的完成态挡住）
+    const launching = all.filter((s) => !s.done)
+    if (launching.length) return launching[launching.length - 1]
+    // 失败态优先于已完成残留：错误弹窗不能被另一个实例的「启动完成」遮住
+    const failed = all.filter((s) => !!s.error)
+    if (failed.length) return failed[failed.length - 1]
+    if (selectedState) return selectedState
     return all.length ? all[all.length - 1] : null
   })
 
@@ -595,7 +608,7 @@ export const useAppStore = defineStore('app', () => {
    *  - 传包对象：本地版本库的版本会先切换到系统注册（`replace` 允许替换同包族当前
    *    版本，游戏存档会保留）；
    *  - 传包族名字符串：直接拉起系统当前注册的那个包。
-   *  成功不弹提示：游戏窗口自己会起来，弹「已请求启动」属于状态回声。 */
+   *  启动中复用 Java 版的 LaunchProgress 状态（挥镐进度面板），失败走完整错误弹窗。 */
   async function launchBedrock(
     pkgOrFamily: string | BedrockPackage,
     replace = false,
@@ -604,11 +617,40 @@ export const useAppStore = defineStore('app', () => {
     const isPkg = typeof pkgOrFamily !== 'string'
     const packageFamily = isPkg ? pkgOrFamily.packageFamily : pkgOrFamily
     const localId = isPkg ? pkgOrFamily.localId || null : null
+    const key = `bedrock-ext:${packageFamily}`
+    const label = isPkg ? pkgOrFamily.name : packageFamily
+    cancelledLaunches.delete(key)
     bedrockLaunching.value = isPkg ? pkgOrFamily.id || packageFamily : packageFamily
+    setLaunchState({
+      instanceId: key,
+      kind: 'bedrock',
+      name: label,
+      stage: 'prepare',
+      message: '准备启动基岩版',
+      current: 0,
+      total: 6,
+      done: false,
+      error: null,
+    })
     try {
+      patchLaunchState(key, { stage: 'launch', message: '正在启动游戏进程', current: 5 })
       await call('bedrock_launch', { packageFamily, localId, replace })
+      if (cancelledLaunches.has(key)) {
+        clearLaunchState(key)
+        return
+      }
+      patchLaunchState(key, { stage: 'done', message: '已启动游戏', current: 6, done: true, error: null })
+      scheduleLaunchDismiss(key)
     } catch (e) {
-      toast.error(`启动基岩版失败：${(e as Error).message}`)
+      if (cancelledLaunches.has(key)) {
+        clearLaunchState(key)
+        return
+      }
+      const message = (e as Error).message
+      pushLaunchLog(`启动基岩版失败：${message}`)
+      patchLaunchState(key, { stage: 'failed', message: '启动失败', done: true, error: message })
+      // 防止壳层事件晚到再写一遍错误，重复弹窗
+      cancelledLaunches.add(key)
     } finally {
       bedrockLaunching.value = ''
     }
@@ -645,7 +687,7 @@ export const useAppStore = defineStore('app', () => {
       await refreshBedrockInstances()
       return inst
     } catch (e) {
-      toast.error(`创建基岩版实例失败：${(e as Error).message}`)
+      showErrorDialog('创建基岩版实例失败', e)
       return null
     }
   }
@@ -658,24 +700,68 @@ export const useAppStore = defineStore('app', () => {
       void refreshBedrockMount(inst.id)
       return inst
     } catch (e) {
-      toast.error(`导入 GDK 目录失败：${(e as Error).message}`)
+      showErrorDialog('导入 GDK 目录失败', e)
       return null
     }
   }
 
-  /** 启动基岩版实例：内核先挂载它的数据目录，再切换到实例绑定的本地版本并拉起游戏。 */
+  /** 启动基岩版实例：内核先切换版本/部署并挂载数据目录，再拉起游戏；进度走挥镐面板。 */
   async function launchBedrockInstance(id: string, replace = false) {
     if (bedrockLaunching.value) return
+    const inst = bedrockInstances.value.find((i) => i.id === id)
+    cancelledLaunches.delete(id)
     bedrockLaunching.value = id
+    setLaunchState({
+      instanceId: id,
+      kind: 'bedrock',
+      name: inst?.name ?? id,
+      stage: 'prepare',
+      message: '准备启动基岩版',
+      current: 0,
+      total: 6,
+      done: false,
+      error: null,
+    })
     try {
       await call('bedrock_instance_launch', { id, replace })
+      if (cancelledLaunches.has(id)) {
+        clearLaunchState(id)
+        void refreshBedrockMount(id)
+        return
+      }
       // 启动后刷新一次「当前生效的数据目录」状态，弹窗里能立刻看到变化
       await refreshBedrockMount(id)
+      const state = launchStates.value[id]
+      if (state && !state.done) {
+        patchLaunchState(id, {
+          stage: 'done',
+          message: '已启动游戏',
+          current: 6,
+          done: true,
+          error: null,
+        })
+        scheduleLaunchDismiss(id)
+      }
     } catch (e) {
-      toast.error(`启动基岩版实例失败：${(e as Error).message}`)
+      if (cancelledLaunches.has(id)) {
+        clearLaunchState(id)
+        return
+      }
+      const message = (e as Error).message
+      pushLaunchLog(`启动基岩版失败：${message}`)
+      patchLaunchState(id, { stage: 'failed', message: '启动失败', done: true, error: message })
+      cancelledLaunches.add(id)
     } finally {
       bedrockLaunching.value = ''
     }
+  }
+
+  /** 结束启动：收起当前基岩版启动面板（内核部署流程会安全跑完，后续结果不再打扰）。 */
+  function cancelBedrockLaunch(id?: string) {
+    const target = id ?? (bedrockLaunching.value || launchProgress.value?.instanceId)
+    if (!target) return
+    cancelledLaunches.add(target)
+    dismissLaunch(target)
   }
 
   async function deleteBedrockInstance(id: string) {
@@ -683,7 +769,7 @@ export const useAppStore = defineStore('app', () => {
       await call('bedrock_instance_delete', { id })
       await refreshBedrockInstances()
     } catch (e) {
-      toast.error(`删除基岩版实例失败：${(e as Error).message}`)
+      showErrorDialog('删除基岩版实例失败', e)
     }
   }
 
@@ -693,7 +779,7 @@ export const useAppStore = defineStore('app', () => {
       await call('bedrock_instance_forget', { id })
       await refreshBedrockInstances()
     } catch (e) {
-      toast.error(`移除基岩版实例失败：${(e as Error).message}`)
+      showErrorDialog('移除基岩版实例失败', e)
     }
   }
 
@@ -973,7 +1059,7 @@ export const useAppStore = defineStore('app', () => {
         throw e
       }
     } catch (e) {
-      toast.error(`基岩版 ${version.version} 没能装上：${(e as Error).message}`)
+      showErrorDialog(`基岩版 ${version.version} 安装失败`, e)
     } finally {
       bedrockActive.value = bedrockActive.value.filter((v) => v !== version.version)
       pumpBedrockQueue()
@@ -1132,6 +1218,26 @@ export const useAppStore = defineStore('app', () => {
 
   function dismissCrash() {
     crashInfo.value = null
+  }
+
+  /* --------------------------- 通用错误详情弹窗 --------------------------- */
+  /** 关键操作失败的完整错误信息（启动/更新等）：用弹窗展示，支持复制与打开日志目录。 */
+  const errorDialog = ref<{ title: string; message: string } | null>(null)
+
+  function showErrorDialog(title: string, error: unknown) {
+    const message =
+      error instanceof Error
+        ? error.message
+        : typeof error === 'string'
+          ? error
+          : error && typeof error === 'object' && 'message' in error
+            ? String((error as { message?: unknown }).message ?? '')
+            : String(error ?? '')
+    errorDialog.value = { title, message: message.trim() || '未知错误' }
+  }
+
+  function dismissErrorDialog() {
+    errorDialog.value = null
   }
 
   /* ------------------------------- 社区资源 ------------------------------- */
@@ -1312,6 +1418,8 @@ export const useAppStore = defineStore('app', () => {
   let progressTimer: ReturnType<typeof setTimeout> | null = null
 
   function queueDownloadProgress(ev: ProgressEvent) {
+    // 自动更新走无痕下载：任务不进入任务面板，进度事件也不参与任务状态/速度采样
+    if (ev.taskId.startsWith('update-silent-')) return
     // 本轮已收尾（空闲）后到达的滞后帧直接丢弃，不能把刚清空的任务列表又建回来
     if (downloadState.value.finished) return
     if (cancelledTaskIds.has(ev.taskId) || closedTaskIds.has(ev.taskId)) return
@@ -1713,8 +1821,12 @@ export const useAppStore = defineStore('app', () => {
         } else if (ev.type === 'LaunchProgress') {
           // 用户已主动取消：内核补发的事件直接丢弃，避免面板重新弹出
           if (cancelledLaunches.has(ev.instanceId)) return
+          const prev = launchStates.value[ev.instanceId]
           setLaunchState({
             instanceId: ev.instanceId,
+            // 内核事件只有 instanceId：保留启动入口写入的归属平台与名称
+            kind: prev?.kind ?? 'java',
+            name: prev?.name,
             stage: ev.stage,
             message: ev.message,
             current: ev.current,
@@ -1729,6 +1841,8 @@ export const useAppStore = defineStore('app', () => {
             void applyLauncherVisibility('after-launch')
           }
           pushLaunchLog(`[启动] ${ev.message}`)
+          // 失败事件已经送达：标记本轮结束，避免调用方 catch 再补一次同样的错误状态 / 弹窗
+          if (ev.done && ev.error) cancelledLaunches.add(ev.instanceId)
         } else if (ev.type === 'Log') {
           pushLaunchLog(ev.line)
         } else if (ev.type === 'Message') {
@@ -1838,7 +1952,13 @@ export const useAppStore = defineStore('app', () => {
     void call<{ currentVersion: string; stagedVersion: string }>('update_status')
       .then((s) => {
         stagedVersion.value = s.stagedVersion
-        if (s.stagedVersion) updateState.value = 'staged'
+        if (s.stagedVersion) {
+          updateState.value = 'staged'
+          // 上次已静默下载好的更新：拉一次清单拿到版本说明，然后弹出「更新 / 取消」
+          window.setTimeout(() => {
+            if (updateState.value === 'staged' && !updatePrompt.value) void checkForUpdates(true)
+          }, 1200)
+        }
       })
       .catch(() => {
         /* 浏览器预览没有更新命令 */
@@ -1848,7 +1968,29 @@ export const useAppStore = defineStore('app', () => {
 
   /* ----------------------------- 自动更新流程 ----------------------------- */
 
-  /** 启动后延迟静默检查更新（自动检查开启时；延迟避免抢占启动带宽）。 */
+  const UPDATE_POLL_MS = 15 * 60 * 1000
+  const UPDATE_FOCUS_GAP_MS = 5 * 60 * 1000
+  let updatePollTimer: number | null = null
+  let updateFocusBound = false
+  let lastUpdateCheckAt = 0
+
+  function maybePeriodicUpdateCheck() {
+    if (!settings.value.autoUpdate) return
+    if (document.visibilityState === 'hidden') return
+    if (updateState.value === 'checking' || updateState.value === 'downloading') return
+    void checkForUpdates(true)
+  }
+
+  function onUpdateWindowFocus() {
+    if (Date.now() - lastUpdateCheckAt < UPDATE_FOCUS_GAP_MS) return
+    maybePeriodicUpdateCheck()
+  }
+
+  /**
+   * 启动后延迟静默检查更新（自动检查开启时；延迟避免抢占启动带宽），
+   * 运行期间每 15 分钟静默检查一次，窗口从后台回到前台（距上次 > 5 分钟）
+   * 也会补查一次，这样启动器一直开着也能发现上游更新并后台静默下载。
+   */
   function scheduleSilentUpdateCheck() {
     if (!isTauri) return
     // 开发模式不自动检查：HMR 会让页面上下文重建，Rust 侧还在跑的请求回来时
@@ -1857,6 +1999,13 @@ export const useAppStore = defineStore('app', () => {
     setTimeout(() => {
       if (settings.value.autoUpdate) void checkForUpdates(true)
     }, 30_000)
+    if (updatePollTimer === null) {
+      updatePollTimer = window.setInterval(maybePeriodicUpdateCheck, UPDATE_POLL_MS)
+    }
+    if (!updateFocusBound) {
+      updateFocusBound = true
+      window.addEventListener('focus', onUpdateWindowFocus)
+    }
   }
 
   /**
@@ -1888,6 +2037,7 @@ export const useAppStore = defineStore('app', () => {
       return
     }
     if (updateState.value === 'checking' || updateState.value === 'downloading') return
+    lastUpdateCheckAt = Date.now()
     updateState.value = 'checking'
     updateError.value = null
     const extras = readExtras(settings.value)
@@ -1904,13 +2054,20 @@ export const useAppStore = defineStore('app', () => {
       stagedVersion.value = result.stagedVersion
       if (result.status === 'staged') {
         updateState.value = 'staged'
-        if (!silent) toast.success(`新版本 ${result.entry.version} 已就绪，下次启动自动生效`)
+        // 已下载完成 / 上次取消后再次启动：弹出「更新 / 取消」；同一个版本本次运行取消过就不再弹
+        const version = result.entry?.version ?? result.stagedVersion ?? ''
+        if (version && dismissedUpdateVersion.value !== version) {
+          updatePrompt.value = true
+        }
       } else if (result.status === 'available') {
         updateState.value = 'idle'
         if (extras.autoDownloadUpdate) {
-          // 无痕：后台静默下载，就绪后 toast 提示，下次启动自动生效
-          void downloadUpdate()
-        } else if (extras.showUpdateDialog || !silent) {
+          // 无痕：后台静默下载，完成后弹「更新 / 取消」，不再往任务面板里塞一条下载任务
+          void downloadUpdate(true)
+        } else if (
+          (extras.showUpdateDialog || !silent) &&
+          dismissedUpdateVersion.value !== result.entry.version
+        ) {
           updatePrompt.value = true
         }
       } else {
@@ -1935,56 +2092,72 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** 后台下载更新包并暂存（进度进任务面板；完成后下次启动静默生效）。 */
-  async function downloadUpdate() {
+  /**
+   * 下载更新包并暂存。
+   *
+   * 无痕：使用 `update-silent-` 前缀任务 id，不登记到任务面板；下载完成后不自动重启，
+   * 而是打开「更新 / 取消」弹窗（取消则保留暂存包，下次启动再提示）。
+   */
+  async function downloadUpdate(silent = false): Promise<boolean> {
     const entry = updateInfo.value?.entry
     // preferred* 由内核算好（exe 优先、ZIP 回退），前端只负责展示与调用
-    if (!entry?.version || !entry.preferredDownloadUrl) return
-    if (updateState.value === 'downloading') return
-    updatePrompt.value = false
+    if (!entry?.version || !entry.preferredDownloadUrl) return false
+    if (updateState.value === 'downloading') return false
     updateState.value = 'downloading'
-    const taskId = beginDownloadTask(entry.preferredFile || entry.file, entry.preferredDownloadUrl)
+    updateError.value = null
+    const taskId = `update-silent-${Date.now()}`
     try {
       await call<string>('update_download', { entry, taskId })
-      settleDownloadTask(taskId, 'done')
       stagedVersion.value = entry.version
       updateState.value = 'staged'
-      finishDownloadTasks('done', {
-        taskIds: [taskId],
-        message: `新版本 ${entry.version} 已就绪，下次启动自动生效`,
-        // 后台静默更新下载不应把用户从任务页 / 当前页面拽回首页
-        autoHome: false,
-      })
+      if (dismissedUpdateVersion.value !== entry.version) updatePrompt.value = true
+      return true
     } catch (e) {
-      settleDownloadTask(taskId, 'failed', (e as Error).message)
-      finishDownloadTasks('failed', { taskIds: [taskId], autoHome: false })
+      const message = (e as Error).message
       updateState.value = 'idle'
-      updateError.value = (e as Error).message
-      toast.error(`更新下载失败：${(e as Error).message}`)
+      updateError.value = message
+      if (silent) {
+        // 后台静默下载失败不打断当前操作，仅提示一次；手动检查时可重试
+        toast.warning(`更新下载失败：${message}`)
+      } else {
+        updatePrompt.value = false
+        showErrorDialog('更新下载失败', message)
+      }
+      return false
     }
   }
 
   /** 立即换身重启到新版本（成功后当前进程退出）。 */
-  async function applyUpdateRestart() {
+  async function applyUpdateRestart(): Promise<boolean> {
     try {
       await call('update_apply_restart')
+      return true
     } catch (e) {
-      toast.error(`应用更新失败：${(e as Error).message}`)
+      showErrorDialog('应用更新失败', e)
+      return false
     }
   }
 
   /**
-   * 「下载并重启」：先下载（失败就停在原地，不重启），成功后直接换身重启。
-   * 更新弹窗里的主按钮走这条路，用户不用再等下一次启动。
+   * 弹窗主按钮「更新」：已暂存就直接换身重启；未下载则先静默下载，完成后自动重启。
    */
   async function downloadUpdateNow() {
-    await downloadUpdate()
-    if (updateState.value !== 'staged') return
+    if (updateState.value === 'downloading') return
+    if (updateState.value !== 'staged') {
+      const ok = await downloadUpdate(false)
+      if (!ok) return
+    }
     await applyUpdateRestart()
+  }
+
+  async function updatePromptPrimaryAction() {
+    await downloadUpdateNow()
   }
 
   function dismissUpdatePrompt() {
     updatePrompt.value = false
+    const version = updateInfo.value?.entry?.version ?? stagedVersion.value
+    if (version) dismissedUpdateVersion.value = version
   }
 
   async function loadVersions(force = false) {
@@ -2108,6 +2281,8 @@ export const useAppStore = defineStore('app', () => {
     cancelledLaunches.delete(id)
     setLaunchState({
       instanceId: id,
+      kind: 'java',
+      name: inst.name,
       stage: 'prepare',
       message: '准备启动实例',
       current: 0,
@@ -2157,6 +2332,7 @@ export const useAppStore = defineStore('app', () => {
         done: true,
         error: message,
       })
+      cancelledLaunches.add(id)
       return { ok: false, error: message }
     }
   }
@@ -3091,7 +3267,7 @@ export const useAppStore = defineStore('app', () => {
       return item
     } catch (e) {
       finishDownloadTasks('failed', { since: before })
-      toast.error(`安装失败：${(e as Error).message}`)
+      showErrorDialog('安装失败', e)
       return null
     }
   }
@@ -3279,7 +3455,7 @@ export const useAppStore = defineStore('app', () => {
       return result
     } catch (e) {
       finishDownloadTasks('failed', { since: before })
-      toast.error(`安装 Java 失败：${(e as Error).message}`)
+      showErrorDialog('安装 Java 失败', e)
       return null
     }
   }
@@ -4259,6 +4435,7 @@ export const useAppStore = defineStore('app', () => {
     downloadUpdate,
     applyUpdateRestart,
     downloadUpdateNow,
+    updatePromptPrimaryAction,
     dismissUpdatePrompt,
     versions,
     versionsLoading,
@@ -4294,6 +4471,7 @@ export const useAppStore = defineStore('app', () => {
     stageNonce,
     launchLogs,
     crashInfo,
+    errorDialog,
     /* computed */
     view,
     sideModule,
@@ -4320,6 +4498,8 @@ export const useAppStore = defineStore('app', () => {
     clearLaunchLogs,
     loadCrashReport,
     dismissCrash,
+    showErrorDialog,
+    dismissErrorDialog,
     refreshInstances,
     createInstance,
     deleteInstance,
@@ -4351,6 +4531,7 @@ export const useAppStore = defineStore('app', () => {
     createBedrockInstance,
     importBedrockPortable,
     launchBedrockInstance,
+    cancelBedrockLaunch,
     deleteBedrockInstance,
     forgetBedrockInstance,
     refreshBedrockMount,
