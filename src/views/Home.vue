@@ -335,9 +335,13 @@ function refreshBedrockAll(force = false) {
   void store.refreshBedrockVersions(force)
 }
 
+/** 外部（系统注册 / 其它启动器 / 商店）的基岩版本：可共用存档直接启动。
+ *  启动器自己下载的版本（managed）只走「实例」，不再混进本机版本列表。 */
+const bedrockExternal = computed(() => store.bedrockPackages.filter((p) => !p.managed))
+
 /** 按版本号降序排（1.21.114.1 > 1.21.99.2，逐段按数字比），首个就是默认启动那个。 */
 const bedrockSorted = computed(() =>
-  [...store.bedrockPackages].sort((a, b) => {
+  [...bedrockExternal.value].sort((a, b) => {
     const pa = a.version.split('.').map((n) => Number(n) || 0)
     const pb = b.version.split('.').map((n) => Number(n) || 0)
     for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
@@ -352,8 +356,8 @@ const bedrockSorted = computed(() =>
 const bedrockPrimary = computed(() => {
   const picked = readExtras(store.settings).bedrockInstance
   const hit = picked
-    ? store.bedrockPackages.find((p) => p.id === picked) ??
-      store.bedrockPackages.find((p) => p.packageFamily === picked)
+    ? bedrockExternal.value.find((p) => p.id === picked) ??
+      bedrockExternal.value.find((p) => p.packageFamily === picked)
     : undefined
   return hit ?? bedrockSorted.value[0] ?? null
 })
@@ -382,8 +386,7 @@ async function confirmBedrockSwitch(pkg: BedrockPackage): Promise<boolean> {
 
 /** 主按钮副标题：只说这次启动的是哪个版本（实例名放 title，不跟着偏好跳）。 */
 const bedrockPrimaryLabel = computed(() => {
-  const id = readExtras(store.settings).bedrockInstanceId
-  const inst = id ? store.bedrockInstances.find((i) => i.id === id) : null
+  const inst = bedrockActiveInstance.value
   // 便携实例没有商店包可对照，直接报它的形态与版本
   if (inst?.versionId === 'portable') return `${t('bc.portableTag')} ${inst.version}`
   const p = bedrockActivePackage.value ?? bedrockPrimary.value
@@ -404,10 +407,16 @@ const bedrockPrimaryTitle = computed(() => {
 })
 
 /* 基岩版实例：一个实例 = 一套独立目录（存档 / 资源包），启动前挂到游戏数据位置。
- * 没选实例时退回「直接用系统里那个包启动」，两种形态都保留。 */
+ * 没选实例时退回「直接用系统里那个包启动」，两种形态都保留。
+ * 旧偏好里的选中 id 指向已删实例时，回落到最新的实例，避免主按钮空转。 */
 const bedrockActiveInstance = computed(() => {
-  const id = readExtras(store.settings).bedrockInstanceId
-  return id ? store.bedrockInstances.find((i) => i.id === id) ?? null : null
+  const extras = readExtras(store.settings)
+  if (extras.bedrockInstanceId) {
+    const hit = store.bedrockInstances.find((i) => i.id === extras.bedrockInstanceId)
+    if (hit) return hit
+  }
+  if (extras.bedrockInstance) return null
+  return store.bedrockInstances[0] ?? null
 })
 
 /** 当前实例绑定的具体版本（本地版本库 id 优先，其次包族）。 */
@@ -457,7 +466,7 @@ function openBedrockPick() {
 }
 
 function openBedrockSetup() {
-  if (!store.bedrockPackages.length && !store.bedrockInstances.length) {
+  if (!store.bedrockInstances.length && !bedrockExternal.value.length) {
     goDownload()
     return
   }
@@ -564,7 +573,7 @@ watch(
           <div class="action-group">
             <!-- 首轮检测没回来之前不给「下载基岩版」，避免刷新时按钮闪一下又变回启动 -->
             <button
-              v-if="!store.ready || (store.bedrockLoading && !store.bedrockPackages.length)"
+              v-if="!store.ready || (store.bedrockLoading && !store.bedrockInstances.length && !bedrockExternal.length)"
               type="button"
               class="btn-launch"
               disabled
@@ -572,9 +581,9 @@ watch(
               <span class="main-text">正在检测基岩版…</span>
               <span class="sub-text" />
             </button>
-            <!-- 本机没有商店包、也没有便携实例时才引导去下载 -->
+            <!-- 没有实例也没有外部商店包时才引导去下载 -->
             <button
-              v-else-if="!store.bedrockPackages.length && !store.bedrockInstances.length"
+              v-else-if="!store.bedrockInstances.length && !bedrockExternal.length"
               type="button"
               class="btn-launch"
               @click="store.setView('download')"

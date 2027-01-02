@@ -197,6 +197,9 @@ async function setBedrockSource(value: string) {
 /** 基岩版安装包目录（点「打开目录」时问内核要真实路径，顺带确保目录存在）。 */
 const bedrockDir = ref('')
 
+/** 「本机已装」只展示系统注册的外部包：启动器自己下载的版本已作为实例管理，不在这里重复。 */
+const systemBedrockPackages = computed(() => store.bedrockPackages.filter((p) => !p.managed))
+
 async function openBedrockDir() {
   try {
     const dir = await call<string>('bedrock_installer_dir')
@@ -1409,13 +1412,13 @@ async function clearDownloadCache() {
         <div v-if="store.bedrockLoading" class="setting-row">
           <div class="setting-label"><div class="setting-desc">正在读取本机基岩版…</div></div>
         </div>
-        <div v-else-if="!store.bedrockPackages.length" class="setting-row">
-          <div class="setting-label">没有检测到基岩版</div>
+        <div v-else-if="!systemBedrockPackages.length" class="setting-row">
+          <div class="setting-label">没有检测到系统注册的基岩版</div>
           <button type="button" class="btn-download btn-ghost" @click="store.refreshBedrock()">
             重新检测
           </button>
         </div>
-        <div v-for="p in store.bedrockPackages" :key="p.packageFamily" class="setting-row">
+        <div v-for="p in systemBedrockPackages" :key="p.id" class="setting-row">
           <div class="setting-label">
             {{ p.version }}
             <div class="setting-desc">{{ p.packageFamily }}</div>

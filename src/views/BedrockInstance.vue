@@ -218,9 +218,16 @@ function subText(item: BedrockContentItem): string {
 <template>
   <div class="page-view active sub-page instance-page">
     <!-- 实例不存在（可能已被删除） -->
-    <div v-if="!instance" class="empty-state">
-      <AlxIcon name="alert-circle" :size="32" />
-      <span>{{ t('bc.instanceMissing') }}</span>
+    <div v-if="!instance" class="empty-state bedrock-empty-page">
+      <div class="empty-state-icon">
+        <AlxIcon name="alert-circle" :size="28" />
+      </div>
+      <div class="empty-title">{{ t('bc.instanceMissing') }}</div>
+      <div class="empty-actions">
+        <button type="button" class="btn-sub" @click="store.openSubPage({ kind: 'bedrockSelect' })">
+          {{ t('bc.groupInstances') }}
+        </button>
+      </div>
     </div>
 
     <template v-else>

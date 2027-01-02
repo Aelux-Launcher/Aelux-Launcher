@@ -1767,6 +1767,63 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
 .bedrock-content-group .empty-state svg,
 .bedrock-sub-page .empty-state svg { width: 24px; height: 24px; }
 
+/* 基岩版整页空态（实例选择 / 版本设置 / 实例缺失）：居中、带图标底座与主次动作 */
+.bedrock-sub-page .empty-state.bedrock-empty-page,
+.instance-page .empty-state.bedrock-empty-page {
+  flex: 1 1 auto;
+  min-height: 300px;
+  padding: 48px 24px;
+  justify-content: center;
+  gap: 10px;
+}
+.empty-state.bedrock-empty-page .empty-state-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 2px;
+  border-radius: 16px;
+  background: var(--hover-bg);
+  color: var(--text-sub);
+}
+.bedrock-sub-page .empty-state.bedrock-empty-page .empty-state-icon svg,
+.instance-page .empty-state.bedrock-empty-page .empty-state-icon svg,
+.empty-state.bedrock-empty-page .empty-state-icon svg {
+  width: 28px;
+  height: 28px;
+  opacity: 0.8;
+}
+.empty-state.bedrock-empty-page .empty-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.empty-state.bedrock-empty-page .empty-desc {
+  max-width: 360px;
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-sub);
+}
+.empty-state.bedrock-empty-page .empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+.empty-state.bedrock-empty-page .empty-actions .btn-download,
+.empty-state.bedrock-empty-page .empty-actions .btn-sub {
+  flex: 0 0 auto;
+  height: 36px;
+  padding: 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+}
+
 /* 分页/加载 */
 .loading-hint {
   padding: 32px 0;

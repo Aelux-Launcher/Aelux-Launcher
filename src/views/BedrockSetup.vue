@@ -30,20 +30,30 @@ function packTypeLabel(pkg: BedrockPackage): string {
   return pkg.gdk ? 'GDK（MSIXVC）' : 'UWP（APPX）'
 }
 
-/** 本机包按版本号逐段降序，第一个就是默认启动的那个。 */
-const sortedPackages = computed(() =>
-  [...store.bedrockPackages].sort((a, b) => {
-    const pa = a.version.split('.').map((n) => Number(n) || 0)
-    const pb = b.version.split('.').map((n) => Number(n) || 0)
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-      const d = (pb[i] ?? 0) - (pa[i] ?? 0)
-      if (d !== 0) return d
-    }
-    return 0
-  }),
+/** 系统注册的外部版本（managed=false）：启动器自己下载的版本只作为实例出现。 */
+const externalPackages = computed(() =>
+  [...store.bedrockPackages]
+    .filter((p) => !p.managed)
+    .sort((a, b) => {
+      const pa = a.version.split('.').map((n) => Number(n) || 0)
+      const pb = b.version.split('.').map((n) => Number(n) || 0)
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const d = (pb[i] ?? 0) - (pa[i] ?? 0)
+        if (d !== 0) return d
+      }
+      return 0
+    }),
 )
 
-const activeInstanceId = computed(() => readExtras(store.settings).bedrockInstanceId)
+const activeInstanceId = computed(() => {
+  const extras = readExtras(store.settings)
+  if (extras.bedrockInstanceId) {
+    const hit = store.bedrockInstances.find((i) => i.id === extras.bedrockInstanceId)
+    if (hit) return hit.id
+  }
+  if (extras.bedrockInstance) return ''
+  return store.bedrockInstances[0]?.id ?? ''
+})
 
 const activeInstance = computed<GameInstance | null>(
   () => store.bedrockInstances.find((i) => i.id === activeInstanceId.value) ?? null,
@@ -62,9 +72,9 @@ const activePackage = computed<BedrockPackage | null>(() => {
   }
   const picked = readExtras(store.settings).bedrockInstance
   return (
-    store.bedrockPackages.find((p) => p.id === picked) ??
-    store.bedrockPackages.find((p) => p.packageFamily === picked) ??
-    sortedPackages.value[0] ??
+    externalPackages.value.find((p) => p.id === picked) ??
+    externalPackages.value.find((p) => p.packageFamily === picked) ??
+    externalPackages.value[0] ??
     null
   )
 })
@@ -379,10 +389,23 @@ onMounted(() => {
 
 <template>
   <div class="page-view active sub-page bedrock-sub-page">
-    <div v-if="!store.bedrockInstances.length && !sortedPackages.length" class="empty-state">
-      <AlxIcon name="info" :size="32" />
-      <div>{{ t('bc.noBedrock') }}</div>
-      <button type="button" class="btn-sub" @click="store.setView('download')">{{ t('bc.goDownload') }}</button>
+    <div
+      v-if="!store.bedrockInstances.length && !externalPackages.length"
+      class="empty-state bedrock-empty-page"
+    >
+      <div class="empty-state-icon">
+        <AlxIcon name="info" :size="28" />
+      </div>
+      <div class="empty-title">{{ t('bc.noBedrock') }}</div>
+      <div class="empty-desc">{{ t('bc.noBedrockDesc') }}</div>
+      <div class="empty-actions">
+        <button type="button" class="btn-download" @click="store.setView('download')">
+          {{ t('bc.goDownload') }}
+        </button>
+        <button type="button" class="btn-sub" @click="goInstanceSelect">
+          {{ t('bc.groupInstances') }}
+        </button>
+      </div>
     </div>
 
     <template v-else>

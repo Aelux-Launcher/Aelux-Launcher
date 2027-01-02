@@ -131,8 +131,10 @@ export default {
 
     // instance select
     groupInstances: 'Instances (separate saves)',
+    groupSaved: 'Downloaded versions (no instance yet)',
     groupPackages: 'Local versions (shared saves)',
     noBedrock: 'Bedrock Edition is not installed',
+    noBedrockDesc: 'Download a Bedrock version from the Downloads page, or import an extracted GDK folder.',
     goDownload: 'Go to Downloads',
     noInstances: 'No instances yet',
     noPackages: 'Bedrock Edition is not installed',

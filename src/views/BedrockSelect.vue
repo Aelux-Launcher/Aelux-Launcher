@@ -15,6 +15,7 @@ import { useAppStore } from '../stores/app'
 import AlxIcon from '../components/AlxIcon.vue'
 import { toast } from '../lib/toast'
 import { call } from '../lib/bridge'
+import { openDialog } from '../lib/dialogs'
 import { confirmDialog } from '../lib/dialog'
 import { extrasPatch, readExtras, type SettingsExtras } from './SettingsModel'
 import { t } from '../lib/i18n'
@@ -29,13 +30,21 @@ function channelLabel(channel: string): string {
   return channel === 'preview' ? t('bc.channelPreview') : t('bc.channelRelease')
 }
 
-/** 当前选中的实例 id（写进界面偏好，和启动页共用同一份）。 */
-const activeInstanceId = computed(() => readExtras(store.settings).bedrockInstanceId)
+/** 当前选中的实例 id（写进界面偏好，和启动页共用同一份；失效时回落最新实例）。 */
+const activeInstanceId = computed(() => {
+  const extras = readExtras(store.settings)
+  if (extras.bedrockInstanceId) {
+    const hit = store.bedrockInstances.find((i) => i.id === extras.bedrockInstanceId)
+    if (hit) return hit.id
+  }
+  if (extras.bedrockInstance) return ''
+  return store.bedrockInstances[0]?.id ?? ''
+})
 
 /** 当前选中的本机版本键（新值存 pkg.id，兼容旧包族名）。 */
 const activePackageId = computed(() => {
   const extras = readExtras(store.settings)
-  if (extras.bedrockInstanceId) return ''
+  if (activeInstanceId.value) return ''
   const picked = extras.bedrockInstance
   const hit =
     sortedPackages.value.find((p) => p.id === picked) ??
@@ -43,25 +52,52 @@ const activePackageId = computed(() => {
   return hit?.id ?? sortedPackages.value[0]?.id ?? ''
 })
 
-/** 本机包按版本号逐段降序（1.21.114.1 > 1.21.99.2）。 */
+/** 外部本机包按版本号逐段降序（1.21.114.1 > 1.21.99.2）。
+ *  只列系统注册的外部版本（managed=false）——启动器自己下载的版本已经自动成了实例，
+ *  不能在这里再以「本机版本（共用存档）」重复出现。 */
 const sortedPackages = computed(() =>
-  [...store.bedrockPackages].sort((a, b) => {
-    const pa = a.version.split('.').map((n) => Number(n) || 0)
-    const pb = b.version.split('.').map((n) => Number(n) || 0)
-    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
-      const d = (pb[i] ?? 0) - (pa[i] ?? 0)
-      if (d !== 0) return d
-    }
-    return 0
-  }),
+  [...store.bedrockPackages]
+    .filter((p) => !p.managed)
+    .sort((a, b) => {
+      const pa = a.version.split('.').map((n) => Number(n) || 0)
+      const pb = b.version.split('.').map((n) => Number(n) || 0)
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+        const d = (pb[i] ?? 0) - (pa[i] ?? 0)
+        if (d !== 0) return d
+      }
+      return 0
+    }),
 )
+
+/** 启动器已下载、但对应实例被删掉的本地版本：单独给「重新建实例」入口，避免下过却被藏起来。 */
+const orphanLocalPackages = computed(() => {
+  const used = new Set(
+    store.bedrockInstances.map((i) => i.loaderVersion).filter((v): v is string => !!v),
+  )
+  return store.bedrockPackages
+    .filter((p) => p.managed && p.localId && !used.has(p.localId))
+    .sort((a, b) => compareVersionsDesc(a.version, b.version))
+})
+
+function compareVersionsDesc(a: string, b: string): number {
+  const pa = a.split('.').map((n) => Number(n) || 0)
+  const pb = b.split('.').map((n) => Number(n) || 0)
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const d = (pb[i] ?? 0) - (pa[i] ?? 0)
+    if (d !== 0) return d
+  }
+  return 0
+}
 
 /* ------------------------------ 分组与折叠 ------------------------------ */
 
-const groups = computed(() => [
-  { key: 'instances', title: 'bc.groupInstances', count: store.bedrockInstances.length },
-  { key: 'packages', title: 'bc.groupPackages', count: sortedPackages.value.length },
-])
+const groups = computed(() =>
+  [
+    { key: 'instances', title: 'bc.groupInstances', count: store.bedrockInstances.length },
+    { key: 'saved', title: 'bc.groupSaved', count: orphanLocalPackages.value.length },
+    { key: 'packages', title: 'bc.groupPackages', count: sortedPackages.value.length },
+  ].filter((g) => g.count > 0),
+)
 
 const collapsedGroups = ref(new Set<string>())
 
@@ -88,14 +124,31 @@ function instanceDesc(inst: GameInstance): string {
   return [head, state].join(' · ')
 }
 
-/** 本机版本行副文本：来源（本地版本库 / 系统外部）+ 共用存档提示。 */
+/** 本机外部版本行副文本：来源（系统注册）+ 共用存档提示。 */
 function packageDesc(pkg: BedrockPackage): string {
-  const source = pkg.managed
-    ? pkg.registered
-      ? '本地版本库 · 当前已注册'
-      : '本地版本库 · 启动时切换'
-    : '系统已装'
-  return [pkg.gdk ? 'GDK' : 'UWP', source, t('bc.sharedSave')].join(' · ')
+  return [pkg.gdk ? 'GDK' : 'UWP', '系统已装', t('bc.sharedSave')].join(' · ')
+}
+
+/* ------------------------------ 空态导入 ------------------------------ */
+
+const importingPortable = ref(false)
+
+/** 空态/导入入口：把已解包的 GDK 目录登记成便携实例（不复制游戏文件）。 */
+async function importPortableDir() {
+  if (importingPortable.value) return
+  const picked = await openDialog({ directory: true, multiple: false })
+  const path = typeof picked === 'string' ? picked : Array.isArray(picked) ? picked[0] ?? '' : ''
+  if (!path) return
+  importingPortable.value = true
+  try {
+    const inst = await store.importBedrockPortable(path)
+    if (!inst) return
+    await saveExtras({ bedrockInstanceId: inst.id, bedrockInstance: '' })
+    void store.refreshBedrockMount(inst.id)
+    store.setView('home')
+  } finally {
+    importingPortable.value = false
+  }
 }
 
 /* ------------------------------ 选中 ------------------------------ */
@@ -182,14 +235,27 @@ onMounted(() => {
 
 <template>
   <div class="page-view active sub-page bedrock-sub-page">
-    <!-- 一个基岩版都没有：给出去下载的出口，而不是空列表 -->
+    <!-- 一个基岩版都没有：整页居中空态，主/次两个出口 -->
     <div
-      v-if="!store.bedrockInstances.length && !sortedPackages.length"
-      class="empty-state"
+      v-if="!store.bedrockInstances.length && !sortedPackages.length && !orphanLocalPackages.length"
+      class="empty-state bedrock-empty-page"
     >
-      <AlxIcon name="info" :size="32" />
-      <div>{{ t('bc.noBedrock') }}</div>
-      <button type="button" class="btn-sub" @click="goDownload">{{ t('bc.goDownload') }}</button>
+      <div class="empty-state-icon">
+        <AlxIcon name="info" :size="28" />
+      </div>
+      <div class="empty-title">{{ t('bc.noBedrock') }}</div>
+      <div class="empty-desc">{{ t('bc.noBedrockDesc') }}</div>
+      <div class="empty-actions">
+        <button type="button" class="btn-download" @click="goDownload">{{ t('bc.goDownload') }}</button>
+        <button
+          type="button"
+          class="btn-sub"
+          :disabled="importingPortable"
+          @click="importPortableDir"
+        >
+          {{ t('bedrock.importGdk') }}
+        </button>
+      </div>
     </div>
 
     <template v-else>
@@ -244,6 +310,50 @@ onMounted(() => {
             </div>
             <div v-if="!store.bedrockInstances.length" class="version-group-empty">
               {{ t('bc.noInstances') }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 已下载但还没建实例的本地版本（删除实例后仍可一键重建） -->
+      <div
+        v-for="g in groups.filter((x) => x.key === 'saved')"
+        :key="g.key"
+        class="version-card version-group"
+        :class="{ open: isGroupOpen(g.key) }"
+      >
+        <button type="button" class="version-group-header" @click="toggleGroup(g.key)">
+          <span>{{ t(g.title) }}（{{ g.count }}）</span>
+          <AlxIcon name="chevron-down" :size="18" class="version-group-chevron" />
+        </button>
+        <div class="version-group-body">
+          <div class="version-group-inner" :inert="!isGroupOpen(g.key)">
+            <div
+              v-for="pkg in orphanLocalPackages"
+              :key="pkg.id"
+              class="list-item list-clickable"
+              :title="pkg.installLocation"
+              @click="createInstanceFrom(pkg)"
+            >
+              <div class="item-left">
+                <div class="item-icon">
+                  <img :src="bedrockRowIcon(pkg.channel)" width="20" height="20" alt="" />
+                </div>
+                <div class="item-info">
+                  <div class="item-title">{{ channelLabel(pkg.channel) }} {{ pkg.version }}</div>
+                  <div class="item-desc">本地版本库 · 尚未创建实例</div>
+                </div>
+              </div>
+              <div class="item-actions" @click.stop>
+                <button
+                  type="button"
+                  class="item-action"
+                  :title="t('bc.createFromVersion')"
+                  @click="createInstanceFrom(pkg)"
+                >
+                  <AlxIcon name="plus" :size="16" />
+                </button>
+              </div>
             </div>
           </div>
         </div>

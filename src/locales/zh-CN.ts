@@ -131,8 +131,10 @@ export default {
 
     // 实例选择页
     groupInstances: '实例（独立存档）',
+    groupSaved: '已下载版本（未建实例）',
     groupPackages: '本机版本（共用存档）',
     noBedrock: '本机还没装基岩版',
+    noBedrockDesc: '去下载页安装一个基岩版版本，或导入已有的 GDK 解包目录。',
     goDownload: '去下载',
     noInstances: '还没有实例',
     noPackages: '本机还没装基岩版',
