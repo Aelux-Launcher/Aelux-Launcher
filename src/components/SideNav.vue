@@ -1050,7 +1050,7 @@ function selectFolder(f: StoredFolder) {
           <AlxIcon name="package" :size="18" />
           <span>
             <span class="main">导入整合包</span>
-            <span class="sub">支持 .mrpack</span>
+            <span class="sub">支持 .mrpack / .zip / .7z</span>
           </span>
         </button>
       </div>

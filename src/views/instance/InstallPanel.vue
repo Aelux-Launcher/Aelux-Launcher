@@ -11,9 +11,8 @@
 import { computed, ref } from 'vue'
 import { toast } from '../../lib/toast'
 import { confirmDialog } from '../../lib/dialog'
-import { call } from '../../lib/bridge'
 import { useAppStore } from '../../stores/app'
-import type { GameInstance, InstallResult } from '../../lib/types'
+import type { GameInstance } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
 import AlxModal from '../../components/AlxModal.vue'
 import AlxSelect from '../../components/AlxSelect.vue'
@@ -187,19 +186,21 @@ async function applyLoader() {
   picker.value = null
   busy.value = target.loader.key
   try {
-    const result = await call<InstallResult>('set_instance_loader', {
-      id: props.instance.id,
-      loader: target.loader.key,
-      loaderVersion: version,
-    })
+    // 走 store 统一入口：任务页有「准备清单」+ 实时进度，失败由弹窗说明
+    const result = await store.runInstanceInstall(
+      props.instance.id,
+      `${target.loader.label} ${version}`,
+      'loader',
+      target.loader.key,
+      version,
+    )
+    if (!result) return
     await store.refreshInstances()
     toast.success(
       repairing
         ? `${target.loader.label} ${version} 已重新安装（修复）`
         : `${target.loader.label} 已切换到 ${result.loaderVersion ?? version}`,
     )
-  } catch (e) {
-    toast.error(`安装 ${target.loader.label} 失败：${(e as Error).message}`)
   } finally {
     busy.value = null
     store.reloadInstanceTab('overall')
@@ -219,11 +220,10 @@ async function reinstallGame() {
   if (!ok) return
   busy.value = 'minecraft'
   try {
-    await call<InstallResult>('install_instance', { id: props.instance.id })
+    const result = await store.runInstanceInstall(props.instance.id, '游戏本体', 'install')
+    if (!result) return
     store.reloadInstanceTab('overall')
     toast.success('游戏本体已重新安装')
-  } catch (e) {
-    toast.error(`重新安装失败：${(e as Error).message}`)
   } finally {
     busy.value = null
   }
@@ -240,15 +240,16 @@ async function uninstallLoader(row: LoaderEntry) {
   if (!ok) return
   busy.value = row.key
   try {
-    await call<InstallResult>('set_instance_loader', {
-      id: props.instance.id,
-      loader: 'vanilla',
-      loaderVersion: null,
-    })
+    const result = await store.runInstanceInstall(
+      props.instance.id,
+      `卸载 ${row.label}`,
+      'loader',
+      'vanilla',
+      null,
+    )
+    if (!result) return
     await store.refreshInstances()
     toast.success(`已卸载 ${row.label}，实例切回原版`)
-  } catch (e) {
-    toast.error(`卸载失败：${(e as Error).message}`)
   } finally {
     busy.value = null
   }

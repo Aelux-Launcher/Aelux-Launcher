@@ -2659,14 +2659,15 @@ export const useAppStore = defineStore('app', () => {
     return left === right
   }
 
-  /** 导入整合包（.mrpack / 自导出 ZIP）：内核创建实例并落盘内容。 */
+  /** 导入整合包（.mrpack / CurseForge ZIP / 自导出 ZIP / 普通 zip·7z 客户端包）：
+   *  内核先解压到暂存目录，再建实例、落内容、装游戏本体。 */
   async function importModpack(): Promise<GameInstance | null> {
     if (installing.value) return null
     let picked: string
     if (isTauri) {
       const selected = await openDialog({
         multiple: false,
-        filters: [{ name: '整合包', extensions: ['mrpack', 'zip'] }],
+        filters: [{ name: '整合包', extensions: ['mrpack', 'zip', '7z'] }],
       })
       if (typeof selected !== 'string' || !selected) return null
       picked = selected
@@ -2675,25 +2676,39 @@ export const useAppStore = defineStore('app', () => {
       return null
     }
 
+    const label = '整合包'
+    const seq = ++installJobSeq
     installing.value = picked
     installError.value = null
     installFailure.value = null
     cancelRequested.value = false
+    // 解压 / 拉清单 / 装本体期间内核可能几十秒没有进度事件：
+    // 先摆一行「准备清单」占位，再由看门狗兜底，不能只留一张空任务页。
+    setPrepareRow(label)
+    startStallWatch(seq, label)
     try {
       const result = await call<ModpackImportResult>('import_modpack', {
         source: picked,
         name: null,
       })
+      if (seq !== installJobSeq) return null
       instances.value = [...instances.value, result.instance]
+      finishDownloadTasks('done')
       toast.success(`整合包已导入：${result.instance.name}（${result.files} 个文件）`)
       return result.instance
     } catch (e) {
+      if (seq !== installJobSeq) return null
+      stopStallWatch()
+      finishDownloadTasks('failed')
       const message = cancelRequested.value ? '下载已取消' : (e as Error).message
       installError.value = message
-      if (!cancelRequested.value) reportInstallFailure('整合包', message)
+      if (!cancelRequested.value) reportInstallFailure(label, message)
       return null
     } finally {
-      installing.value = null
+      if (seq === installJobSeq) {
+        stopStallWatch()
+        installing.value = null
+      }
     }
   }
 
@@ -2738,27 +2753,87 @@ export const useAppStore = defineStore('app', () => {
   /** 从远端直接安装整合包（Modrinth / CurseForge 下载地址）：内核下载后新建实例。 */
   async function installModpackFromUrl(url: string, name?: string | null): Promise<GameInstance | null> {
     if (installing.value) return null
+    const label = name?.trim() || '整合包'
+    const seq = ++installJobSeq
     installing.value = url
     installError.value = null
     installFailure.value = null
     cancelRequested.value = false
+    setPrepareRow(label)
+    startStallWatch(seq, label)
     try {
       const result = await call<ModpackImportResult>('import_modpack_url', {
         url,
         name: name ?? null,
       })
+      if (seq !== installJobSeq) return null
       instances.value = [...instances.value, result.instance]
-      toast.success(`整合包已安装：${result.instance.name}（${result.files} 个文件）`)
       finishDownloadTasks('done')
+      toast.success(`整合包已安装：${result.instance.name}（${result.files} 个文件）`)
       return result.instance
     } catch (e) {
+      if (seq !== installJobSeq) return null
+      stopStallWatch()
       finishDownloadTasks('failed')
       const message = cancelRequested.value ? '下载已取消' : (e as Error).message
       installError.value = message
-      if (!cancelRequested.value) reportInstallFailure(name?.trim() || '整合包', message)
+      if (!cancelRequested.value) reportInstallFailure(label, message)
       return null
     } finally {
-      installing.value = null
+      if (seq === installJobSeq) {
+        stopStallWatch()
+        installing.value = null
+      }
+    }
+  }
+
+  /**
+   * 对已有实例执行安装 / 换加载器 / 补全文件（实例页的按钮统一走这里）：
+   * 挂上「准备清单」占位行与卡死看门狗，进度写入任务页，失败弹窗说明原因。
+   */
+  async function runInstanceInstall(
+    id: string,
+    label: string,
+    action: 'install' | 'loader',
+    loader?: string,
+    loaderVersion?: string | null,
+  ): Promise<InstallResult | null> {
+    if (installing.value) {
+      toast.warning('已有安装任务在进行，请等待完成')
+      return null
+    }
+    const seq = ++installJobSeq
+    installing.value = id
+    installError.value = null
+    installFailure.value = null
+    cancelRequested.value = false
+    setPrepareRow(label)
+    startStallWatch(seq, label)
+    try {
+      const result =
+        action === 'loader'
+          ? await call<InstallResult>('set_instance_loader', {
+              id,
+              loader: loader ?? 'vanilla',
+              loaderVersion: loaderVersion ?? null,
+            })
+          : await call<InstallResult>('install_instance', { id })
+      if (seq !== installJobSeq) return null
+      finishDownloadTasks('done')
+      return result
+    } catch (e) {
+      if (seq !== installJobSeq) return null
+      stopStallWatch()
+      finishDownloadTasks('failed')
+      const message = cancelRequested.value ? '下载已取消' : (e as Error).message
+      installError.value = message
+      if (!cancelRequested.value) reportInstallFailure(label, message)
+      return null
+    } finally {
+      if (seq === installJobSeq) {
+        stopStallWatch()
+        installing.value = null
+      }
     }
   }
 
@@ -3955,6 +4030,7 @@ export const useAppStore = defineStore('app', () => {
     removeGameFolder,
     importModpack,
     installModpackFromUrl,
+    runInstanceInstall,
     installResource,
     checkModUpdates,
     applyModUpdate,

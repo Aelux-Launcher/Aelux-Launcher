@@ -8,8 +8,7 @@
 import { computed, ref } from 'vue'
 import { useAppStore } from '../../stores/app'
 import { toast } from '../../lib/toast'
-import { call } from '../../lib/bridge'
-import type { GameInstance, InstallResult } from '../../lib/types'
+import type { GameInstance } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
 import { loaderIconUrl } from '../../lib/loaderIcons'
 import AlxModal from '../../components/AlxModal.vue'
@@ -115,13 +114,14 @@ async function exportLaunchScript() {
 
 /** 补全文件：内核按版本清单重新校验并补齐缺失的客户端 / 库 / 资源。 */
 async function completeFiles() {
-  try {
-    await call<InstallResult>('install_instance', { id: props.instance.id })
-    toast.success('已按版本清单补全缺失文件')
+  // 走 store 统一入口：挂「准备清单」占位行 + 卡死看门狗，失败弹窗说明
+  const result = await store.runInstanceInstall(props.instance.id, '游戏文件', 'install')
+  if (!result) {
     store.reloadInstanceTab('overall')
-  } catch (e) {
-    toast.error(`补全文件失败：${(e as Error).message}`)
+    return
   }
+  toast.success('已按版本清单补全缺失文件')
+  store.reloadInstanceTab('overall')
 }
 
 async function handleDelete() {
