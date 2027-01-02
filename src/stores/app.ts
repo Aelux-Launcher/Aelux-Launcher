@@ -2458,21 +2458,37 @@ export const useAppStore = defineStore('app', () => {
   const modApiVersions = ref<Record<string, LoaderVersionsState>>({})
 
   /** 拉取加载器版本：来源白名单与解析都在内核，前端只拿字符串列表。 */
-  async function loadLoaderVersions(loader: string, mcVersion: string) {
+  const loaderVersionPending = new Map<string, Promise<void>>()
+  async function loadLoaderVersions(loader: string, mcVersion: string, force = false) {
     const key = `${loader}:${mcVersion}`
     const st = loaderVersions.value[key]
-    if (st?.loading || st?.loaded) return
-    loaderVersions.value[key] = { loading: true, loaded: false, versions: [], error: null }
-    try {
-      const versions = await call<string[]>('loader_versions', { loader, mcVersion })
-      loaderVersions.value[key] = { loading: false, loaded: true, versions, error: null }
-    } catch (e) {
-      loaderVersions.value[key] = {
-        loading: false,
-        loaded: false,
-        versions: [],
-        error: (e as Error).message,
+    // 同 key 正在请求中：等它结束，调用方拿到的就是最终结果（失败后再次调用会重试）
+    if (st?.loading) {
+      const pending = loaderVersionPending.get(key)
+      if (pending) await pending
+      return
+    }
+    // force = 用户点了「重试」：跳过缓存重新拉（包括空列表缓存）
+    if (!force && st?.loaded) return
+    const task = (async () => {
+      loaderVersions.value[key] = { loading: true, loaded: false, versions: [], error: null }
+      try {
+        const versions = await call<string[]>('loader_versions', { loader, mcVersion })
+        loaderVersions.value[key] = { loading: false, loaded: true, versions, error: null }
+      } catch (e) {
+        loaderVersions.value[key] = {
+          loading: false,
+          loaded: false,
+          versions: [],
+          error: (e as Error).message,
+        }
       }
+    })()
+    loaderVersionPending.set(key, task)
+    try {
+      await task
+    } finally {
+      loaderVersionPending.delete(key)
     }
   }
 

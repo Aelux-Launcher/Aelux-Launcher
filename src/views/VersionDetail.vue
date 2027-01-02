@@ -28,17 +28,16 @@ const versionIconSrc = computed(() =>
 
 /** 顶部图标：优先跟随已选加载器，未选加载器时按版本分类（远古版显示远古图标）。 */
 const heroIcon = computed(() => {
-  const loader = primarySelection.value ?? (selectedVersions.value.optifine ? 'optifine' : '')
+  const loader = primarySelection.value ?? ''
   return (loader && loaderIconUrl(loader)) || versionIconSrc.value
 })
 
-/** 可叠加的加载器（有品牌图标则用位图，缺素材回退内置矢量图标）。 */
+/** 可选的加载器（与内核安装器白名单一致：OptiFine 尚未接入自动安装，不在此列出）。 */
 const LOADERS = [
   { key: 'forge', name: 'Forge', icon: 'forge', img: loaderIconUrl('forge') },
   { key: 'neoforge', name: 'NeoForge', icon: 'neoforge', img: loaderIconUrl('neoforge') },
   { key: 'fabric', name: 'Fabric', icon: 'fabric', img: loaderIconUrl('fabric') },
   { key: 'quilt', name: 'Quilt', icon: 'quilt', img: loaderIconUrl('quilt') },
-  { key: 'optifine', name: 'OptiFine', icon: 'optifine', img: loaderIconUrl('optifine') },
 ] as const
 
 type LoaderKey = (typeof LOADERS)[number]['key']
@@ -50,17 +49,9 @@ const selectedVersions = ref<Partial<Record<LoaderKey, string>>>({})
 const modApiSelection = ref<Partial<Record<'fabric' | 'quilt', string>>>({})
 const expandedModApi = ref(new Set<string>())
 
-type PrimaryLoaderKey = Exclude<LoaderKey, 'optifine'>
-
 const primarySelection = computed(() =>
-  (['forge', 'neoforge', 'fabric', 'quilt'] as PrimaryLoaderKey[]).find((key) => selectedVersions.value[key]),
+  (['forge', 'neoforge', 'fabric', 'quilt'] as LoaderKey[]).find((key) => selectedVersions.value[key]),
 )
-
-/** OptiFine 仅在较早版本的安装流程中展示；高版本统一标记为不可添加。 */
-const optiFineSupported = computed(() => {
-  const [major, minor] = props.versionId.split('.').map(Number)
-  return major === 1 && Number.isFinite(minor) && minor <= 16
-})
 
 /** 加载器显示名（包名后缀用正式写法）。 */
 const LOADER_NAMES: Record<LoaderKey, string> = {
@@ -68,7 +59,6 @@ const LOADER_NAMES: Record<LoaderKey, string> = {
   neoforge: 'NeoForge',
   fabric: 'Fabric',
   quilt: 'Quilt',
-  optifine: 'OptiFine',
 }
 
 /**
@@ -80,13 +70,10 @@ const packageName = computed(() => {
   const primary = primarySelection.value
   const primaryVersion = primary ? selectedVersions.value[primary] : undefined
   if (primary && primaryVersion) parts.push(`${LOADER_NAMES[primary]}_${primaryVersion}`)
-  const optifineVersion = selectedVersions.value.optifine
-  if (optifineVersion) parts.push(`OptiFine_${optifineVersion}`)
   return parts.join('-')
 })
 
 function isUnavailable(key: LoaderKey): boolean {
-  if (key === 'optifine') return !optiFineSupported.value
   return Boolean(primarySelection.value && primarySelection.value !== key)
 }
 
@@ -110,7 +97,7 @@ function toggleLoader(key: LoaderKey) {
 function loaderHint(key: LoaderKey): string {
   const selected = selectedVersions.value[key]
   if (selected) return selected
-  if (isUnavailable(key)) return key === 'optifine' ? '此版本不建议使用' : '与已选加载器不兼容'
+  if (isUnavailable(key)) return '与已选加载器不兼容'
   const st = loaderState(key)
   if (!st) return '可以添加'
   if (st.loading) return '加载中…'
@@ -118,18 +105,16 @@ function loaderHint(key: LoaderKey): string {
   return '可以添加'
 }
 
-/** 点击版本行即完成选择；Forge / NeoForge / Fabric 互斥。 */
+/** 点击版本行即完成选择；Forge / NeoForge / Fabric / Quilt 互斥。 */
 function selectLoaderVersion(loader: LoaderKey, version: string) {
   if (isUnavailable(loader)) return
   const next = { ...selectedVersions.value, [loader]: version }
-  if (loader !== 'optifine') {
-    for (const primary of ['forge', 'neoforge', 'fabric', 'quilt'] as PrimaryLoaderKey[]) {
-      if (primary !== loader) delete next[primary]
-    }
-    // 切换主加载器时，前置 API 选择随旧加载器一起清空
-    modApiSelection.value = {}
-    expandedModApi.value = new Set()
+  for (const primary of ['forge', 'neoforge', 'fabric', 'quilt'] as LoaderKey[]) {
+    if (primary !== loader) delete next[primary]
   }
+  // 切换主加载器时，前置 API 选择随旧加载器一起清空
+  modApiSelection.value = {}
+  expandedModApi.value = new Set()
   selectedVersions.value = next
   expandedLoaders.value = new Set()
   if (hasModApi(loader)) void ensureModApi(loader)
@@ -225,7 +210,6 @@ function openLoaderChangelog(loader: LoaderKey) {
     neoforge: 'https://neoforged.net/',
     fabric: 'https://fabricmc.net/develop/',
     quilt: 'https://quiltmc.org/',
-    optifine: 'https://optifine.net/changelog',
   }
   void call('open_external', { url: urls[loader] }).catch(() => toast.error('无法打开更新日志'))
 }
@@ -256,10 +240,8 @@ async function saveClientJar() {
 function startDownload() {
   if (installingThis.value || queuedThis.value) return
   const primary = primarySelection.value
-  const loader = primary ?? (selectedVersions.value.optifine ? 'optifine' : 'vanilla')
-  const loaderVersion = primary
-    ? selectedVersions.value[primary]
-    : selectedVersions.value.optifine
+  const loader = primary ?? 'vanilla'
+  const loaderVersion = primary ? selectedVersions.value[primary] : undefined
   const modApi =
     (loader === 'fabric' || loader === 'quilt') && modApiSelection.value[loader]
       ? {
