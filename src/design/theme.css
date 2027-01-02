@@ -2096,6 +2096,16 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   place-items: center;
   background: rgba(0, 0, 0, 0.32);
 }
+/* 顶部透明拖动条：与 .top-header 同高 48px，弹窗打开时仍可按住这里拖动 / 双击最大化窗口；
+   层级低于弹窗卡片，不与卡片区域抢点击 */
+.alx-modal__drag-region {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 48px;
+  z-index: 0;
+}
 /* 进出场交给 <Transition name="alx-modal">：遮罩淡入淡出 + 卡片上浮下沉 */
 .alx-modal-enter-active,
 .alx-modal-leave-active { will-change: opacity; }
@@ -2120,6 +2130,8 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   to { opacity: 0; transform: translateY(10px) scale(0.99); }
 }
 .alx-modal__box {
+  position: relative;
+  z-index: 1;
   min-width: 400px;
   max-width: 560px;
   border-radius: 10px;

@@ -1407,6 +1407,9 @@ function selectFolder(f: StoredFolder) {
           </button>
         </div>
       </div>
+      <template #actions>
+        <button type="button" class="btn-sub" @click="loginPrefModalOpen = false">关闭</button>
+      </template>
     </AlxModal>
 
     <!-- 添加认证服务器弹窗（两步；账户管理页底部按钮触发） -->

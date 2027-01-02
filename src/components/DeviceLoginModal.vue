@@ -117,5 +117,12 @@ function close() {
     <template v-else>
       <p class="device-waiting"><span class="device-spinner" /> 正在连接微软服务…</p>
     </template>
+    <!-- 获取设备码 / 等待授权：显式取消入口（点击遮罩不再关闭，不能只靠 Esc） -->
+    <template
+      v-if="store.deviceFlow.status === 'waiting' || store.deviceFlow.status === 'starting'"
+      #actions
+    >
+      <button type="button" class="btn-sub" @click="close">取消登录</button>
+    </template>
   </AlxModal>
 </template>
