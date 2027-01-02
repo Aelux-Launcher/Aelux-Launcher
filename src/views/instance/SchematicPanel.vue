@@ -167,6 +167,7 @@ async function confirmRemove() {
   <!-- 原理图列表 -->
   <SettingGroup
     class="panel-fill-group"
+    :class="{ 'is-stateful': loading || rows.length === 0 }"
     title="原理图列表"
     :collapsible="false"
     :extra="`共 ${schematics.length} 个`"
@@ -180,8 +181,22 @@ async function confirmRemove() {
         :size="56"
       />
       <div v-else-if="rows.length === 0" key="empty" class="panel-state empty-state">
-        <AlxIcon name="grid" :size="32" />
-        <span>还没有原理图，导入后出现在这里</span>
+        <template v-if="schematics.length === 0">
+          <AlxIcon name="grid" :size="32" />
+          <div class="panel-empty-title">还没有原理图</div>
+          <div class="panel-empty-desc">从本地文件导入原理图，或打开原理图文件夹查看</div>
+          <div class="panel-empty-actions">
+            <button type="button" class="btn-download" @click="importSchematic">从文件导入</button>
+            <button type="button" class="btn-sub" @click="openSchematicFolder">打开文件夹</button>
+          </div>
+        </template>
+        <template v-else>
+          <AlxIcon name="search" :size="32" />
+          <div class="panel-empty-title">没有符合条件的原理图</div>
+          <div class="panel-empty-actions">
+            <button type="button" class="btn-sub" @click="query = ''">清除搜索</button>
+          </div>
+        </template>
       </div>
       <div v-else key="list" class="panel-list">
         <div v-for="s in rows" :key="s.path" class="list-item">

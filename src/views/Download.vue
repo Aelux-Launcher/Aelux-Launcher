@@ -1164,7 +1164,7 @@ watch(
         </section>
 
       <!-- 检索中：加载动画 -->
-      <div v-if="store.resourceLoading" class="resource-results-card">
+      <div v-if="store.resourceLoading" class="resource-results-card resource-loading-card">
         <AlxLoading text="正在加载资源列表…" />
       </div>
 

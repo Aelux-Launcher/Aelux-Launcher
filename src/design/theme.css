@@ -3095,6 +3095,24 @@ select.filter-control { cursor: pointer; }
   overflow: hidden;
   flex-shrink: 0;
 }
+/* 社区资源检索加载态：与页面状态一致，撑满筛选卡片下方的剩余高度，挥镐动画居中 */
+.download-page > .resource-results-card.resource-loading-card {
+  flex: 1 0 auto;
+  min-height: 260px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+.download-page > .resource-results-card.resource-loading-card .alx-loading {
+  padding: 0;
+}
+/* 社区资源无结果 / 失败状态同样撑满剩余高度，不缩成一小条 */
+.download-page > .resource-state-card {
+  flex: 1 0 auto;
+  min-height: 260px;
+  justify-content: center;
+}
 .resource-item {
   display: flex;
   align-items: center;
@@ -3214,22 +3232,29 @@ select.filter-control { cursor: pointer; }
 /* 行与行之间留一条缝：行没有下边框，靠 8px 间距把每行分开 */
 .mod-list-group .setting-group-body > .resource-item + .resource-item { margin-top: 8px; }
 
-/* 实例内容列表卡片（资源包 / 存档 / 原理图）：与模组管理一致，
-   卡片吃满实例页剩余高度，让加载态 / 空态一直撑到启动器底边；
-   内容不超屏时页面总高正好等于视口（不出现滚动条），内容真正超出才滚动。 */
+/* 实例内容列表卡片（资源包 / 存档 / 原理图 / 模组）：
+   - 有数据时卡片高度跟随列表内容（不强行撑满整页、不留大片空白）；
+   - 仅加载态 / 空态时用 .is-stateful 吃满实例页剩余高度，撑到启动器底边，
+     内容不超屏时不出现滚动条，真正超出才滚动。 */
 .page-view.active.instance-page > .panel-fill-group {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
   margin-bottom: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
+.page-view.active.instance-page > .panel-fill-group.is-stateful {
+  flex: 1 0 auto;
+}
 .panel-fill-group > .setting-group-body {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
   padding: 0 8px 8px;
+}
+.panel-fill-group.is-stateful > .setting-group-body {
+  flex: 1 1 auto;
 }
 .panel-fill-group .panel-state {
   flex: 1 1 auto;
@@ -3245,7 +3270,7 @@ select.filter-control { cursor: pointer; }
   padding: 24px 0;
   gap: 10px;
 }
-.panel-fill-group .panel-state.empty-state svg {
+.panel-fill-group .panel-state.empty-state > svg {
   width: 32px;
   height: 32px;
   opacity: 0.5;
@@ -3254,6 +3279,35 @@ select.filter-control { cursor: pointer; }
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+/* 空态指引：图标 + 标题 + 一句说明 + 操作按钮（去下载 / 从文件或文件夹安装 / 打开文件夹） */
+.panel-empty-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+}
+.panel-empty-desc {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-sub);
+}
+.panel-empty-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.panel-empty-actions .btn-sub,
+.panel-empty-actions .btn-download {
+  height: 34px;
+  padding: 0 16px;
+  font-size: 13px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
 }
 /* 加载 / 空态 / 列表切换的统一淡入淡出 */
 .panel-swap-enter-active,

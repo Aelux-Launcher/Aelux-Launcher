@@ -121,6 +121,12 @@ function resetLocalState() {
   filter.value = 'all'
 }
 
+/** 清空搜索与分类筛选，回到「全部」。 */
+function clearModFilters() {
+  query.value = ''
+  filter.value = 'all'
+}
+
 watch(
   () => props.instance.id,
   async () => {
@@ -419,7 +425,12 @@ async function installFromFile() {
   </div>
 
   <!-- Mod 列表 -->
-  <SettingGroup class="mod-list-group mod-list-fill" title="" :collapsible="false">
+  <SettingGroup
+    class="mod-list-group mod-list-fill"
+    :class="{ 'is-stateful': loading || rows.length === 0 }"
+    title=""
+    :collapsible="false"
+  >
     <template #head>
       <div class="filter-chip-row">
         <button
@@ -464,8 +475,23 @@ async function installFromFile() {
         <PickLoader text="正在读取 Mod 列表…" :size="58" />
       </div>
       <div v-else-if="rows.length === 0" key="empty" class="empty-state mod-empty-state">
-        <AlxIcon name="package" :size="32" />
-        <span>没有符合条件的 Mod</span>
+        <template v-if="allRows.length === 0">
+          <AlxIcon name="package" :size="32" />
+          <div class="panel-empty-title">还没有安装 Mod</div>
+          <div class="panel-empty-desc">去下载 Mod，或从本地文件安装到当前实例</div>
+          <div class="panel-empty-actions">
+            <button type="button" class="btn-download" @click="downloadNewMods">去下载 Mod</button>
+            <button type="button" class="btn-sub" @click="installFromFile">从文件安装</button>
+            <button type="button" class="btn-sub" @click="openModsFolder">打开文件夹</button>
+          </div>
+        </template>
+        <template v-else>
+          <AlxIcon name="search" :size="32" />
+          <div class="panel-empty-title">没有符合条件的 Mod</div>
+          <div class="panel-empty-actions">
+            <button type="button" class="btn-sub" @click="clearModFilters">清除筛选</button>
+          </div>
+        </template>
       </div>
       <div v-else key="list" class="mod-list-body">
         <article
@@ -707,23 +733,28 @@ async function installFromFile() {
 </template>
 
 <style scoped>
-/* 模组列表卡片吃满实例页剩余高度：
-   - 加载态 / 空态能一直撑到启动器底部边沿（不再被 .instance-page .empty-state 的
-     28px 内边距压成一小条）；
-   - 高度由 flex 分配而不再写死像素：内容少时页面总高正好等于视口、不会平白多出
-     纵向滚动条；内容真正超出时才触发滚动（底部间距就是页面 32px 内边距）。 */
+/* 模组列表卡片高度规则：
+   - 有数据时卡片高度跟随列表内容，不留大片空白；
+   - 仅加载态 / 空态（.is-stateful）吃满实例页剩余高度，撑到启动器底边；
+   - 高度由 flex 分配而不再写死像素：内容少时页面总高不超过视口，真正超出才滚动。 */
 .mod-list-group {
-  flex: 1 0 auto;
+  flex: 0 0 auto;
   margin-bottom: 0;
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
+.mod-list-group.is-stateful {
+  flex: 1 0 auto;
+}
 .mod-list-group :deep(.setting-group-body) {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
+}
+.mod-list-group.is-stateful :deep(.setting-group-body) {
+  flex: 1 1 auto;
 }
 .mod-list-group .mod-loading-state,
 .mod-list-group .mod-empty-state {
@@ -738,7 +769,7 @@ async function installFromFile() {
   padding: 24px 0;
   gap: 10px;
 }
-.mod-list-group .mod-empty-state svg {
+.mod-list-group .mod-empty-state > svg {
   width: 32px;
   height: 32px;
   opacity: 0.5;

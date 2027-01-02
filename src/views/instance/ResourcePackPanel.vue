@@ -174,6 +174,7 @@ async function importPack() {
   <!-- 资源包列表 -->
   <SettingGroup
     class="panel-fill-group"
+    :class="{ 'is-stateful': loading || rows.length === 0 }"
     title="资源包列表"
     :collapsible="false"
     :extra="`已启用 ${enabledCount} / ${packs.length}`"
@@ -187,8 +188,29 @@ async function importPack() {
         :size="56"
       />
       <div v-else-if="rows.length === 0" key="empty" class="panel-state empty-state">
-        <AlxIcon name="shirt" :size="32" />
-        <span>没有符合条件的资源包</span>
+        <template v-if="packs.length === 0">
+          <AlxIcon name="shirt" :size="32" />
+          <div class="panel-empty-title">还没有资源包</div>
+          <div class="panel-empty-desc">去下载资源包，或从本地文件导入到当前实例</div>
+          <div class="panel-empty-actions">
+            <button
+              type="button"
+              class="btn-download"
+              @click="store.routerPush('/download/resourcepack')"
+            >
+              去下载资源包
+            </button>
+            <button type="button" class="btn-sub" @click="importPack">从文件导入</button>
+            <button type="button" class="btn-sub" @click="openPackFolder">打开文件夹</button>
+          </div>
+        </template>
+        <template v-else>
+          <AlxIcon name="search" :size="32" />
+          <div class="panel-empty-title">没有符合条件的资源包</div>
+          <div class="panel-empty-actions">
+            <button type="button" class="btn-sub" @click="query = ''">清除搜索</button>
+          </div>
+        </template>
       </div>
       <div v-else key="list" class="panel-list">
         <div v-for="p in rows" :key="p.id" class="list-item">

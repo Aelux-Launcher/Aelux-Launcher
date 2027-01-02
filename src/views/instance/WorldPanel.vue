@@ -194,6 +194,7 @@ async function confirmRemove() {
   <!-- 存档列表 -->
   <SettingGroup
     class="panel-fill-group"
+    :class="{ 'is-stateful': loading || rows.length === 0 }"
     title="存档列表"
     :collapsible="false"
     :extra="`共 ${worlds.length} 个`"
@@ -207,8 +208,26 @@ async function confirmRemove() {
         :size="56"
       />
       <div v-else-if="rows.length === 0" key="empty" class="panel-state empty-state">
-        <AlxIcon name="globe" :size="32" />
-        <span>还没有存档，导入或开始游戏后会出现在这里</span>
+        <template v-if="worlds.length === 0">
+          <AlxIcon name="globe" :size="32" />
+          <div class="panel-empty-title">还没有存档</div>
+          <div class="panel-empty-desc">去下载世界，或从本地文件 / 文件夹导入存档</div>
+          <div class="panel-empty-actions">
+            <button type="button" class="btn-download" @click="store.routerPush('/download/world')">
+              去下载世界
+            </button>
+            <button type="button" class="btn-sub" @click="importWorld('folder')">从文件夹导入</button>
+            <button type="button" class="btn-sub" @click="importWorld('file')">导入存档压缩包</button>
+            <button type="button" class="btn-sub" @click="openSavesFolder">打开文件夹</button>
+          </div>
+        </template>
+        <template v-else>
+          <AlxIcon name="search" :size="32" />
+          <div class="panel-empty-title">没有符合条件的存档</div>
+          <div class="panel-empty-actions">
+            <button type="button" class="btn-sub" @click="query = ''">清除搜索</button>
+          </div>
+        </template>
       </div>
       <div v-else key="list" class="panel-list">
         <div v-for="w in rows" :key="w.path" class="list-item">
