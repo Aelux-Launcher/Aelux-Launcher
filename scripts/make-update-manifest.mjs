@@ -15,14 +15,40 @@
  * 用法：node scripts/make-update-manifest.mjs --zip <path> [--exe <path>] --tag <v0.2.0> [--notes <text>] [--out <path>]
  */
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { stat, writeFile } from 'node:fs/promises'
+import { createReadStream, existsSync } from 'node:fs'
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { pipeline } from 'node:stream/promises'
 
 function getArg(name) {
   const i = process.argv.indexOf(name)
   return i >= 0 && process.argv[i + 1] ? process.argv[i + 1] : null
+}
+
+/** 发版说明：显式 --notes / --notes-file 优先，否则自动读取仓库里的手写发版说明。 */
+async function resolveNotes(tag) {
+  const explicit = getArg('--notes')
+  if (explicit) return explicit
+  const fileArg = getArg('--notes-file')
+  const candidates = [
+    fileArg,
+    join('.github', 'release-notes', `${tag}.md`),
+    join('.github', 'release-notes', `${tag.replace(/^v/, '')}.md`),
+  ].filter(Boolean)
+  const file = candidates.find((p) => existsSync(p))
+  if (!file) return ''
+  try {
+    const text = (await readFile(file, 'utf8')).trim()
+    if (!text) return ''
+    // 去掉纯图片/HTML 注释等对客户端没用的行，保留 Markdown 小标题与条目（前端 parseAnnounceBody 直接渲染）
+    return text
+      .split(/\r?\n/)
+      .filter((line) => !/^<!--.*-->$/.test(line.trim()))
+      .join('\n')
+      .trim()
+  } catch {
+    return ''
+  }
 }
 
 function sha256File(path) {
@@ -50,7 +76,7 @@ async function main() {
     channel,
     version: tag.replace(/^v/, ''),
     pubDate: new Date().toISOString(),
-    notes: getArg('--notes') ?? '',
+    notes: await resolveNotes(tag),
     file: basename(zip),
     sha256: await sha256File(zip),
     size: info.size,
