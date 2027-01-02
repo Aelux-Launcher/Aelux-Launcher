@@ -88,6 +88,9 @@ pub struct GameInstance {
     /// 实际安装的版本目录名（加载器安装后可能与 `version` 不同）
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version_id: Option<String>,
+    /// 基岩版实例目录名（`.aelux/bedrock/instances/<dirName>`）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dir_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
     pub created_at: String,

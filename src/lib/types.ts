@@ -51,6 +51,8 @@ export interface GameInstance {
   loaderVersion?: string | null
   /** 实际安装的版本目录名（加载器安装后写入） */
   versionId?: string | null
+  /** 基岩版实例目录名（`.aelux/bedrock/instances/<dirName>`） */
+  dirName?: string | null
   icon?: string | null
   createdAt: string
   lastPlayedAt?: string | null

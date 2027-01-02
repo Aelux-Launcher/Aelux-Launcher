@@ -652,6 +652,8 @@ export type GameInstance_Deserialize = {
 	loaderVersion?: string | null,
 	/**  实际安装的版本目录名（加载器安装后可能与 `version` 不同） */
 	versionId?: string | null,
+	/**  基岩版实例目录名（`.aelux/bedrock/instances/<dirName>`） */
+	dirName?: string | null,
 	icon?: string | null,
 	createdAt: string,
 	lastPlayedAt?: string | null,
@@ -670,6 +672,8 @@ export type GameInstance_Serialize = {
 	loaderVersion?: string,
 	/**  实际安装的版本目录名（加载器安装后可能与 `version` 不同） */
 	versionId?: string,
+	/**  基岩版实例目录名（`.aelux/bedrock/instances/<dirName>`） */
+	dirName?: string,
 	icon?: string,
 	createdAt: string,
 	lastPlayedAt?: string,

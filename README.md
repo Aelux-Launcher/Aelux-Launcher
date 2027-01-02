@@ -114,7 +114,7 @@ Rust `emit` 返回 `Ok`、JS `listen` 也 resolve，但回调不会触发；也�
     ├── installers/bedrock/              基岩版安装包下载暂存
     └── bedrock/
         ├── versions/<版本>-<通道>/      基岩版本库（UWP 解包目录或 GDK .msixvc）
-        └── instances/<id>/              基岩实例独立存档 / 内容目录
+        └── instances/<实例文件夹名>/    基岩实例独占目录（旧版随机 id 目录会自动改名迁移）
 ```
 
 - 旧版同目录下的 `data/`、`minecraft/` 会在启动时迁移到 `.minecraft/` 与 `.aelux/`；**不会**把用户级 `%APPDATA%\aelux` 整份搬过来。
