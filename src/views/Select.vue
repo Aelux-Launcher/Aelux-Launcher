@@ -8,6 +8,7 @@ import { computed, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import AlxIcon from '../components/AlxIcon.vue'
 import AlxModal from '../components/AlxModal.vue'
+import PickLoader from '../components/PickLoader.vue'
 import { toast } from '../lib/toast'
 import { call } from '../lib/bridge'
 import { loaderIconUrl } from '../lib/loaderIcons'
@@ -431,10 +432,7 @@ function openSettings(instance: GameInstance) {
 
     <!-- 外部文件夹：扫描 versions 目录得到的本地版本（只读） -->
     <template v-else>
-      <div v-if="scanLoading && scannedVersions.length === 0" class="empty-state">
-        <AlxIcon name="refresh" :size="32" class="spinning" />
-        <div>正在扫描文件夹…</div>
-      </div>
+      <PickLoader v-if="scanLoading && scannedVersions.length === 0" text="正在扫描文件夹…" :size="52" />
 
       <div v-else-if="scanError" class="empty-state">
         <AlxIcon name="info" :size="32" />

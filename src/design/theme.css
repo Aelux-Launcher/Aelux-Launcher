@@ -1798,6 +1798,47 @@ svg.spinning { animation: nav-refresh-spin 0.8s linear infinite; }
   animation: alx-spin 0.9s linear infinite;
 }
 .alx-loading-text { letter-spacing: 0.3px; }
+
+/* 通用挥镐加载占位（PickLoader.vue）：启动页同款镐子 SVG；
+   旋转圆环 .alx-loading-ring 保留兼容但不再有调用方。 */
+.pick-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 48px 24px;
+  color: var(--text-sub);
+  font-size: 13px;
+  flex-shrink: 0;
+}
+.pick-loader .launch-pick {
+  display: block;
+  color: var(--text-main);
+  flex: none;
+}
+.pick-loader-text {
+  letter-spacing: 0.3px;
+  line-height: 1.5;
+  text-align: center;
+}
+/* 紧凑模式：小尺寸镐子 + 文案横排（列表行 / 弹窗状态框） */
+.pick-loader.is-compact {
+  flex-direction: row;
+  gap: 10px;
+  padding: 0;
+}
+.pick-loader.is-compact .launch-pick {
+  color: var(--text-sub);
+}
+.pick-loader.is-compact .pick-loader-text {
+  text-align: left;
+}
+/* 展开的加载器列表里的加载行 */
+.loader-expand .pick-loader.is-compact {
+  padding: 8px 2px;
+  min-height: 44px;
+}
 @keyframes alx-spin {
   to { transform: rotate(360deg); }
 }

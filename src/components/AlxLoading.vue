@@ -1,14 +1,13 @@
 <script setup lang="ts">
 /**
- * 通用加载态：旋转圆环 + 文案。
- * 用于下载页版本清单 / 社区资源检索等需要明显反馈的区块。
+ * 通用加载态：挥镐动画 + 文案（PickLoader 的整页/整块版）。
+ * 用于下载页版本清单 / 社区资源检索 / 资源详情 / 存档列表等需要明显反馈的区块。
  */
+import PickLoader from './PickLoader.vue'
+
 withDefaults(defineProps<{ text?: string }>(), { text: '正在加载…' })
 </script>
 
 <template>
-  <div class="alx-loading" role="status" aria-live="polite">
-    <span class="alx-loading-ring" />
-    <span class="alx-loading-text">{{ text }}</span>
-  </div>
+  <PickLoader class="alx-loading" :text="text" />
 </template>

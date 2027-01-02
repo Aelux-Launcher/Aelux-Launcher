@@ -13,6 +13,7 @@ import type { GameInstance, ModUpdate, ResourceQuery } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
 import AlxModal from '../../components/AlxModal.vue'
 import AlxSearchBar from '../../components/AlxSearchBar.vue'
+import PickLoader from '../../components/PickLoader.vue'
 import SettingGroup from '../../components/SettingGroup.vue'
 import {
   deleteLocalContent,
@@ -50,6 +51,10 @@ interface ModRow {
 
 const query = ref('')
 const mods = ref<LocalMod[]>([])
+/** 正在读取本地 Mod 清单（显示挥镐加载动画）。 */
+const loading = ref(false)
+/** 请求序号：切换实例 / 连续刷新时丢弃过期结果，避免旧列表盖掉新列表。 */
+let loadSeq = 0
 /** 多选：id → 是否选中。 */
 const selected = ref<Record<string, boolean>>({})
 /** Modrinth 更新结果：本地文件名 → 更新信息。 */
@@ -76,14 +81,35 @@ async function checkUpdates() {
   }
 }
 
-/** 读取该实例的本地 Mod 清单。 */
-async function loadMods() {
+/**
+ * 读取该实例的本地 Mod 清单。
+ *
+ * 本地读盘通常只要几毫秒：直接切列表会显得生硬，因此进入模组管理 / 切换实例时
+ * 至少让挥镐加载动画完整露一次面（minMs），读完再淡入列表；
+ * 自己操作后的静默刷新（silent）直接换内容，不闪加载态。
+ */
+async function loadMods(opts: { minMs?: number; silent?: boolean } = {}) {
+  const { minMs = 0, silent = false } = opts
+  const seq = ++loadSeq
+  const started = performance.now()
+  if (!silent) loading.value = true
+  let list: LocalMod[] = []
+  let failed: unknown = null
   try {
-    mods.value = await localModsRepo.list(props.instance.id)
+    list = await localModsRepo.list(props.instance.id)
   } catch (e) {
-    mods.value = []
-    toast.warning(`读取 Mod 列表失败：${(e as Error).message}`)
+    failed = e
   }
+  const remain = minMs - (performance.now() - started)
+  if (remain > 0) await new Promise((resolve) => setTimeout(resolve, remain))
+  if (seq !== loadSeq) return
+  if (failed) {
+    mods.value = []
+    toast.warning(`读取 Mod 列表失败：${(failed as Error).message}`)
+  } else {
+    mods.value = list
+  }
+  if (!silent) loading.value = false
 }
 
 /** 当前分类筛选：全部 / 可更新 / 已禁用 / 已启用。 */
@@ -99,7 +125,8 @@ watch(
   () => props.instance.id,
   async () => {
     resetLocalState()
-    await loadMods()
+    // 进入模组管理 / 切换实例：先露出挥镐动画，读完再淡入列表
+    await loadMods({ minMs: 420 })
   },
   { immediate: true },
 )
@@ -111,7 +138,7 @@ watch(
     if (!tick) return
     query.value = ''
     resetLocalState()
-    await loadMods()
+    await loadMods({ minMs: 260 })
   },
 )
 
@@ -287,7 +314,7 @@ async function confirmUpdate() {
     if (update) await store.applyModUpdate(props.instance.id, update)
   }
   updates.value = {}
-  await loadMods()
+  await loadMods({ silent: true })
 }
 
 /* ------------------------- 删除（二级确认） ------------------------- */
@@ -323,7 +350,7 @@ async function confirmDelete() {
     selected.value = Object.fromEntries(
       Object.entries(selected.value).filter(([id]) => !removedIds.has(id)),
     )
-    await loadMods()
+    await loadMods({ silent: true })
     toast.success(`已删除 ${targets.length} 个 Mod`)
   } catch (e) {
     toast.warning(`删除失败：${(e as Error).message}`)
@@ -360,7 +387,7 @@ async function installFromFile() {
     for (const file of files) {
       await importLocalContent(props.instance.id, 'mods', file)
     }
-    await loadMods()
+    await loadMods({ silent: true })
     toast.success(`已导入 ${files.length} 个 Mod`)
   } catch (e) {
     toast.warning(`导入失败：${(e as Error).message}`)
@@ -392,7 +419,7 @@ async function installFromFile() {
   </div>
 
   <!-- Mod 列表 -->
-  <SettingGroup class="mod-list-group" title="" :collapsible="false">
+  <SettingGroup class="mod-list-group mod-list-fill" title="" :collapsible="false">
     <template #head>
       <div class="filter-chip-row">
         <button
@@ -431,18 +458,23 @@ async function installFromFile() {
         </template>
       </div>
     </template>
-    <div v-if="rows.length === 0" class="empty-state">
-      <AlxIcon name="package" :size="32" />
-      <span>没有符合条件的 Mod</span>
-    </div>
-    <template v-else>
-      <article
-        v-for="m in rows"
-        :key="m.id"
-        class="resource-item mod-row"
-        :class="{ 'mod-selected': isSelected(m.id), 'mod-disabled': !m.enabled }"
-        @click="toggleSelect(m.id)"
-      >
+    <!-- 加载 / 空态 / 列表三态淡入淡出切换：不再生硬跳变 -->
+    <Transition name="mod-swap" mode="out-in">
+      <div v-if="loading" key="loading" class="mod-loading-state">
+        <PickLoader text="正在读取 Mod 列表…" :size="58" />
+      </div>
+      <div v-else-if="rows.length === 0" key="empty" class="empty-state mod-empty-state">
+        <AlxIcon name="package" :size="32" />
+        <span>没有符合条件的 Mod</span>
+      </div>
+      <div v-else key="list" class="mod-list-body">
+        <article
+          v-for="m in rows"
+          :key="m.id"
+          class="resource-item mod-row"
+          :class="{ 'mod-selected': isSelected(m.id), 'mod-disabled': !m.enabled }"
+          @click="toggleSelect(m.id)"
+        >
         <div class="resource-item-icon">
           <!-- 优先用 jar 自带的图标；没有才回落到加载器标记 -->
           <img
@@ -523,8 +555,9 @@ async function installFromFile() {
             <AlxIcon name="trash" :size="16" />
           </button>
         </div>
-      </article>
-    </template>
+        </article>
+      </div>
+    </Transition>
   </SettingGroup>
 
   <!-- 多选操作条 -->
@@ -672,3 +705,63 @@ async function installFromFile() {
     </template>
   </AlxModal>
 </template>
+
+<style scoped>
+/* 模组列表卡片吃满实例页剩余高度：
+   - 加载态 / 空态能一直撑到启动器底部边沿（不再被 .instance-page .empty-state 的
+     28px 内边距压成一小条）；
+   - 高度由 flex 分配而不再写死像素：内容少时页面总高正好等于视口、不会平白多出
+     纵向滚动条；内容真正超出时才触发滚动（底部间距就是页面 32px 内边距）。 */
+.mod-list-group {
+  flex: 1 0 auto;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.mod-list-group :deep(.setting-group-body) {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.mod-list-group .mod-loading-state,
+.mod-list-group .mod-empty-state {
+  flex: 1 1 auto;
+  min-height: 240px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mod-list-group .mod-empty-state {
+  flex-direction: column;
+  padding: 24px 0;
+  gap: 10px;
+}
+.mod-list-group .mod-empty-state svg {
+  width: 32px;
+  height: 32px;
+  opacity: 0.5;
+}
+.mod-list-group .mod-list-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+/* 加载 / 空态 / 列表切换的柔和淡入淡出 */
+.mod-swap-enter-active,
+.mod-swap-leave-active {
+  transition: opacity 0.16s ease;
+}
+.mod-swap-enter-from,
+.mod-swap-leave-to {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mod-swap-enter-active,
+  .mod-swap-leave-active {
+    transition: none;
+  }
+}
+</style>

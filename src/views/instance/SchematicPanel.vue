@@ -12,6 +12,7 @@ import { openDialog } from '../../lib/dialogs'
 import { toast } from '../../lib/toast'
 import type { GameInstance, LocalContentItem } from '../../lib/types'
 import AlxIcon from '../../components/AlxIcon.vue'
+import AlxLoading from '../../components/AlxLoading.vue'
 import AlxModal from '../../components/AlxModal.vue'
 import AlxSearchBar from '../../components/AlxSearchBar.vue'
 import SettingGroup from '../../components/SettingGroup.vue'
@@ -135,9 +136,10 @@ async function confirmRemove() {
 
   <!-- 原理图列表 -->
   <SettingGroup title="原理图列表" :collapsible="false" :extra="`共 ${schematics.length} 个`">
-    <div v-if="rows.length === 0" class="empty-state">
+    <AlxLoading v-if="loading" text="正在读取原理图…" />
+    <div v-else-if="rows.length === 0" class="empty-state">
       <AlxIcon name="grid" :size="32" />
-      <span>{{ loading ? '正在读取原理图…' : '还没有原理图，导入后出现在这里' }}</span>
+      <span>还没有原理图，导入后出现在这里</span>
     </div>
     <template v-else>
       <div v-for="s in rows" :key="s.path" class="list-item">
