@@ -506,7 +506,9 @@ export const useAppStore = defineStore('app', () => {
       runningJob.value !== null ||
       installQueue.value.length > 0 ||
       installing.value !== null ||
-      (downloadState.value.tasks.length > 0 && !downloadState.value.finished),
+      // finished 只在整轮（含安装/解压/实例整理）真正结束后才置 true，
+      // 所以下载完成但还在收尾时指示器会继续亮着，不会提前消失。
+      !downloadState.value.finished,
   )
 
   /** 正在运行的游戏进程（内核 running_instances 的缓存）。 */
@@ -792,9 +794,14 @@ export const useAppStore = defineStore('app', () => {
         versionId: null,
       })
       settleDownloadTask(taskId, 'done')
-      return await importBedrockContent(instanceId, path)
+      // 下载完只是拿到内容包，导入 / 解包到实例也属于本次任务，全部完成后再收尾
+      patchDownloadTask(taskId, { detail: '正在导入到实例…' })
+      const imported = await importBedrockContent(instanceId, path)
+      finishDownloadTasks('done', { taskIds: [taskId] })
+      return imported
     } catch (e) {
       settleDownloadTask(taskId, 'failed', (e as Error).message)
+      finishDownloadTasks('failed', { taskIds: [taskId] })
       throw e
     }
   }
@@ -896,6 +903,9 @@ export const useAppStore = defineStore('app', () => {
           mirrors: info.mirrors ?? [],
         })
         settleDownloadTask(taskId, 'done')
+        // 下载完成后系统安装 appx 还要一段时间：任务继续保持「进行中」并标明正在安装，
+        // 不能下载一完就收尾回首页，否则后面「已安装」提示会晚一截才出现。
+        patchDownloadTask(taskId, { detail: '正在安装到系统…' })
         // 安装回读的包全名留着，用来推断包族名
         const fullName = (await queueBedrockInstall(path)) as string | null
         await refreshBedrock()
@@ -913,12 +923,19 @@ export const useAppStore = defineStore('app', () => {
           await refreshBedrockMount(inst.id)
           void refreshBedrockInstances()
         }
-        toast.success(`基岩版 ${version.version} 已安装`)
+        finishDownloadTasks('done', {
+          taskIds: [taskId],
+          message: `基岩版 ${version.version} 已安装`,
+        })
       } catch (e) {
         // 用户自己点的「取消这条」：任务已从列表移除，不要再弹一条失败提示
         const msg = (e as Error).message ?? ''
-        if (/取消|cancell?ed/i.test(msg)) return
+        if (/取消|cancell?ed/i.test(msg)) {
+          finishDownloadTasks('failed', { taskIds: [taskId] })
+          return
+        }
         settleDownloadTask(taskId, 'failed', msg)
+        finishDownloadTasks('failed', { taskIds: [taskId] })
         throw e
       }
     } catch (e) {
@@ -1005,10 +1022,12 @@ export const useAppStore = defineStore('app', () => {
     try {
       const st = await call<EasyTierStatus>('install_easytier', { taskId: id })
       settleDownloadTask(id, 'done')
+      finishDownloadTasks('done', { taskIds: [id] })
       easyTier.value = st
       return st
     } catch (e) {
       settleDownloadTask(id, 'failed', String(e))
+      finishDownloadTasks('failed', { taskIds: [id] })
       throw e
     }
   }
@@ -1157,6 +1176,12 @@ export const useAppStore = defineStore('app', () => {
    * 看不到「这条任务已经移除」的结果。
    */
   let suppressAutoHome = false
+  /** 某个可回首页的任务已成功收尾，但还有并行任务没结束：等最后一个收尾时再回首页。 */
+  let autoHomePending = false
+  /** 是否有独占式安装任务（版本 / 整合包 / 实例补全）正在跑：它们用整轮收尾。 */
+  let exclusiveDownloadActive = false
+  /** 并行单文件下载（基岩版多开、另存为等）尚未收尾的任务 id。 */
+  const openSingleTaskIds = new Set<string>()
 
   /** 重新计算下载状态计数（任务页 / 首页进度共用）：单次遍历，避免四次 filter。 */
   function recomputeDownloadState() {
@@ -1176,40 +1201,43 @@ export const useAppStore = defineStore('app', () => {
     ds.done = done
     ds.failed = failed
     ds.pending = pending
-    const wasFinished = ds.finished
-    ds.finished = tasks.length > 0 && pending === 0 && active === 0
-    // 全部完成（无失败）且用户仍停在任务页 → 自动回首页。
-    // 有失败项时留在任务页，让用户看到失败原因。
-    // 用户刚手动取消某个任务时也不跳：他就在任务页里操作，跳走等于把操作结果吞掉。
-    if (ds.finished && !wasFinished && failed === 0 && !suppressAutoHome && route.value.name === 'tasks') {
-      setView('home')
-    }
-    // 下载成功收尾后不留尸体：任务卡片「已完成」挂在那儿只会让下次进任务页
-    // 看到上一次的残留（用户反馈就是这个「下完了任务还在、还得手动清除」）。
-    // 留 1.5s 让用户看到 100%，随后清空。
-    if (ds.finished && !wasFinished && failed === 0) scheduleDoneCleanup()
-    if (!ds.finished) suppressAutoHome = false
+    // 注意：finished 不能根据任务状态自动推导。进度事件全部到达（任务都打勾）后，
+    // 内核还要解压 natives、合并版本、把 .pending 实例转正等收尾工作；以前这里
+    // 一看到 active/pending 归零就置 finished=true 并自动回首页、清空任务列表，
+    // 结果回到任务页只剩「正在准备…」的空态，安装完成提示也拖到最后才弹。
+    // finished 只由 finishDownloadTasks / dropAllDownloadTasks 在操作真正结束时显式设置。
   }
 
-  let doneCleanupTimer: ReturnType<typeof setTimeout> | null = null
+  /**
+   * 新一轮下载开始前的统一清理：丢弃上一轮遗留的排队进度与已关闭任务 id，
+   * 解除上一轮的「取消不跳转」标记，避免旧事件污染新任务。
+   */
+  function openDownloadRound() {
+    if (progressTimer !== null) {
+      clearTimeout(progressTimer)
+      progressTimer = null
+    }
+    pendingProgress.clear()
+    closedTaskIds.clear()
+    cancelledTaskIds.clear()
+    openSingleTaskIds.clear()
+    exclusiveDownloadActive = false
+    autoHomePending = false
+    prepareTaskId = null
+    suppressAutoHome = false
+  }
 
-  /** 成功后延时清空任务列表（失败时不清，留着让用户看失败原因）。 */
-  function scheduleDoneCleanup() {
-    if (doneCleanupTimer !== null) clearTimeout(doneCleanupTimer)
-    doneCleanupTimer = setTimeout(() => {
-      doneCleanupTimer = null
-      const ds = downloadState.value
-      if (!ds.finished || ds.failed > 0) return
-      downloadState.value = {
-        ...ds,
-        tasks: [],
-        active: 0,
-        pending: 0,
-        failed: 0,
-        done: 0,
-        finished: true,
-      }
-    }, 1500)
+  /**
+   * 内核自行生成任务 id 的下载（如资源安装）没有「准备清单」占位行：
+   * 调用前先进入本轮激活态，否则空闲期的进度闸门会把这些事件当成滞后帧丢掉。
+   * 若已有别的任务在跑（并发下载），保持当前轮不动，只让新事件追加进去。
+   */
+  function ensureDownloadRoundActive() {
+    if (!downloadState.value.finished) return
+    openDownloadRound()
+    parallelWindow.value = 0
+    downloadState.value = { tasks: [], active: 0, done: 0, failed: 0, pending: 0, finished: false }
+    startSpeedSampling()
   }
 
   /**
@@ -1217,13 +1245,21 @@ export const useAppStore = defineStore('app', () => {
    * 进度由内核 `DownloadProgress` 事件按同一 id 回填。
    */
   function beginDownloadTask(name: string, url: string): string {
-    const id = `file-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
     const ds = downloadState.value
-    ds.tasks = [
-      ...ds.tasks,
+    if (ds.finished) {
+      // 从空闲进入新一轮：清掉上一轮失败残留与滞后事件，重新开始采样
+      openDownloadRound()
+      parallelWindow.value = 0
+      downloadState.value = { tasks: [], active: 0, done: 0, failed: 0, pending: 0, finished: false }
+      startSpeedSampling()
+    }
+    const id = `file-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+    openSingleTaskIds.add(id)
+    downloadState.value.tasks = [
+      ...downloadState.value.tasks,
       { id, name, url, received: 0, total: 0, status: 'downloading' },
     ]
-    ds.finished = false
+    downloadState.value.finished = false
     recomputeDownloadState()
     return id
   }
@@ -1247,11 +1283,15 @@ export const useAppStore = defineStore('app', () => {
    * 不拦住的话这几帧会把刚从列表里删掉的那行又建回来。
    */
   const cancelledTaskIds = new Set<string>()
+  /** 已收尾任务 id：收尾后内核补发的滞后进度帧直接丢弃，避免任务复活。 */
+  const closedTaskIds = new Set<string>()
   let progressTimer: ReturnType<typeof setTimeout> | null = null
 
   function queueDownloadProgress(ev: ProgressEvent) {
+    // 本轮已收尾（空闲）后到达的滞后帧直接丢弃，不能把刚清空的任务列表又建回来
+    if (downloadState.value.finished) return
+    if (cancelledTaskIds.has(ev.taskId) || closedTaskIds.has(ev.taskId)) return
     lastDownloadEventAt = Date.now()
-    if (cancelledTaskIds.has(ev.taskId)) return
     pendingProgress.set(ev.taskId, ev)
     if (progressTimer === null) progressTimer = setTimeout(flushDownloadProgress, 100)
   }
@@ -1268,13 +1308,10 @@ export const useAppStore = defineStore('app', () => {
   let prepareTaskId: string | null = null
 
   function setPrepareRow(label: string) {
-    // 新一轮开始：上一轮的「成功延时清空」必须取消，否则会把这次的任务清掉。
-    if (doneCleanupTimer !== null) {
-      clearTimeout(doneCleanupTimer)
-      doneCleanupTimer = null
-    }
+    // 新一轮开始：丢弃上一轮未处理的进度、关闭任务 id，并重新开始速度采样
+    openDownloadRound()
+    exclusiveDownloadActive = true
     parallelWindow.value = 0
-    startSpeedSampling()
     prepareTaskId = `prepare-${Date.now()}`
     downloadState.value = {
       tasks: [
@@ -1293,6 +1330,7 @@ export const useAppStore = defineStore('app', () => {
       pending: 0,
       finished: false,
     }
+    startSpeedSampling()
   }
 
   /** 真实进度到了就把占位行摘掉（只摘一次，避免每批都扫描）。 */
@@ -1393,22 +1431,147 @@ export const useAppStore = defineStore('app', () => {
         tasks.push(next)
       }
     }
-    downloadState.value = { ...ds, tasks: dropPrepareRow(tasks) }
+    downloadState.value = { ...ds, finished: false, tasks: dropPrepareRow(tasks) }
     recomputeDownloadState()
   }
 
-  /** 安装结束（成功 / 失败）时统一收尾仍在下载的任务。 */
-  function finishDownloadTasks(status: 'done' | 'failed') {
-    flushDownloadProgress()
-    const ds = downloadState.value
-    downloadState.value = {
-      ...ds,
-      tasks: dropPrepareRow(
-        ds.tasks.map((t) =>
-          t.status === 'downloading' || t.status === 'pending' ? { ...t, status } : t,
-        ),
-      ),
+  interface FinishDownloadOptions {
+    /** 只收尾这些任务 id（并行单文件任务 / 单任务下载）；不传 = 整轮收尾 */
+    taskIds?: string[]
+    /** 只收尾不属于该快照的新任务（内核自行生成任务 id 的资源安装） */
+    since?: Set<string>
+    /** 成功后统一提示（与回首页同一时刻弹出） */
+    message?: string
+    /** 是否允许成功后自动回首页（后台更新等传 false，避免抢页面） */
+    autoHome?: boolean
+  }
+
+  /**
+   * 显式收尾一轮下载/安装。
+   * 只有整个操作（下载 + 解压 / 安装 / 实例整理）真正完成后才调用这里：
+   *   - 成功后立刻清空任务列表（不留「已完成 / 正在准备」残留），同步弹完成提示，
+   *     用户正停在任务页时再回首页；
+   *   - 失败时保留失败任务行供排查，不自动离开任务页；
+   *   - 丢弃尚未触发的进度帧并把任务 id 标记为已关闭，滞后事件无法把任务建回来。
+   */
+  function finishDownloadTasks(status: 'done' | 'failed', opts: FinishDownloadOptions = {}) {
+    if (progressTimer !== null) {
+      clearTimeout(progressTimer)
+      progressTimer = null
     }
+    pendingProgress.clear()
+    const ds = downloadState.value
+    let targetIds: Set<string> | null = null
+    if (opts.taskIds) targetIds = new Set(opts.taskIds)
+    else if (opts.since) {
+      targetIds = new Set(
+        ds.tasks
+          .filter((t) => !opts.since!.has(t.id) && t.id !== prepareTaskId)
+          .map((t) => t.id),
+      )
+    }
+    const scoped = targetIds !== null
+    // 整轮收尾只作用于本轮独占安装的任务：并行单文件下载（后台更新 / 基岩版等）的行原样保留，
+    // 不能被当成「下载完成」一起改状态或清掉
+    const openSingle = new Set(openSingleTaskIds)
+    let nextTasks = ds.tasks.map((t) => {
+      if (scoped && !targetIds!.has(t.id)) return t
+      if (!scoped && openSingle.has(t.id)) return t
+      if (t.status === 'downloading' || t.status === 'pending') return { ...t, status }
+      return t
+    })
+    if (status === 'done') {
+      // 单文件任务安装/导入收尾后清掉过程提示，避免已完成行还挂着「正在安装到系统…」
+      nextTasks = nextTasks.map((t) => {
+        if (scoped) return targetIds!.has(t.id) ? { ...t, detail: '' } : t
+        if (openSingle.has(t.id)) return t
+        return { ...t, detail: '' }
+      })
+    }
+    if (scoped) {
+      for (const id of targetIds!) {
+        closedTaskIds.add(id)
+        openSingleTaskIds.delete(id)
+      }
+    } else {
+      for (const t of ds.tasks) {
+        if (!openSingle.has(t.id)) closedTaskIds.add(t.id)
+      }
+      if (prepareTaskId) closedTaskIds.add(prepareTaskId)
+      nextTasks = nextTasks.filter((t) => t.id !== prepareTaskId)
+      prepareTaskId = null
+      exclusiveDownloadActive = false
+    }
+    // 失败时保证列表里有失败项（即使失败发生在下载事件全部完成后的收尾阶段）
+    if (
+      status === 'failed' &&
+      !nextTasks.some((t) => t.status === 'failed') &&
+      nextTasks.length > 0
+    ) {
+      const last = nextTasks.length - 1
+      nextTasks = nextTasks.map((t, i) => (i === last ? { ...t, status: 'failed' as const } : t))
+    }
+    if (status === 'done' && opts.message) toast.success(opts.message)
+    if (
+      status === 'done' &&
+      !suppressAutoHome &&
+      opts.autoHome !== false &&
+      route.value.name === 'tasks'
+    ) {
+      autoHomePending = true
+    }
+    // 只收尾了别处的任务且本操作没留下任何新任务（如极快的资源安装没来得及产生进度事件）：
+    // 不能把仍在进行的其它任务当成本轮结束
+    if (scoped && targetIds!.size === 0 && nextTasks.length > 0) {
+      downloadState.value = { ...ds, finished: false, tasks: nextTasks }
+      recomputeDownloadState()
+      return
+    }
+    const remainingActive = nextTasks.some(
+      (t) => t.status === 'downloading' || t.status === 'pending',
+    )
+    // 还有并行单任务 / 独占安装没收尾：不能只看任务行状态（单文件任务可能在等系统安装，
+    // 行本身已是 done 图标），否则会提前清空列表、提前回首页并让另一个任务的提示只剩半截。
+    const otherOpsRunning = openSingleTaskIds.size > 0 || exclusiveDownloadActive
+    if (remainingActive || otherOpsRunning) {
+      downloadState.value = { ...ds, finished: false, tasks: nextTasks }
+      recomputeDownloadState()
+      return
+    }
+    const hasFailed = status === 'failed' || nextTasks.some((t) => t.status === 'failed')
+    const shouldAutoHome = autoHomePending
+    autoHomePending = false
+    stopSpeedSampling()
+    parallelWindow.value = 0
+    if (!hasFailed) {
+      downloadState.value = {
+        tasks: [],
+        active: 0,
+        done: 0,
+        failed: 0,
+        pending: 0,
+        finished: true,
+      }
+      if (!suppressAutoHome && shouldAutoHome && route.value.name === 'tasks') {
+        setView('home')
+      }
+      return
+    }
+    downloadState.value = { ...ds, finished: true, tasks: nextTasks }
+    recomputeDownloadState()
+  }
+
+  /** 更新单个任务行的展示字段（如「正在安装到系统…」），不改状态计数。 */
+  function patchDownloadTask(id: string, patch: Partial<DownloadTaskState>) {
+    const ds = downloadState.value
+    let hit = false
+    const tasks = ds.tasks.map((t) => {
+      if (t.id !== id) return t
+      hit = true
+      return { ...t, ...patch }
+    })
+    if (!hit) return
+    downloadState.value = { ...ds, tasks }
     recomputeDownloadState()
   }
 
@@ -1738,9 +1901,15 @@ export const useAppStore = defineStore('app', () => {
       settleDownloadTask(taskId, 'done')
       stagedVersion.value = entry.version
       updateState.value = 'staged'
-      toast.success(`新版本 ${entry.version} 已就绪，下次启动自动生效`)
+      finishDownloadTasks('done', {
+        taskIds: [taskId],
+        message: `新版本 ${entry.version} 已就绪，下次启动自动生效`,
+        // 后台静默更新下载不应把用户从任务页 / 当前页面拽回首页
+        autoHome: false,
+      })
     } catch (e) {
       settleDownloadTask(taskId, 'failed', (e as Error).message)
+      finishDownloadTasks('failed', { taskIds: [taskId], autoHome: false })
       updateState.value = 'idle'
       updateError.value = (e as Error).message
       toast.error(`更新下载失败：${(e as Error).message}`)
@@ -2223,8 +2392,12 @@ export const useAppStore = defineStore('app', () => {
       runningJob.value = job
       try {
         const ok = await runInstallJob(job)
-        await refreshInstances()
-        if (ok) toast.success(`已完成 ${job.label} 的安装`)
+        if (ok) {
+          // 实例列表先刷新好，再把「完成提示 + 回首页 / 清空任务」一次性收尾：
+          // 不再在下载进度刚满时就提前跳首页，也不会出现提示比回首页晚一截的情况。
+          await refreshInstances().catch(() => {})
+          finishDownloadTasks('done', { message: `已完成 ${job.label} 的安装` })
+        }
       } finally {
         runningJob.value = null
       }
@@ -2270,7 +2443,7 @@ export const useAppStore = defineStore('app', () => {
       }
       await call<InstallResult>('install_instance', { id: inst.id })
       if (seq !== installJobSeq) return false
-      finishDownloadTasks('done')
+      // 不在这里收尾：等 pumpInstallQueue 刷新完实例列表后再统一提示 + 清任务 + 回首页
       return true
     } catch (e) {
       stopStallWatch()
@@ -2335,9 +2508,22 @@ export const useAppStore = defineStore('app', () => {
 
   /** 把整个任务列表清空（取消 / 放弃后使用）。 */
   function dropAllDownloadTasks() {
+    if (progressTimer !== null) {
+      clearTimeout(progressTimer)
+      progressTimer = null
+    }
+    pendingProgress.clear()
     const ds = downloadState.value
+    for (const t of ds.tasks) cancelledTaskIds.add(t.id)
+    if (prepareTaskId) cancelledTaskIds.add(prepareTaskId)
+    prepareTaskId = null
+    openSingleTaskIds.clear()
+    exclusiveDownloadActive = false
+    autoHomePending = false
     downloadState.value = { ...ds, tasks: [], active: 0, pending: 0, failed: 0, done: 0, finished: true }
     stopStallWatch()
+    stopSpeedSampling()
+    parallelWindow.value = 0
   }
 
   /**
@@ -2410,9 +2596,11 @@ export const useAppStore = defineStore('app', () => {
         versionId: client.versionId,
       })
       settleDownloadTask(taskId, 'done')
+      finishDownloadTasks('done', { taskIds: [taskId] })
       return path
     } catch (e) {
       settleDownloadTask(taskId, 'failed', (e as Error).message)
+      finishDownloadTasks('failed', { taskIds: [taskId] })
       throw e
     }
   }
@@ -2435,9 +2623,11 @@ export const useAppStore = defineStore('app', () => {
         versionId: id,
       })
       settleDownloadTask(taskId, 'done')
+      finishDownloadTasks('done', { taskIds: [taskId] })
       return dest
     } catch (e) {
       settleDownloadTask(taskId, 'failed', (e as Error).message)
+      finishDownloadTasks('failed', { taskIds: [taskId] })
       throw e
     }
   }
@@ -2799,8 +2989,9 @@ export const useAppStore = defineStore('app', () => {
       })
       if (seq !== installJobSeq) return null
       instances.value = [...instances.value, result.instance]
-      finishDownloadTasks('done')
-      toast.success(`整合包已导入：${result.instance.name}（${result.files} 个文件）`)
+      finishDownloadTasks('done', {
+        message: `整合包已导入：${result.instance.name}（${result.files} 个文件）`,
+      })
       return result.instance
     } catch (e) {
       if (seq !== installJobSeq) return null
@@ -2828,6 +3019,8 @@ export const useAppStore = defineStore('app', () => {
     fileName: string,
     sha1?: string | null,
   ): Promise<LocalContentItem | null> {
+    const before = new Set(downloadState.value.tasks.map((t) => t.id))
+    ensureDownloadRoundActive()
     try {
       const item = await call<LocalContentItem>('install_resource', {
         instanceId,
@@ -2836,9 +3029,8 @@ export const useAppStore = defineStore('app', () => {
         fileName,
         sha1: sha1 ?? null,
       })
-      toast.success(`已安装 ${item.name}`)
-      // 内核进度事件按节流推送，最后一条可能停在 99%；这里统一收尾任务状态。
-      finishDownloadTasks('done')
+      // 统一收尾：完成提示与回首页同刻，任务列表立刻清空（只收尾本次安装产生的任务）
+      finishDownloadTasks('done', { since: before, message: `已安装 ${item.name}` })
       const TAB_BY_KIND: Record<string, string> = {
         mods: 'mod',
         resourcepacks: 'resourcepack',
@@ -2850,7 +3042,7 @@ export const useAppStore = defineStore('app', () => {
       if (tab) reloadInstanceTab(tab)
       return item
     } catch (e) {
-      finishDownloadTasks('failed')
+      finishDownloadTasks('failed', { since: before })
       toast.error(`安装失败：${(e as Error).message}`)
       return null
     }
@@ -2874,8 +3066,9 @@ export const useAppStore = defineStore('app', () => {
       })
       if (seq !== installJobSeq) return null
       instances.value = [...instances.value, result.instance]
-      finishDownloadTasks('done')
-      toast.success(`整合包已安装：${result.instance.name}（${result.files} 个文件）`)
+      finishDownloadTasks('done', {
+        message: `整合包已安装：${result.instance.name}（${result.files} 个文件）`,
+      })
       return result.instance
     } catch (e) {
       if (seq !== installJobSeq) return null
@@ -2955,6 +3148,8 @@ export const useAppStore = defineStore('app', () => {
 
   /** 应用单条 Mod 更新：下载新文件并删除旧文件。 */
   async function applyModUpdate(instanceId: string, update: ModUpdate): Promise<boolean> {
+    const before = new Set(downloadState.value.tasks.map((t) => t.id))
+    ensureDownloadRoundActive()
     try {
       await call('install_resource', {
         instanceId,
@@ -2970,12 +3165,14 @@ export const useAppStore = defineStore('app', () => {
           fileName: update.fileName,
         })
       }
-      toast.success(`已更新 ${update.projectTitle} → ${update.latestVersion}`)
-      finishDownloadTasks('done')
+      finishDownloadTasks('done', {
+        since: before,
+        message: `已更新 ${update.projectTitle} → ${update.latestVersion}`,
+      })
       reloadInstanceTab('mod')
       return true
     } catch (e) {
-      finishDownloadTasks('failed')
+      finishDownloadTasks('failed', { since: before })
       toast.error(`更新 ${update.projectTitle} 失败：${(e as Error).message}`)
       return false
     }
@@ -3022,12 +3219,18 @@ export const useAppStore = defineStore('app', () => {
     major: number,
     vendor: 'temurin' | 'microsoft' = 'temurin',
   ): Promise<JavaInstallResult | null> {
+    const before = new Set(downloadState.value.tasks.map((t) => t.id))
+    ensureDownloadRoundActive()
     try {
       const result = await call<JavaInstallResult>('install_java', { major, vendor })
       await saveSettings({ javaPath: result.runtime.path })
-      toast.success(`Java ${major} 已安装：${result.runtime.path}`)
+      finishDownloadTasks('done', {
+        since: before,
+        message: `Java ${major} 已安装：${result.runtime.path}`,
+      })
       return result
     } catch (e) {
+      finishDownloadTasks('failed', { since: before })
       toast.error(`安装 Java 失败：${(e as Error).message}`)
       return null
     }
@@ -3891,9 +4094,11 @@ export const useAppStore = defineStore('app', () => {
         name: fallbackName,
       })
       settleDownloadTask(taskId, 'done')
+      finishDownloadTasks('done', { taskIds: [taskId] })
       return dest
     } catch (e) {
       settleDownloadTask(taskId, 'failed', (e as Error).message)
+      finishDownloadTasks('failed', { taskIds: [taskId] })
       throw e
     }
   }

@@ -35,6 +35,20 @@ const remainingFiles = computed(
   () => tasks.value.filter((t) => t.status === 'pending' || t.status === 'downloading').length,
 )
 
+/** 下载文件都已完成，但整个安装任务还没收尾（解压 / 整理实例 / 系统安装等）。 */
+const finalizing = computed(
+  () => !store.downloadState.finished && tasks.value.length > 0 && remainingFiles.value === 0,
+)
+
+/** 正在进行的任务名：版本安装用队列里的显示名，整合包安装不直接露出 URL / 本地路径。 */
+const busyLabel = computed(() => {
+  if (store.runningJob?.label) return store.runningJob.label
+  const raw = store.installing ?? ''
+  if (!raw) return ''
+  if (/^https?:\/\//i.test(raw) || /[\\/]/.test(raw)) return '整合包'
+  return raw
+})
+
 /** 已接收 / 总字节（总大小未知的任务不计入总进度）。 */
 const receivedBytes = computed(() => tasks.value.reduce((sum, t) => sum + Math.max(0, t.received), 0))
 const totalBytes = computed(() => tasks.value.reduce((sum, t) => sum + (t.total > 0 ? t.total : 0), 0))
@@ -48,7 +62,7 @@ const overallPct = computed(() => {
 
 /** 标题：正在安装的版本名（队列里排着的单独列在下方）。 */
 const jobTitle = computed(() => {
-  const label = store.runningJob?.label ?? store.installing
+  const label = store.runningJob?.label ?? busyLabel.value
   return label ? `${label} 安装` : '下载任务'
 })
 
@@ -58,6 +72,7 @@ const queue = computed(() => store.installQueue)
 /** 剩余时间估算：按当前瞬时速度折算剩余字节（速度为 0 时显示占位）。 */
 const etaLabel = computed(() => {
   if (store.downloadState.finished && store.downloadState.failed === 0) return '已完成'
+  if (finalizing.value) return '即将完成'
   const left = totalBytes.value - receivedBytes.value
   if (left <= 0 || speed.value <= 0) return '—'
   const secs = left / speed.value
@@ -134,7 +149,9 @@ function clearQueue() {
     <div v-if="tasks.length === 0" class="empty-state">
       <AlxIcon v-if="store.installError" name="alert-circle" :size="32" />
       <AlxIcon v-else name="download" :size="32" />
-      <div v-if="store.installing">正在准备 {{ store.installing }} 的下载任务…</div>
+      <div v-if="store.installing || !store.downloadState.finished">
+        正在准备 {{ busyLabel || '当前任务' }} 的下载清单…
+      </div>
       <template v-else-if="store.installError">
         <div>本次下载没有产生任何文件</div>
         <div>请按上方错误信息检查网络或配置后重试。</div>
@@ -182,11 +199,13 @@ function clearQueue() {
                     ? '已失败'
                     : store.downloadState.finished
                       ? '已完成'
-                      : '进行中'
+                      : finalizing
+                        ? '正在完成'
+                        : '进行中'
               }}
             </span>
             <button
-              v-if="!store.downloadState.finished"
+              v-if="!store.downloadState.finished && !finalizing"
               type="button"
               class="btn-download btn-ghost task-cancel-btn"
               @click="store.cancelDownload()"
