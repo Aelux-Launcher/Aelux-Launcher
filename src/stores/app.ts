@@ -1831,6 +1831,8 @@ export const useAppStore = defineStore('app', () => {
       ]
       // 有游戏在跑了：这时才需要开启运行态兜底轮询
       syncRunningPoll()
+      // 进程可能在窗口标记出现前就已退出（退出码 0 正常收尾）：立刻对一次真实运行表，避免残留假运行态
+      void pollRunningOnce()
       // 事件丢失时兜底标记完成，避免进度面板一直停在“启动中”
       const state = launchStates.value[id]
       if (state && !state.done) {

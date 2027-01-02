@@ -47,6 +47,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown))
     <template #actions>
       <button type="button" class="btn-sub" @click="cancelDialog">{{ dlg.cancelText }}</button>
       <button
+        v-if="!dlg.hideConfirm"
         type="button"
         class="btn-download"
         :class="{ 'btn-danger': dlg.danger }"

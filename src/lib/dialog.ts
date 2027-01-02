@@ -19,6 +19,8 @@ export interface DialogOptions {
   cancelText?: string
   /** 危险操作（删除等）：确认按钮用红色 */
   danger?: boolean
+  /** 只展示关闭按钮（单纯告知类弹窗），不渲染确认按钮 */
+  hideConfirm?: boolean
   fields?: DialogField[]
 }
 
@@ -30,6 +32,7 @@ export interface DialogState {
   confirmText: string
   cancelText: string
   danger: boolean
+  hideConfirm: boolean
 }
 
 export const dialogState = reactive<DialogState>({
@@ -40,6 +43,7 @@ export const dialogState = reactive<DialogState>({
   confirmText: '确定',
   cancelText: '取消',
   danger: false,
+  hideConfirm: false,
 })
 
 let resolver: ((result: Record<string, string> | null) => void) | null = null
@@ -61,6 +65,7 @@ function open(opts: DialogOptions): Promise<Record<string, string> | null> {
   dialogState.confirmText = opts.confirmText ?? '确定'
   dialogState.cancelText = opts.cancelText ?? '取消'
   dialogState.danger = opts.danger ?? false
+  dialogState.hideConfirm = opts.hideConfirm ?? false
   return new Promise((resolve) => {
     resolver = resolve
   })
@@ -75,6 +80,11 @@ export function promptDialog(opts: DialogOptions) {
 export async function confirmDialog(opts: DialogOptions): Promise<boolean> {
   const result = await open({ ...opts, fields: [] })
   return result !== null
+}
+
+/** 告知对话框：只有「关闭」一个按钮，关闭/回车/Esc 后 resolve。 */
+export async function alertDialog(opts: DialogOptions): Promise<void> {
+  await open({ ...opts, fields: [], hideConfirm: true, cancelText: opts.cancelText ?? '关闭' })
 }
 
 /** 确认当前对话框（DialogHost 调用）。 */

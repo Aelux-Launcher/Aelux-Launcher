@@ -9,7 +9,7 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { useAppStore } from '../stores/app'
 import { toast } from '../lib/toast'
-import { promptDialog, confirmDialog } from '../lib/dialog'
+import { promptDialog, confirmDialog, alertDialog } from '../lib/dialog'
 import { call } from '../lib/bridge'
 import AlxIcon from '../components/AlxIcon.vue'
 import AccountAvatar from '../components/AccountAvatar.vue'
@@ -256,9 +256,8 @@ const launchTitle = computed(() =>
   launch.value?.done && !launch.value?.error ? '启动完成' : '正在启动游戏',
 )
 
-/** 启动失败 → 弹窗展示原因；关闭后回到常规启动页，可选择一键重试。
- *  多开时面板可能正显示别的实例，所以重试与收起都按出错的那个实例发，
- *  不能沿用「当前选中实例」（否则会变成重试另一个实例）。 */
+/** 启动失败 → 弹窗展示原因（只有「关闭」按钮）；关闭后回到常规启动页。
+ *  多开时面板可能正显示别的实例，所以收起按出错的那个实例发，不能用「当前选中实例」。 */
 const handledLaunchError = ref('')
 watch(
   () => launch.value,
@@ -270,20 +269,11 @@ watch(
     if (handledLaunchError.value === key) return
     handledLaunchError.value = key
     const name = store.instances.find((i) => i.id === id)?.name
-    const retry = await confirmDialog({
+    await alertDialog({
       title: name ? `「${name}」启动失败` : '启动失败',
       message: err,
-      confirmText: '重新启动',
-      cancelText: '关闭',
     })
     store.dismissLaunch(id)
-    if (retry) {
-      try {
-        await store.launchInstance(id)
-      } catch (e) {
-        toast.error(`重新启动失败：${(e as Error).message}`)
-      }
-    }
   },
 )
 
