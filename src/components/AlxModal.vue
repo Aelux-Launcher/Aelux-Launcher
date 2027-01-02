@@ -13,26 +13,37 @@
 import { onBeforeUnmount, watch } from 'vue'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { call, isTauri } from '../lib/bridge'
+import { isTopModal, pushModal, removeModal } from '../lib/modalStack'
 
 const props = defineProps<{ open: boolean; title: string; variant?: 'default' | 'danger' }>()
 const emit = defineEmits<{ close: [] }>()
 
-/** Esc 关闭：只在打开期间监听，避免多个弹窗叠着时抢键 */
+/** 本弹窗在全局弹窗栈里的身份：Esc 只关最上层，避免叠加弹窗被一起关掉 / 重复取消。 */
+const token = Symbol('alx-modal')
+
+/** Esc 关闭：只在打开期间监听；多个弹窗叠着时只有最上层响应。 */
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape') {
-    e.stopPropagation()
-    emit('close')
-  }
+  if (e.key !== 'Escape' || !isTopModal(token)) return
+  e.stopPropagation()
+  emit('close')
 }
 watch(
   () => props.open,
   (open) => {
-    if (open) window.addEventListener('keydown', onKeydown)
-    else window.removeEventListener('keydown', onKeydown)
+    if (open) {
+      pushModal(token)
+      window.addEventListener('keydown', onKeydown)
+    } else {
+      removeModal(token)
+      window.removeEventListener('keydown', onKeydown)
+    }
   },
   { immediate: true },
 )
-onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
+onBeforeUnmount(() => {
+  removeModal(token)
+  window.removeEventListener('keydown', onKeydown)
+})
 
 /** 顶部拖动条：与 top-header 一致，左键按住拖动窗口。 */
 function onDragStart(e: MouseEvent) {
